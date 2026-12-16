@@ -15,13 +15,17 @@ import { runNumbers } from "../lib/words";
 import type { PipelineSummary, Run } from "../types";
 import { Icon, Status } from "./Icon";
 import { ImportButton } from "./ImportExport";
+import { rememberStartPipeline } from "./StartRun";
 
 const go = (path: string) => {
   window.location.hash = path;
 };
 
-/** Opens the Start run dialog (it lives in the run list: #/runs/new). */
-export const startRun = () => go("/runs/new");
+/** Opens the Start run dialog (it lives in the run list: #/runs/new), with `pipeline` chosen. */
+export const startRun = (pipeline?: string) => {
+  if (pipeline) rememberStartPipeline(pipeline);
+  go("/runs/new");
+};
 
 const lastRunLabel = (n: number | undefined) => (n ? `Last run #${n}:` : "Last run:");
 
@@ -145,7 +149,7 @@ export function PipelinesHome({
                   <a className="button-link" href={`#/pipelines/${p.name}`}>
                     Open
                   </a>
-                  <button type="button" className="primary" onClick={startRun} title={`Start a run of ${flow}`}>
+                  <button type="button" className="primary" onClick={() => startRun(p.name)} title={`Start a run of ${flow}`}>
                     Run
                   </button>
                 </div>
