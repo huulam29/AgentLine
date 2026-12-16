@@ -2,7 +2,7 @@
 
 GET  /export/{name}                       the pipeline as <folder>.agentline.zip
 POST /import?folder=&overwrite=&apply_settings=   body: the .zip
-     -> {name, issues, missing, settings, applied}
+     -> {name, issues, setup, missing, settings, applied}
 """
 
 from __future__ import annotations

@@ -18,6 +18,22 @@ export interface StartInfo {
   input: StartInput;
   template: Record<string, unknown> | null;
   fields: string[];
+  /** what this computer still needs before a run can start (agentline.preflight) */
+  setup?: PreflightStatus;
+}
+
+/** One thing to set up on this computer before a pipeline can run (src/agentline/preflight.py). */
+export interface PreflightIssue {
+  /** the step; null: the pipeline's defaults */
+  node: string | null;
+  kind: "harness" | "program" | "model" | "key" | "mcp" | "integration" | string;
+  message: string;
+  fix: string;
+}
+
+export interface PreflightStatus {
+  status: "ready" | "needs_setup";
+  issues: PreflightIssue[];
 }
 
 /** A proposed run action on a gatekeeper message; it runs only after a Confirm. */
@@ -82,6 +98,8 @@ export interface Model {
   nodes: ModelNode[];
   edges: ModelEdge[];
   issues: Issue[];
+  /** this computer's preflight; null when not checked or the file doesn't parse */
+  setup?: PreflightStatus | null;
 }
 
 export interface PipelineSummary {
@@ -90,6 +108,7 @@ export interface PipelineSummary {
   pipeline: string | null;
   nodes: number;
   issues: number;
+  setup?: PreflightStatus | null;
 }
 
 export interface FieldSpec {

@@ -6,8 +6,9 @@ Routes (under `/api`):
                               graph model of the file whose `name:` is the run's flow) +
                               `next_commands` (CLI strings for waiting gates / needs-review)
 - `GET /artifacts/{hash}`     metadata + value; text over 1 MiB is cut (`truncated: true`)
-- `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields}`
-- `POST /runs`                `{pipeline, payload | text}` starts a run
+- `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
+- `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
+                              issues, setup}}` when this computer isn't set up for it (preflight)
 - `GET /runs/{id}/messages?after=`  the conversation with the chat start node + `thinking`
 - `POST /runs/{id}/messages`  `{text}`; `POST /runs/{id}/messages/{mid}/apply` `{index,
                               dismiss?}` confirms (or dismisses) a proposed action
@@ -228,10 +229,13 @@ def create_runs_router(
 
         if pipeline not in app.flow_names():
             raise HTTPException(404, f"no pipeline {pipeline!r}")
+        from agentline import preflight
+
+        setup = preflight.status(preflight.for_flow(app, pipeline))  # what a start would refuse
         spec = app.graph(pipeline).meta.get("spec")
         if spec is None:  # a flow written in Python: JSON in, nothing known about it
-            return {"node": None, "input": "json", "template": {}, "fields": []}
-        return info(spec)
+            return {"node": None, "input": "json", "template": {}, "fields": [], "setup": setup}
+        return {**info(spec), "setup": setup}
 
     @router.get("/runs/{run_id}/messages")
     def messages(run_id: str, after: int = 0) -> dict[str, Any]:
@@ -382,8 +386,12 @@ def create_runs_router(
                 404, f"no pipeline {body.pipeline!r} (have: {', '.join(app.flow_names())})"
             )
         payload: Any = {"text": body.text} if body.text is not None else body.payload
+        from agentline import preflight
+
         try:
-            sub = app.submit_sync(body.pipeline, payload, body.dedupe_key)
+            sub = preflight.submit_sync(app, body.pipeline, payload, body.dedupe_key)
+        except preflight.SetupNeeded as e:  # this computer isn't set up for it: no run
+            raise HTTPException(409, e.body()) from None
         except ValidationError as e:
             raise HTTPException(422, str(e)) from None
         return {"run_id": sub.run_id, "created": sub.created}

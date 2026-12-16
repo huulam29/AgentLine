@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from agentline import preflight
 from agentline.app import App
 from agentline.chatlink import state
 from agentline.chatlink.telegram import MAX_TEXT, Telegram, TelegramError, token
@@ -256,7 +257,10 @@ class ChatLink:
                     payload: Any = {"text": payload_text.strip()}
                 else:
                     payload = json.loads(payload_text) if payload_text.strip() else {}
-                sub = await self.app.submit(name, payload)
+                sub = await preflight.submit(self.app, name, payload)
+            except preflight.SetupNeeded as e:  # this computer isn't set up for it: no run
+                await say(f"Couldn't start {name}: {e}")
+                return
             except (ValueError, ValidationError, KeyError) as e:
                 hint = f"\nIt takes JSON like {json.dumps(template)}" if template else ""
                 await say(f"Couldn't start {name}: {e}{hint}")

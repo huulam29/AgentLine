@@ -102,4 +102,5 @@ def for_issue(app: Any, issue: dict[str, Any], incident: dict[str, Any] | None) 
                     "prompt": request_text("\n\n".join(body), found["run"])}  # fmt: skip
     elif issue.get("detail"):
         body.append(str(issue["detail"]))
-    return {"flow": None, "run": None, "prompt": request_text("\n\n".join(body), None)}
+    flow = str(src.get("ref")) if src.get("kind") == "setup" else None  # agentline.preflight
+    return {"flow": flow, "run": None, "prompt": request_text("\n\n".join(body), None)}

@@ -54,6 +54,7 @@ import { ExportButton } from "./ImportExport";
 import { EdgePanel, NodePanel } from "./Panels";
 import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
+import { SetupBadge } from "./Preflight";
 
 const DND_TYPE = "application/x-agentline-node";
 
@@ -302,6 +303,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
         ) : (
           <span className="badge badge-ok">valid</span>
         )}
+        <SetupBadge setup={model.setup} />
         <DryRunButton name={name} model={model} source={yaml ?? preview} />
         <HistoryButton name={name} current={base ?? ""} onRestored={() => void load()} />
         <ExportButton name={name} />

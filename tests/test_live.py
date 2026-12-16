@@ -69,7 +69,7 @@ def write(root: Path, *, extra: bool, broken: bool = False) -> None:
         extra=EXTRA if extra else "", extra_edge="  - work -> extra\n" if extra else ""
     )
     if broken:
-        text = text.replace("harness: h", "harness: ghost")
+        text = text.replace("  - ask -> work", "  - ask -> ghost")  # structurally invalid
     (root / "flow" / "pipeline.yaml").write_text(text)
 
 

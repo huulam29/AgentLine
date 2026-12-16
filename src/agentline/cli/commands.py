@@ -83,7 +83,13 @@ def cmd_run(env: CliEnv, args: argparse.Namespace) -> int:
         payload = _json_arg(Path(args.payload_file).read_text(encoding="utf-8"), "--payload-file")
     else:
         payload = _json_arg(args.payload, "--payload") if args.payload else {}
-    sub = env.app.submit_sync(name, payload, args.dedupe_key)
+    from agentline import preflight
+
+    try:  # this computer must be set up for it first (phase 64); no run otherwise
+        sub = preflight.submit_sync(env.app, name, payload, args.dedupe_key)
+    except preflight.SetupNeeded as e:
+        env.err(str(e))
+        return 1
     env.out(
         f"run {sub.run_id} submitted ({name})"
         if sub.created

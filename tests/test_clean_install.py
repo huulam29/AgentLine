@@ -1,6 +1,6 @@
 """A clean install, as a new user gets it: an empty $AGENTLINE_HOME (conftest), no agentline.toml
 and no CLI harness set up (only `builtin`). The starter template must work there; every other
-packaged template must validate too, or fail only because it needs Claude Code (phase 60)."""
+packaged template must load too; those that need Claude Code say so as setup (phases 60, 64)."""
 
 from __future__ import annotations
 
@@ -11,21 +11,20 @@ from pathlib import Path
 
 import pytest
 
-from agentline import agents
+from agentline import agents, preflight
 from agentline.builtins import default_registry
 from agentline.cli import main
 from agentline.config import Config
 from agentline.dryrun import dry_run
-from agentline.pipeline import load_spec, validate_spec
+from agentline.pipeline import build_pipeline, load_spec, validate_spec
 from agentline.templates import STARTER_TEMPLATE, list_templates
 
 ROOT = Path(__file__).resolve().parents[1]
 # templates whose agents read and edit a repository: they need a coding harness
 NEEDS_CLAUDE_CODE = {"feature-factory", "ticket-to-eod"}
-HARNESS_MESSAGE = re.compile(
-    r"^harness 'claude-code' isn't set up: add it under Settings > Harnesses \(it runs the"
-    r" 'claude' program, which must be installed on this computer\), or pick a harness you"
-    r" have set up for this step$"
+HARNESS_FIX = re.compile(
+    r"^Settings → Harnesses → Add Claude Code \(it runs the 'claude' program, which must be"
+    r" installed on this computer\)\.$"
 )
 
 
@@ -70,15 +69,23 @@ def test_new_starter_into_an_empty_folder(
 
 
 @pytest.mark.parametrize("name", [t.name for t in list_templates()])
-def test_every_template_validates_or_says_it_needs_claude_code(name: str) -> None:
-    issues = validate_spec(load_spec(_template_path(name)), default_registry(), Config())
+def test_every_template_loads_and_says_what_it_needs(name: str) -> None:
+    """Every packaged template is valid and loads on a clean install (phase 64). The ones whose
+    agents edit a repository list as needs_setup, with the plain fix for Claude Code."""
+    reg = default_registry()
+    spec = load_spec(_template_path(name))
+    assert validate_spec(spec, reg, Config()) == []
+    assert build_pipeline(spec, reg, Config()).name == spec.name
+    needs = preflight.check(spec, Config(), reg)
+    harness = [i for i in needs if i.kind == "harness"]
     if name not in NEEDS_CLAUDE_CODE:
-        assert issues == []
+        assert harness == [], harness
         return
-    assert issues, f"{name} validated without Claude Code: drop it from NEEDS_CLAUDE_CODE"
-    for i in issues:
-        assert HARNESS_MESSAGE.match(i.message), i
-        assert i.hint is None  # the message already says where to go; no second hint
+    assert harness, f"{name} is ready without Claude Code: drop it from NEEDS_CLAUDE_CODE"
+    for i in harness:
+        assert i.node and i.message == f"Step '{i.node}' uses Claude Code, which isn't added."
+        assert HARNESS_FIX.match(i.fix), i
+    assert preflight.status(needs)["status"] == "needs_setup"
 
 
 def test_the_mac_app_seeds_the_starter_template() -> None:

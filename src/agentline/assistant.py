@@ -641,6 +641,8 @@ class Live:
 
     flows: list[str] | None = None  # loaded pipelines (what start_run takes)
     starts: dict[str, str] = field(default_factory=dict)  # pipeline -> its start input
+    # pipeline -> what this computer still needs to run it (agentline.preflight); absent: ready
+    setup: dict[str, list[str]] = field(default_factory=dict)
     runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status}
     gates: list[dict[str, Any]] | None = None  # waiting gates {run_id, node_id, prompt}
     issues: list[dict[str, Any]] | None = None
@@ -695,6 +697,12 @@ def gather_live(
                     info = start_info(spec)
                     fields = f": {', '.join(info['fields'])}" if info["fields"] else ""
                     live.starts[name] = info["input"] + (fields if info["input"] == "json" else "")
+        with contextlib.suppress(Exception):
+            from agentline import preflight
+
+            for name in live.flows or []:
+                if needs := preflight.for_flow(app, name):
+                    live.setup[name] = [i.sentence() for i in needs]
         with contextlib.suppress(Exception), app.ledger.tx() as tx:
             runs = tx.list_runs(None, 15)
             live.runs = [{"id": r.id, "flow": r.flow, "status": r.status} for r in runs]
@@ -801,6 +809,11 @@ def live_text(live: Live) -> str:
         shown = [f"{f} ({live.starts[f]})" if f in live.starts else f for f in live.flows]
         lines.append("LOADED pipelines (start_run, with their start input): "
                      + (", ".join(shown) or "none"))  # fmt: skip
+        if live.setup:
+            lines.append("NEEDS SETUP (start_run is refused until the user sets these up; tell"
+                         " them the fix):")  # fmt: skip
+            for name, needs in live.setup.items():
+                lines += [f"  {name}: {x}" for x in needs]
     if live.runs is not None:
         lines.append("Recent runs:")
         lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
@@ -1082,6 +1095,8 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             return ["text must be the words that start the run"]
         if text is None and live.starts.get(name) in ("text", "chat"):
             return [f"{name} starts from {live.starts[name]}: give 'text', not a payload"]
+        if needs := live.setup.get(name):  # the same refusal as POST /api/runs (preflight)
+            return [f"{name} needs setup before it can run: " + " ".join(needs)]
         return []
     if kind == "run_message":
         if not _RUN.match(str(a.get("run") or "")):
