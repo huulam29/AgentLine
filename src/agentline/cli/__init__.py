@@ -223,6 +223,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("name", help="pipeline name in the pipelines folder, e.g. review/pipeline")
     p.add_argument("-o", "--output", help="output file (default: <folder>.agentline.zip)")
 
+    p = add(sub, "backup", c.cmd_backup, "back up the data folder (ledger, settings...) to a .zip")
+    p.add_argument(
+        "--to", metavar="FILE", help="zip to write (default: ./agentline-backup-<time>.zip)"
+    )
+    p.add_argument(
+        "--include-secrets",
+        action="store_true",
+        help="also copy secrets.env (API keys) into the zip",
+    )
+    p.add_argument("--json", action="store_true")
+
+    p = add(sub, "restore", c.cmd_restore, "replace the data folder with a backup (engine stopped)")
+    p.add_argument("file", help="a zip written by agentline backup")
+    p.add_argument("--json", action="store_true")
+
     p = add(sub, "import", c.cmd_import, "import a pipeline .zip into the pipelines folder")
     p.add_argument("file")
     p.add_argument("--folder", help="folder to import into (default: the bundle's)")

@@ -742,6 +742,61 @@ def cmd_export(env: CliEnv, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_backup(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import backup
+
+    out = Path(args.to or backup.default_name())
+    try:
+        result = backup.create(
+            out,
+            ledger=env.db_url,
+            config=env.config_path,
+            pipelines=env.pipelines_dir,
+            include_secrets=args.include_secrets,
+        )
+    except backup.BackupError as e:
+        env.err(f"backup failed: {e}")
+        return 1
+    if args.json:
+        env.out_json(result)
+        return 0
+    env.out(f"backed up {result['home']} to {result['path']} ({result['files']} files)")
+    env.out(
+        "secrets.env included: keep this file private"
+        if result["secrets"]
+        else "secrets.env (API keys) left out; pass --include-secrets to keep it"
+    )
+    for note in result["notes"]:
+        env.out(note)
+    return 0
+
+
+def cmd_restore(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import backup
+
+    try:
+        result = backup.restore(args.file)
+    except backup.BackupError as e:
+        env.err(f"restore failed: {e}")
+        return 1
+    if args.json:
+        env.out_json(result)
+        return 0
+    env.out(f"restored {args.file} into {result['home']}")
+    if result["previous"]:
+        env.out(f"the folder it replaced is kept as {result['previous']}")
+    if result["secrets_carried_over"]:
+        env.out("secrets.env was not in the backup: the current one was kept")
+    for part in result["external"]:
+        env.out(
+            f"{part['kind']} was outside the data folder ({part['original']}): restored to"
+            f" {part['restored_to']}; copy it back by hand if you want it"
+        )
+    for note in result["notes"]:
+        env.out(note)
+    return 0
+
+
 def cmd_import(env: CliEnv, args: argparse.Namespace) -> int:
     from agentline.bundle import LocalFiles, import_pipeline
 
