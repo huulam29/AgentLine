@@ -6,6 +6,45 @@ All notable changes to agentline are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Recent decisions on Approvals.** Below what is waiting, Approvals lists the latest approvals
+  and rejections: which run, who decided, and the reason they gave.
+- **Light mode.** The app follows your system's light or dark setting, and switches when you
+  change it.
+- **A Menu button on narrow windows.** Below about 640 px wide, one Menu button holds every page,
+  so Pipelines, Runs, Approvals and Settings stay reachable.
+
+### Changed
+
+- **Rejecting is not failing.** A run you rejected shows "Rejected" in a neutral grey, with who
+  rejected it and why. It no longer appears as Failed in red, and there is no "Fix with Chat".
+- **You see what you approve.** The approval banner shows the whole output of the step before
+  it (every field, in the order the step lists them), folded with "Show all" when it is long.
+- **Approve and Reject confirm right away.** A message at the bottom says what happened, and the
+  run list, the run page and the Approvals count all update at once.
+- **Approvals lead with the pipeline.** Each card starts with the pipeline's name and run number,
+  the question in one line, and how long it has waited. The run id moved to a link at the bottom.
+- **The gallery says what is still missing here.** Template cards say "Ready to use" or name only
+  what this computer still needs, instead of a fixed list.
+- **Names with spaces work.** Type "My nightly tests" and the pipeline is saved as
+  `my-nightly-tests`; the form says so instead of greying out Create.
+- **Fewer technical words.** The Chat's picker says "AI tool" and shows names like "Claude Code".
+  Steps in the editor use plain labels; settings most steps don't need (turns, time limits,
+  retries, the raw trigger) are under Advanced. Graph cards say what a step does instead of
+  showing `{{...}}` templates. Settings no longer shows the config file path at the top of every
+  tab (it is under General). Messages that pointed to "Settings → Harnesses" now say
+  "Settings → AI tools".
+- **Ratings use words.** "Good" and "Not good" with icons replace the thumb emoji.
+- **Run details are tidier.** Time, cost and the step table fold under "Details" below the
+  Result.
+
+### Fixed
+
+- Opening the sign-in link in a tab that already shows the app now signs you in.
+- The Start dialog's text box is announced as "Input", and its error is tied to it.
+- Logs keep following when a panel opens beside them.
+
 ## [1.0.0-rc.1] - 2026-12-16
 
 The first release candidate for 1.0: someone with no coding background can go from opening the

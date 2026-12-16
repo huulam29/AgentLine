@@ -3873,3 +3873,6 @@ button.ri-main:active:not(:disabled) {
 .run-more[open] > summary {
   color: var(--text-primary);
 }
+.card.approval > button.link {
+  align-self: flex-start;
+}
