@@ -238,6 +238,7 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     external: list[dict[str, str]] = []
+    previous: Path | None = None
     try:
         with zipfile.ZipFile(zip_path) as z:
             for info in _safe_members(z):
@@ -272,12 +273,15 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
         if (staging / paths.SECRETS).exists():
             with contextlib.suppress(OSError):
                 os.chmod(staging / paths.SECRETS, 0o600)
-        previous = None
         if home.exists():
             previous = home.with_name(f"{home.name}.before-restore-{stamp}")
             os.replace(home, previous)
         os.replace(staging, home)
     except BaseException:
+        if previous is not None and not home.exists():  # put the old folder back
+            with contextlib.suppress(OSError):
+                os.replace(previous, home)
+                previous = None
         shutil.rmtree(staging, ignore_errors=True)
         raise
     notes = list(manifest.get("notes") or [])
