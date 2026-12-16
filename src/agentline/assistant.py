@@ -93,6 +93,9 @@ ACTION_TYPES = (
     "feedback",  # rate a run or a node's output, with a comment (Run view > Feedback)
     "run_report",  # open a run's report (Run view > Report)
     "telemetry",  # OpenTelemetry export: on / off, collector, headers secret, test
+    # background AI (agentline.jobs; Settings > General > Background AI)
+    "background",  # daily budget for background AI, automatic triage / reviews on or off
+    "background_job",  # cancel a queued or running background AI job
     # people with their own API token (agentline.people, Settings > People; spec 007)
     "person",  # add | token | admin | revoke; Studio shows a new token, never the Chat
 )
@@ -181,8 +184,13 @@ a `retry` action; a for_each node then reruns only its failed tasks. Fix the cau
 automatically (TRIAGE in LIVE STATE: ai-instruction, infrastructure or external, with its
 proposals); a `triage` action triages one again.
 
+BACKGROUND AI: automatic triage, reviews, probes and the effect advisor run one at a time in a
+queue (BACKGROUND AI in LIVE STATE) with a daily budget (`background` action; 0 turns paid
+background AI off). A job that can't run is skipped with its reason. Automatic reviews are off
+unless turned on; a run is still reviewed when someone asks or gives it negative feedback.
+
 REVIEWS: finished runs that went the hard way (review loops, gate rejections, retries, stops
-for review, cost spikes) are reviewed automatically (REVIEWS in LIVE STATE): per-node findings,
+for review, cost spikes) are reviewed (REVIEWS in LIVE STATE): per-node findings,
 pipeline edit cards and at most one lesson for the pipeline's lesson library (LESSONS of the
 open pipeline). A `review` action reviews a run again; a `probe` action replays one of a
 review's pipeline edits on the node it changes and compares it with what the node did (one
@@ -265,6 +273,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "telemetry", "enabled": true, "endpoint": "http://localhost:4318",
      "headers_secret": "<secret NAME holding k=v headers, optional>"} or
      {"type": "telemetry", "op": "test"},
+    {"type": "background", "daily_budget_usd": 1.0, "triage": true, "reviews": false},
+    {"type": "background_job", "op": "cancel", "id": "<BACKGROUND AI job id>"},
     {"type": "person", "op": "add" | "token" | "admin" | "revoke", "name": "<PEOPLE name>",
      "admin": false (add, admin)}
   ]
@@ -657,6 +667,8 @@ class Live:
     conversations: list[dict[str, Any]] | None = None  # the Chat's past conversations
     me: dict[str, Any] | None = None  # who is chatting: {kind, name, admin} (api.identity)
     people: list[dict[str, Any]] | None = None  # {name, admin}; only for an admin `me`
+    background: dict[str, Any] | None = None  # [background] + spent today (agentline.jobs)
+    jobs: list[dict[str, Any]] | None = None  # queued / running background AI jobs
 
 
 def gather_live(
@@ -767,6 +779,15 @@ def gather_live(
         from agentline import github_setup
 
         live.github = github_setup.status(files.config, files)
+    if app is not None:
+        with contextlib.suppress(Exception):
+            from agentline import jobs
+
+            live.background = jobs.status(app, files.config)
+            with app.ledger.read() as tx:
+                active = tx.list_jobs("running", 20) + tx.list_jobs("queued", 20)
+            live.jobs = [{k: getattr(j, k) for k in ("id", "kind", "subject", "status")}
+                         for j in active]  # fmt: skip
     with contextlib.suppress(Exception):
         from agentline import conversations
 
@@ -863,6 +884,16 @@ def live_text(live: Live) -> str:
             + (" (on GitHub)" if t.get("github") else " (not reported yet)")
             for t in app
         ] or ["  none"]
+    if live.background is not None:
+        b = live.background
+        lines.append(
+            f"BACKGROUND AI: ${b['spent_today_usd']:.2f} of ${b['daily_budget_usd']:.2f} today;"
+            f" automatic triage {'on' if b['triage'] else 'off'}, automatic reviews"
+            f" {'on' if b['reviews'] else 'off'}"
+        )
+        lines += [
+            f"  {j['id']}: {j['kind']} {j['subject']} ({j['status']})" for j in live.jobs or []
+        ] or ["  no jobs waiting or running"]
     if live.reviews is not None:
         lines.append("REVIEWS (recent run reviews; probe takes the proposal index):")
         for r in live.reviews:
@@ -1224,6 +1255,26 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         except ValidationError as e:
             return [str(e)]
         return []
+    if kind == "background":
+        from agentline import jobs
+
+        keys = ("daily_budget_usd", "triage", "reviews")
+        if not any(k in a for k in keys):
+            return ["give daily_budget_usd, triage or reviews"]
+        try:
+            jobs.check({**jobs.settings(cfg), **{k: a[k] for k in keys if k in a}})
+        except ValidationError as e:
+            return [str(e)]
+        return []
+    if kind == "background_job":
+        jid = str(a.get("id") or "")
+        if a.get("op", "cancel") != "cancel":
+            return ["op must be cancel"]
+        if not re.fullmatch(r"j[0-9a-f]{12}", jid):
+            return [f"bad job id {jid!r}"]
+        if live.jobs is not None and not any(j["id"] == jid for j in live.jobs):
+            return [f"no queued or running job {jid!r} (BACKGROUND AI)"]
+        return []
     if kind == "person":
         from agentline.people import check_person_name
 
@@ -1346,6 +1397,9 @@ def title(a: dict[str, Any]) -> str:
             if "enabled" in a
             else "change telemetry settings"
         ),
+        "background": "change background AI settings"
+        + (f" (daily budget ${a['daily_budget_usd']})" if "daily_budget_usd" in a else ""),
+        "background_job": f"cancel background job {a.get('id')}",
         "person": {
             "add": f"add {a.get('name')}" + (" as an admin" if a.get("admin") else ""),
             "token": f"issue a new token for {a.get('name')}",

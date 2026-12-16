@@ -66,7 +66,8 @@ export function verdictHelp(v: Verdict | null): string {
 }
 
 /** The `<Status>` to show: a status for its tone (icon + color) and the word to print. */
-export function triageStatus(r: Pick<TriageRecord, "status" | "verdict">): { s: string; word: string } {
+export function triageStatus(r: Pick<TriageRecord, "status" | "verdict"> & { queued?: boolean }): { s: string; word: string } {
+  if (r.status === "running" && r.queued) return { s: "pending", word: "Triage queued" };
   if (r.status === "running") return { s: "running", word: "Triaging" };
   if (r.status === "failed") return { s: "failed", word: "Triage failed" };
   if (r.status === "skipped") return { s: "skipped", word: "Triage skipped" };
