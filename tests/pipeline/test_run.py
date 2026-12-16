@@ -118,8 +118,10 @@ edges:
         asyncio.run(app.approve(sub.run_id, actor="mallory"))
     asyncio.run(app.reject(sub.run_id, actor="alice", comment="not today"))
     run = app.get_run(sub.run_id)
-    assert run is not None and run.status == RunStatus.DEAD
-    assert "rejected by alice: not today" in (run.error or "")
+    assert run is not None and run.status == RunStatus.REJECTED
+    assert run.error == "Rejected by alice: not today"
+    gate = next(x for x in app.executions(sub.run_id) if x.node_id == "ok")
+    assert gate.status == "rejected" and gate.error == "Rejected by alice: not today"
     assert world.deploys == []
 
 

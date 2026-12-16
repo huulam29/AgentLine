@@ -501,3 +501,22 @@ def test_chat_api_pair_records_the_person_and_shows_acts_as(
     assert c.get("/api/chat").json()["telegram"]["acts_as"] == "alice"
     PeopleStore().revoke("alice")
     assert c.get("/api/chat").json()["telegram"]["acts_as"] == "telegram:@user42"
+
+
+def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
+    world: Any, tmp_path: Path
+) -> None:
+    link, tg, app = world
+    _gated(link, app, tmp_path, "g")
+    pair(link, tg)
+    with state.edit() as d:
+        d["notify"] = {"done": True, "gates": False}
+    run_id = app.submit_sync("g", {}).run_id
+    drain(app)
+    asyncio.run(app.reject(run_id, actor="alice", comment="not this week"))
+    step(link)
+    texts = [m["text"] for m in tg.sent]
+    assert f"🚫 g run {run_id}: Rejected by alice: not this week" in texts
+    assert not any(t.startswith("❌") for t in texts)
+    last = next(m for m in reversed(tg.sent) if m["text"].startswith("🚫"))
+    assert [label for label, _ in tg.buttons(last)] == ["👍", "👎"]  # no Retry / Fix it

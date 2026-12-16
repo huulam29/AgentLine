@@ -485,6 +485,10 @@ def _notes_due(
             key = f"dead:{x.id}:{x.detail.get('retries', 0)}:{x.attempt}"
             text = f"{x.node_id} failed: {_short(x.error or 'no error message', 800)}"
             out.append((key, "failed", text))
+        elif x.status == "rejected":
+            key = f"rejected:{x.id}:{x.detail.get('retries', 0)}"
+            text = f"{x.node_id}: {_short(x.error or 'Rejected', 800)}"
+            out.append((key, "rejected", text))
         elif x.status == "needs-review":
             key = f"review:{x.id}:{x.detail.get('retries', 0)}:{x.attempt}"
             text = f"{x.node_id} needs review ({x.reason or 'see the run'})"
@@ -493,7 +497,7 @@ def _notes_due(
             key = f"gate:{x.id}"
             text = f"{x.node_id} waits for approval: {_short(x.detail.get('prompt', ''), 400)}"
             out.append((key, "gate", text))
-    if run.status in ("done", "dead", "cancelled"):
+    if run.status in ("done", "dead", "rejected", "cancelled"):
         key = f"run:{run.status}:{run.updated_at}"
         out.append((key, run.status, f"The run is {run.status}."))
     return [o for o in out if o[0] not in posted]
@@ -509,13 +513,15 @@ class RunChatLoop:
         self.busy: set[str] = set()  # runs with a turn in flight (the API shows "thinking")
 
     def candidates(self) -> list[Any]:
-        statuses = ("running", "waiting", "failed", "needs-review", "dead", "done", "cancelled")
+        statuses = (
+            "running", "waiting", "failed", "needs-review", "dead", "rejected", "done", "cancelled"
+        )  # fmt: skip
         cutoff = time.time() - 2 * 24 * 3600
         out = []
         with self.app.ledger.tx() as tx:
             for s in statuses:
                 for r in tx.list_runs(s, 200):
-                    if r.updated_at >= cutoff or s not in ("done", "dead", "cancelled"):
+                    if r.updated_at >= cutoff or s not in ("done", "dead", "rejected", "cancelled"):
                         out.append(r)
         return out
 

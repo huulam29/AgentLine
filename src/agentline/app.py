@@ -295,7 +295,8 @@ class App:
         actor: str | None = None,
         via: str | None = None,
     ) -> int:
-        """Retry the run's dead executions, or only `node_id`'s (dead or needs-review)."""
+        """Retry the run's dead or rejected executions, or only `node_id`'s (dead, rejected or
+        needs-review). A retried rejected gate asks again."""
         who = actor or default_actor()
 
         def _do(tx: LedgerTx) -> int:
@@ -367,7 +368,7 @@ class App:
 
         def _do(tx: LedgerTx) -> Execution:
             gate = self._one_gate(tx, run_id, node_id, who)
-            msg = f"gate {gate.node_id} rejected by {who}" + (f": {comment}" if comment else "")
+            msg = f"Rejected by {who}" + (f": {comment}" if comment else "")
             self.scheduler.reject(tx, gate.id, msg)
             detail = {"gate": gate.key, "execution_id": gate.id, "comment": comment}
             if via:

@@ -46,7 +46,7 @@ from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.review")
 
-REVIEWED_RUN = ("done", "dead")
+REVIEWED_RUN = ("done", "dead", "rejected")
 ROW_VERDICTS = ("problem", "helped", "hurt", "no effect", "confounded")
 CARD_TYPES = ("pipeline", "setting", "lesson")
 MAX_EVIDENCE = 40_000
@@ -184,7 +184,6 @@ def _trouble(sig: dict[str, Any]) -> float:
         sum(x["count"] for x in sig["loops"])
         + sum(x["attempts"] - 1 for x in sig["retries"])
         + sig["manual_retries"]
-        + len(sig["gate_rejections"])
         + len(sig["needs_review"])
         + len(sig["empty"])
         + int((sig.get("feedback") or {}).get("down") or 0)  # people's thumbs-down (phase 58)
@@ -233,7 +232,11 @@ def signals(
     rejections = [
         {"node": x.node_id, "iteration": x.iteration, "comment": str(x.error or "")[:500]}
         for x in execs
-        if x.status == "dead" and _node_type(graph, x.node_id) == "gate"
+        if _node_type(graph, x.node_id) == "gate"
+        and (
+            x.status == "rejected"
+            or (x.status == "dead" and "rejected by " in str(x.error).lower())
+        )
     ]
     needs_review = sorted(
         {j.node_id for j in journal if j.node_id and j.message.endswith("-> needs-review")}
@@ -1022,8 +1025,8 @@ def find_runs(
     signals. A dead run waits for its triage (up to TRIAGE_GRACE). Returns their signals.
     `seen` remembers runs already looked at that had nothing to review. `auto=False`
     (`[background] reviews` off) leaves only the runs with new negative feedback."""
+    from agentline.jobs import triage_on
     from agentline.triage import TriageStore
-    from agentline.triage import auto_enabled as triage_on
 
     mode = config(cfg)["auto"]
     if mode == "off":
@@ -1041,7 +1044,7 @@ def find_runs(
     for r in runs:
         if now - r.updated_at < SETTLE or store.get(review_id(r.id)) is not None:
             continue
-        if r.status == "dead" and triage_on():
+        if r.status == "dead" and triage_on(cfg):
             recs = tstore.list(r.id)
             waiting = any(t.get("status") == "running" for t in recs)
             if (waiting or not recs) and now - r.updated_at < TRIAGE_GRACE:
@@ -1066,7 +1069,7 @@ def _feedback_runs(
     that have none yet: reviewed (again) once the feedback has settled. Their signals carry
     `force: True`."""
     from agentline import feedback as fb
-    from agentline.triage import auto_enabled as triage_on
+    from agentline.jobs import triage_on
 
     out = []
     for run_id, p in fb.read_pending().items():
@@ -1079,7 +1082,7 @@ def _feedback_runs(
             continue
         if r.status not in REVIEWED_RUN or now - r.updated_at < SETTLE:
             continue  # still going: reviewed when it ends
-        if r.status == "dead" and triage_on() and now - r.updated_at < TRIAGE_GRACE:
+        if r.status == "dead" and triage_on(cfg) and now - r.updated_at < TRIAGE_GRACE:
             recs = tstore.list(r.id)
             if not recs or any(t.get("status") == "running" for t in recs):
                 continue

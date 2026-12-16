@@ -20,8 +20,8 @@ from typing import Any
 
 from agentline import feedback as fb
 
-FINISHED = ("done", "dead", "cancelled")
-INSIGHT_STATUSES = ("done", "dead", "needs-review")
+FINISHED = ("done", "dead", "rejected", "cancelled")
+INSIGHT_STATUSES = ("done", "dead", "rejected", "needs-review")
 MAX_INSIGHT_RUNS = 2000
 _TOKEN_KEYS = {
     "input": ("input_tokens", "prompt_tokens"),
@@ -30,6 +30,13 @@ _TOKEN_KEYS = {
     "cache_write": ("cache_creation_input_tokens",),
 }
 _BUCKET = {"running": "work_s", "waiting": "waiting_s", "ready": "queued_s", "failed": "queued_s"}
+
+
+def _gate_rejected(x: Any) -> bool:
+    """A gate a person rejected: `rejected` since phase 69, `dead` with "rejected by" before."""
+    return x.status == "rejected" or (
+        x.status == "dead" and "rejected by " in str(x.error or "").lower()
+    )
 
 
 def _dst(message: str) -> str | None:
@@ -235,7 +242,9 @@ def _pct(values: list[float], q: float) -> float:
 def insights(
     app: Any, days: int = 30, pipeline: str | None = None, *, now: float | None = None
 ) -> dict[str, Any]:
-    """Trends of runs that ended (done / dead / needs-review) and were created in the window."""
+    """Trends of runs that ended (done / dead / rejected / needs-review) and were created in the
+    window. A rejected run (a person said no at an approval step) is an outcome, not a failure:
+    it's counted as `rejected` and left out of the success rate."""
     now = time.time() if now is None else now
     days = max(1, min(int(days), 366))
     since = now - days * 86400
@@ -266,9 +275,9 @@ def insights(
                 top[x.node_id] = max(top.get(x.node_id, 1), x.iteration)
             f = per_flow.setdefault(
                 r.flow,
-                {"pipeline": r.flow, "runs": 0, "done": 0, "dead": 0, "needs_review": 0,
-                 "durations": [], "cost_usd": 0.0, "tokens": 0, "retries": 0, "loops": 0,
-                 "rejections": 0, "up": 0, "down": 0},
+                {"pipeline": r.flow, "runs": 0, "done": 0, "dead": 0, "rejected": 0,
+                 "needs_review": 0, "durations": [], "cost_usd": 0.0, "tokens": 0, "retries": 0,
+                 "loops": 0, "rejections": 0, "up": 0, "down": 0},
             )  # fmt: skip
             f["runs"] += 1
             f[r.status.replace("-", "_")] += 1
@@ -281,17 +290,17 @@ def insights(
             else:  # the pipeline isn't loaded: the most extra iterations of one node
                 f["loops"] += max((i - 1 for i in top.values()), default=0)
             f["rejections"] += sum(
-                1 for x in execs if x.status == "dead" and _kind(graph, x.node_id) == "gate"
+                1 for x in execs if _gate_rejected(x) and _kind(graph, x.node_id) == "gate"
             )
             f["up"] += summ["up"]
             f["down"] += summ["down"]
             d = by_day.setdefault(
                 _day(r.created_at),
-                {"runs": 0, "done": 0, "failed": 0, "cost_usd": 0.0, "durations": [],
-                 "up": 0, "down": 0},
+                {"runs": 0, "done": 0, "failed": 0, "rejected": 0, "cost_usd": 0.0,
+                 "durations": [], "up": 0, "down": 0},
             )  # fmt: skip
             d["runs"] += 1
-            d["done" if r.status == "done" else "failed"] += 1
+            d[r.status if r.status in ("done", "rejected") else "failed"] += 1
             d["cost_usd"] += float(r.cost_usd or 0.0)
             d["durations"].append(dur)
             d["up"] += summ["up"]
@@ -318,7 +327,8 @@ def insights(
     pipelines = []
     for f in per_flow.values():
         durs = f.pop("durations")
-        f["success_rate"] = round(f["done"] / f["runs"], 4) if f["runs"] else 0.0
+        decided = f["runs"] - f["rejected"]  # a rejection is neither a success nor a failure
+        f["success_rate"] = round(f["done"] / decided, 4) if decided else 0.0
         f["median_s"] = round(statistics.median(durs), 3) if durs else 0.0
         f["p90_s"] = round(_pct(durs, 0.9), 3)
         f["cost_per_run"] = round(f["cost_usd"] / f["runs"], 6) if f["runs"] else 0.0
@@ -328,8 +338,8 @@ def insights(
     day_list = []
     for i in range(days - 1, -1, -1):
         key = _day(now - i * 86400)
-        d = by_day.get(key) or {"runs": 0, "done": 0, "failed": 0, "cost_usd": 0.0,
-                                "durations": [], "up": 0, "down": 0}  # fmt: skip
+        d = by_day.get(key) or {"runs": 0, "done": 0, "failed": 0, "rejected": 0,
+                                "cost_usd": 0.0, "durations": [], "up": 0, "down": 0}  # fmt: skip
         durs = d.pop("durations")
         day_list.append(
             {**d, "day": key, "cost_usd": round(d["cost_usd"], 6),

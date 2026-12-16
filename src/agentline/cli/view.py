@@ -125,7 +125,7 @@ def next_steps(run: Run, execs: list[Execution]) -> list[str]:
             out.append(f"agentline reject {rid} --node {node} [--comment C]")
         elif ex.status == "waiting":
             out.append(f"(waiting for event {ex.correlation_key} on {ex.key})")
-    if run.status == "dead":
+    if run.status in ("dead", "rejected"):  # a rejected gate asks again
         out.append(f"agentline runs retry {rid}")
     return out
 
