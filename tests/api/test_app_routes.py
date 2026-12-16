@@ -94,6 +94,9 @@ def test_app_info(client: TestClient, pdir: Path, monkeypatch: pytest.MonkeyPatc
     assert info["mac_app"] is False and info["local"] is True and info["token_required"] is False
     assert info["can_reveal"] is True
     assert info["can_restart"] is False  # no serve loop behind this server
+    pyproject = Path(__file__).parents[2] / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
+    assert info["version"] == project["version"]
     assert client.get("/api/app/info", headers=FWD).json()["local"] is False
     monkeypatch.setenv("AGENTLINE_PARENT_PID", "1")
     assert client.get("/api/app/info").json()["mac_app"] is True
