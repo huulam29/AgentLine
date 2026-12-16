@@ -165,7 +165,7 @@ BUILTIN_MODELS: dict[str, ModelProfile] = {
 }
 
 # Only agentline's own harness is built in (phase 44); the CLI harnesses are added by the user
-# (Settings > Harnesses, the setup, the Chat), from these presets. An install that relied on a
+# (Settings > AI tools, the setup, the Chat), from these presets. An install that relied on a
 # built-in claude-code / codex / aider got it written to agentline.toml once (harness_migration).
 BUILTIN_HARNESSES: dict[str, HarnessProfile] = {
     "builtin": HarnessProfile(
@@ -350,7 +350,7 @@ def resolve(
         if name in HARNESS_PRESETS:
             program = KINDS[kind_name(HARNESS_PRESETS[name].kind)].default_bin
             raise ValidationError(
-                f"harness {name!r} isn't set up: add it under Settings > Harnesses"
+                f"harness {name!r} isn't set up: add it under Settings > AI tools"
                 f" (it runs the {program!r} program, which must be installed on this computer),"
                 " or pick a harness you have set up for this step"
             )

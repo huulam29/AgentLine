@@ -172,14 +172,14 @@ def classify_locally(error: str) -> dict[str, str] | None:
         return out(
             "external",
             f"The harness {m.group(1)} isn't set up on this computer.",
-            f"Add {m.group(1)} under Settings → Harnesses, or pick a harness that is set up for"
+            f"Add {m.group(1)} under Settings → AI tools, or pick a harness that is set up for"
             " this step in the editor. Then retry the step.",
         )
     if m := re.search(r"unknown harness '([^']+)'", text):
         return out(
             "external",
             f"The pipeline names a harness that doesn't exist ({m.group(1)}).",
-            "Pick a harness from Settings → Harnesses for this step in the editor, then start"
+            "Pick a harness from Settings → AI tools for this step in the editor, then start"
             " a new run.",
         )
     if re.search(

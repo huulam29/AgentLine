@@ -1,6 +1,8 @@
 """Pipeline templates for the web's template gallery (agentline.templates).
 
-GET  /templates                    [{name, description, needs, starter}], the starter first
+GET  /templates                    [{name, description, needs, starter, ready, missing}], the
+                                   starter first; `ready`: this computer can run it now
+                                   (preflight), `missing`: the `needs` labels not set up yet
 POST /templates/{template}/create  {name} -> {name, path}: the new pipeline's editor name
 """
 
@@ -38,6 +40,26 @@ def needs_of(text: str) -> list[str]:
     return [label for label, rx in _NEEDS if rx.search(text)]
 
 
+def readiness(files: Any, text: str, path: Any, needs: list[str]) -> tuple[bool | None, list[str]]:
+    """(ready, missing) for a template on this computer, from the same preflight a run start
+    uses. `missing` is the `needs` labels that the setup issues name (e.g. "Jira"), plus
+    "an AI provider" when no model is ready. (None, needs) when it can't be checked."""
+    try:
+        setup = files.model(text, path).get("setup")
+    except Exception:
+        return None, list(needs)
+    if not setup:
+        return None, list(needs)
+    issues = setup.get("issues") or []
+    if not issues:
+        return True, []
+    words = " ".join(f"{i.get('message', '')} {i.get('fix', '')}" for i in issues)
+    missing = [n for n in needs if n.lower() in words.lower()]
+    if any(i.get("kind") in ("model", "key") for i in issues) and not missing:
+        missing.append("an AI provider")
+    return False, missing
+
+
 def create_templates_router(files: Any) -> APIRouter:
     router = APIRouter()
 
@@ -45,13 +67,18 @@ def create_templates_router(files: Any) -> APIRouter:
     def templates() -> list[dict[str, Any]]:
         out = []
         for t in list_templates():
-            text = (t.root / PIPELINE_FILE).read_text(encoding="utf-8")
+            path = t.root / PIPELINE_FILE
+            text = path.read_text(encoding="utf-8")
+            needs = needs_of(text)
+            ready, missing = readiness(files, text, path, needs)
             out.append(
                 {
                     "name": t.name,
                     "description": t.description,
-                    "needs": needs_of(text),
+                    "needs": needs,
                     "starter": t.name == STARTER_TEMPLATE,
+                    "ready": ready,
+                    "missing": missing,
                 }
             )
         out.sort(key=lambda t: not t["starter"])  # stable: the rest keep their order

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AUTH_NEEDED_EVENT, api } from "./api";
+import { AUTH_NEEDED_EVENT, api, takeTokenFromUrl } from "./api";
 import { Assistant } from "./components/Assistant";
 import { CollapseButton, SidePanel, panels, usePanelBreakpoint, usePanelCollapsed } from "./components/Chrome";
 import { Icon } from "./components/Icon";
@@ -31,6 +31,8 @@ import { buildCommands, dialogOpen, isTypingTarget, SequenceKeys } from "./lib/c
 import { REFRESH_EVENT, refresh, restartEngine, useEngineHealth } from "./lib/engine";
 import { isMacApp } from "./lib/native";
 import { startNotifier } from "./lib/notify";
+import { onRunsChanged } from "./lib/live";
+import { Toasts } from "./components/Toasts";
 
 // Hash routes: #/pipelines/<name>, #/runs/<id>, #/lessons, #/settings
 type Route =
@@ -100,6 +102,17 @@ export function App() {
     const on = () => setSignIn(true);
     window.addEventListener(AUTH_NEEDED_EVENT, on);
     return () => window.removeEventListener(AUTH_NEEDED_EVENT, on);
+  }, []);
+  // the sign-in address (`/#token=...`) pasted into a tab already on the app changes only the
+  // hash: take the token then too, and start over signed in
+  useEffect(() => {
+    const on = () => {
+      if (!takeTokenFromUrl()) return;
+      setSignIn(false);
+      setSession((n) => n + 1);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
   }, []);
   // a browser (not the Mac app): the service worker routes notification clicks; notifications
   // start if they were turned on in Settings
@@ -200,9 +213,11 @@ function Studio() {
         .catch(() => {});
     void tick();
     const t = setInterval(tick, 5000);
+    const off = onRunsChanged(() => void tick()); // with the run header, not a poll later
     return () => {
       live = false;
       clearInterval(t);
+      off();
     };
   }, [route.view, refreshVersion]);
   useEffect(() => setBadge(counts.approvals), [counts.approvals]);
@@ -283,6 +298,7 @@ function Studio() {
           })}
         </nav>
         <MoreMenu view={route.view} counts={counts} />
+        <MoreMenu view={route.view} counts={counts} compact />
         <button
           type="button"
           className="palette-toggle"
@@ -420,6 +436,7 @@ function Studio() {
           </aside>
         )}
       </main>
+      <Toasts />
     </div>
   );
 }

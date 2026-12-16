@@ -33,15 +33,21 @@ export function SignIn({ onDone }: { onDone: () => void }) {
       >
         <span className="logo">Agentline Studio</span>
         <h2 id="signin-title">Sign in to this engine</h2>
-        <p className="help">
-          Started with <code>agentline serve</code> on this computer? Open the sign-in address it printed (it ends in{" "}
-          <code>#token=…</code>), or paste the token from it below. Otherwise use your own token (an admin makes one
-          in Settings &gt; People, or <code>agentline users add &lt;name&gt;</code>), so what you approve is recorded under
-          your name. The engine's shared token also works: <code>AGENTLINE_API_TOKEN</code> in the secrets file (
-          <code>~/.agentline/secrets.env</code>) on the engine's machine.
+        <p>
+          Open the sign-in link agentline printed when it started. You can paste it into this tab: it signs you in
+          right away.
         </p>
+        <details className="small">
+          <summary>Other ways to sign in</summary>
+          <p className="help">
+            Paste the token from that link (the part after <code>#token=</code>) below. Or use your own token, which
+            an admin makes in Settings &gt; People (<code>agentline users add &lt;name&gt;</code>): what you approve is
+            then recorded under your name. The engine's shared token also works: <code>AGENTLINE_API_TOKEN</code> in
+            the secrets file (<code>secrets.env</code>) in the engine's data folder.
+          </p>
+        </details>
         <label className="field">
-          <span>Your token</span>
+          <span>Token</span>
           <input
             type="password"
             autoComplete="current-password"

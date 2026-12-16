@@ -102,9 +102,9 @@ describe("effective harness and model", () => {
       model: "(pipeline default: sonnet-api)",
     });
     expect(emptyLabels({ harness: "claude-code" }, defaults, ai).model).toBe(
-      "(harness default: opus)",
+      "(the AI tool's default: opus)",
     );
-    expect(emptyLabels({ harness: "aider" }, null, ai).model).toBe("(harness default)");
+    expect(emptyLabels({ harness: "aider" }, null, ai).model).toBe("(the AI tool's default)");
   });
 });
 
@@ -199,7 +199,7 @@ describe("canvas line", () => {
     expect(aiLine(node({ uses: "x" }, "action"), null, ai)).toBeNull();
   });
 
-  it("LLM routers show their model; the summary says llm router", () => {
+  it("LLM routers show their model; the summary says the AI picks", () => {
     expect(aiLine(node({ mode: "llm", prompt: "p" }, "router"), { model: "free-llama" })).toEqual(
       { harness: null, model: "free-llama", harnessInherited: true, modelInherited: true },
     );
@@ -208,7 +208,7 @@ describe("canvas line", () => {
     m.nodes.find((n) => n.id === "route")!.fields = { type: "router", mode: "llm", prompt: "p" };
     m.nodes.find((n) => n.id === "implement")!.fields = { type: "agent", prompt: "p" };
     const { nodes } = toFlow(m, ai);
-    expect(nodes.find((n) => n.id === "route")!.data.summary).toBe("llm router");
+    expect(nodes.find((n) => n.id === "route")!.data.summary).toBe("The AI picks the way on");
     const impl = nodes.find((n) => n.id === "implement")!.data;
     expect(impl.summary).toBe("");
     expect(impl.ai).toMatchObject({ harness: "cheap", model: "free-llama", harnessInherited: true });
@@ -338,7 +338,7 @@ describe("Chat uses: models follow the harness", () => {
 
   it("keeps a saved model the harness can't use visible and marked", () => {
     const opts = chatModelOptions(compatible, "claude-code", "gpt-5");
-    expect(opts[0]).toEqual({ value: "gpt-5", label: "gpt-5 (not supported by claude-code)" });
+    expect(opts[0]).toEqual({ value: "gpt-5", label: "gpt-5 (not supported by Claude Code)" });
     expect(opts.slice(1).map((o) => o.value)).toEqual(["opus", "sonnet"]);
   });
 
@@ -368,7 +368,7 @@ describe("Chat panel: the default model entry", () => {
     expect(chatDefaultModelLabel(ai, "cheap", null)).toBe("default: free-llama");
     // the built-in harness needs a model; a profile without one says so
     expect(chatDefaultModelLabel(ai, "builtin", null)).toBe("pick a model");
-    expect(chatDefaultModelLabel(ai, "codex", null)).toBe("codex's own model");
+    expect(chatDefaultModelLabel(ai, "codex", null)).toBe("Codex's own model");
   });
 
   it("marks a default model whose source isn't ready", () => {

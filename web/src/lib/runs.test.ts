@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
 import { toFlow } from "./graph";
 import { exampleModel } from "./fixtures";
-import { canRetry, colorGroup, formatCost, latestByNode, runSummary, withRunState } from "./runs";
+import { canRetry, colorGroup, shownStatusOf, formatCost, latestByNode, runSummary, withRunState } from "./runs";
 
 const ex = (node_id: string, iteration: number, status: string, created_at = 0): Execution => ({
   id: `${node_id}#${iteration}@${created_at}`,
@@ -64,6 +64,8 @@ describe("run colors and summary", () => {
     expect(colorGroup("running")).toBe("run");
     for (const s of ["pending", "ready", "waiting", "not-started", undefined]) expect(colorGroup(s)).toBe("wait");
     for (const s of ["skipped", "cancelled"]) expect(colorGroup(s)).toBe("skip");
+    expect(colorGroup("rejected")).toBe("stop"); // a person said no: neutral, not red
+    expect(colorGroup("some-future-status")).toBe("wait");
     expect(canRetry("dead") && canRetry("needs-review") && !canRetry("done")).toBe(true);
   });
 
@@ -78,7 +80,16 @@ describe("run colors and summary", () => {
         ship: { total: 1, pending: 1, running: 0, done: 0, failed: 0 },
       },
     } as never);
-    expect(s.nodes).toEqual({ pass: 1, fail: 0, run: 1, attn: 0, wait: 1, skip: 0 });
+    expect(s.nodes).toEqual({ pass: 1, fail: 0, run: 1, attn: 0, wait: 1, skip: 0, stop: 0 });
     expect([s.tasksRunning, s.tasksTotal, s.tasksFailed]).toEqual([2, 7, 1]);
+  });
+});
+
+describe("shownStatusOf", () => {
+  it("shows a dead-by-rejection run or step as rejected", () => {
+    expect(shownStatusOf({ status: "dead", error: "approve#1: gate approve rejected by huu: no" })).toBe("rejected");
+    expect(shownStatusOf({ status: "dead", error: "boom" })).toBe("dead");
+    expect(shownStatusOf({ status: "rejected" })).toBe("rejected");
+    expect(shownStatusOf({ status: "done", error: null })).toBe("done");
   });
 });

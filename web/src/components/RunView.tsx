@@ -20,6 +20,7 @@ import {
   latestByNode,
   lineageFor,
   runSummary,
+  shownStatusOf,
   withRunState,
 } from "../lib/runs";
 import { Icon, Status, StatusIcon, groupIcon } from "./Icon";
@@ -46,19 +47,21 @@ import {
 import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { RunChat } from "./RunChat";
-import { GateDecision, RunResult } from "./RunResult";
+import { GateDecision, RunResult, useGateOutput } from "./RunResult";
 import { StartRunButton } from "./StartRun";
 import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { TriageChip, TriagePanel, useTriage } from "./Triage";
 import { latestReview } from "../lib/review";
 import { latestTriage } from "../lib/triage";
-import { runFailure, waitingGates } from "../lib/result";
+import { rejectionSentence, runFailure, runRejection, shownStatus, waitingGates } from "../lib/result";
+import { pipelineTitle } from "../lib/approvals";
+import { onRunsChanged, runStamp, runsChanged } from "../lib/live";
 import { loadAllRuns, useRunNumber } from "../lib/runNames";
 import { runName, runNumbers, statusWord } from "../lib/words";
 
 const TRIAGED = new Set(["dead", "needs-review"]);
 
-const STATUSES = ["", "running", "waiting", "needs-review", "failed", "done", "dead", "cancelled"];
+const STATUSES = ["", "running", "waiting", "needs-review", "failed", "done", "rejected", "dead", "cancelled"];
 
 export function RunList({ selected, onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const [status, setStatus] = useState("");
@@ -73,13 +76,15 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         .catch((e: Error) => live && setError(e.message));
     void tick();
     const t = setInterval(tick, 5000);
+    const off = onRunsChanged(() => void tick()); // an action or the open run moved on: now
     return () => {
       live = false;
       clearInterval(t);
+      off();
     };
   }, []);
   const numbers = useMemo(() => runNumbers(all), [all]);
-  const runs = all.filter((r) => !status || r.status === status);
+  const runs = all.filter((r) => !status || shownStatusOf(r) === status);
   return (
     <SidePanel name="runs" side="left" label="Runs" className="list">
       <div className="list-head">
@@ -102,14 +107,14 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
           className={`list-item ${r.id === selected ? "on" : ""}`}
           onClick={() => onSelect(r.id)}
         >
-          <StatusIcon s={r.status} />
+          <StatusIcon s={shownStatusOf(r)} />
           <span className="grow">
-            <span className="run-name">{runName(r.flow, numbers.get(r.id))}</span>
+            <span className="run-name">{runName(pipelineTitle(r.flow), numbers.get(r.id))}</span>
             <span className="muted small">
               <span className="mono">{r.id}</span> · {formatTime(r.created_at)}
             </span>
           </span>
-          <span className="small muted">{statusWord(r.status)}</span>
+          <span className="small muted">{statusWord(shownStatusOf(r))}</span>
         </button>
       ))}
     </SidePanel>
@@ -121,6 +126,15 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   const [error, setError] = useState<string | null>(null);
   const [node, setNode] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0); // bumped after a retry: poll again now
+  const stamp = useRef(""); // the run's status@updated_at last seen: a change tells the list
+  const telling = useRef(false);
+  useEffect(
+    () =>
+      onRunsChanged(() => {
+        if (!telling.current) setRefresh((n) => n + 1);
+      }),
+    [],
+  );
   const runNumber = useRunNumber(id);
   const triage = useTriage(id, detail?.run.status, detail?.run.updated_at);
   const reviews = useReviews(id, detail?.run.status, detail?.run.updated_at);
@@ -143,6 +157,13 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         if (!live) return;
         setDetail(d);
         setError(null);
+        const now = runStamp(d.run);
+        if (stamp.current && stamp.current !== now) {
+          telling.current = true; // our own news: don't reload for it
+          runsChanged();
+          telling.current = false;
+        }
+        stamp.current = now;
         if (!TERMINAL.has(d.run.status)) timer = setTimeout(tick, 2000); // poll while live
       } catch (e) {
         if (live) setError((e as Error).message);
@@ -183,9 +204,11 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   if (error && !detail) return <div className="error pad">{error}</div>;
   if (!detail) return <div className="muted pad">Loading…</div>;
   const r = detail.run;
-  const name = runName(r.flow, runNumber);
+  const name = runName(pipelineTitle(r.flow), runNumber);
   const gates = waitingGates(detail);
   const failure = runFailure(detail);
+  const rejection = runRejection(detail);
+  const status = shownStatus(detail);
   const gatekeeper = detail.pipeline?.model.nodes.find((n) => n.type === "chat")?.id;
   return (
     <div className="run">
@@ -194,7 +217,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         <span className="mono small muted run-id" title="run id">
           {r.id}
         </span>
-        <Status s={r.status} pill>
+        <Status s={status} pill>
           {gates.length ? "Waiting for approval" : undefined}
         </Status>
         <span className="muted">
@@ -202,7 +225,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           {r.budget_usd != null ? ` / ${formatCost(r.budget_usd)}` : ""}
         </span>
         <RunSummary detail={detail} />
-        {(r.status === "dead" || r.status === "needs-review") && (
+        {!rejection && (r.status === "dead" || r.status === "needs-review") && (
           <a className="button-link" href={`#/fix/run/${r.id}`} title="Ask the Chat to find the cause and propose a fix">
             Fix with Chat
           </a>
@@ -226,7 +249,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           />
         )}
         <span className="spacer" />
-        {!r.terminal && <span className="muted small">refreshing every 2 s</span>}
+        {!r.terminal && <span className="muted small">updating live</span>}
       </div>
       {failure && (
         <div className="banner banner-error">
@@ -234,9 +257,15 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           {failure.sentence}
         </div>
       )}
-      {gates.map((g) => (
-        <GateDecision key={g.execution.id} runId={r.id} gate={g} banner onDone={() => setRefresh((n) => n + 1)} />
-      ))}
+      {rejection && (
+        <div className="banner banner-neutral" role="status">
+          <Icon name="ban" />
+          {rejectionSentence(rejection)}
+        </div>
+      )}
+      {gates.length > 0 && (
+        <GateBanners detail={detail} name={name} onDone={() => setRefresh((n) => n + 1)} />
+      )}
       <div className="run-body">
         <div className="canvas">
           {graph ? (
@@ -301,7 +330,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
                   }}
                 />
               )}
-              {(TRIAGED.has(r.status) || triage.records.length > 0) && (
+              {((TRIAGED.has(status) && !rejection) || triage.records.length > 0) && (
                 <div className="panel">
                   <TriagePanel run={r.id} {...triage} status={r.status} onRunChanged={() => setRefresh((n) => n + 1)} />
                 </div>
@@ -314,13 +343,37 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
               <div className="panel">
                 <FeedbackBox runId={r.id} />
               </div>
-              <MetricsPanel runId={r.id} version={r.updated_at} />
-              <ExecTable detail={detail} onPick={setNode} />
+              <details className="run-more">
+                <summary>Details: time, cost and each step</summary>
+                <MetricsPanel runId={r.id} version={r.updated_at} />
+                <ExecTable detail={detail} onPick={setNode} />
+              </details>
             </>
           )}
         </SidePanel>
       </div>
     </div>
+  );
+}
+
+/** The run view's approval banner(s): each waiting gate with the full output it asks about. */
+function GateBanners({ detail, name, onDone }: { detail: RunDetail; name: string; onDone: () => void }) {
+  const gates = waitingGates(detail);
+  const output = useGateOutput(detail, gates.length === 1 ? gates[0] : undefined);
+  return (
+    <>
+      {gates.map((g) => (
+        <GateDecision
+          key={g.execution.id}
+          runId={detail.run.id}
+          runLabel={name}
+          gate={g}
+          output={gates.length === 1 ? output : null}
+          banner
+          onDone={onDone}
+        />
+      ))}
+    </>
   );
 }
 
@@ -346,7 +399,7 @@ function ExecTable({ detail, onPick }: { detail: RunDetail; onPick: (id: string)
             <tr key={x.id} onClick={() => onPick(x.node_id)} className="clickable">
               <td className="mono">{x.key}</td>
               <td>
-                <Status s={x.status} nodeType={nodeTypeOf(detail, x.node_id)} />
+                <Status s={shownStatusOf(x)} nodeType={nodeTypeOf(detail, x.node_id)} />
               </td>
               <td>{x.attempt}</td>
               <td>{formatCost(x.cost_usd)}</td>
@@ -368,6 +421,7 @@ function RunSummary({ detail }: { detail: RunDetail }) {
     ["fail", s.nodes.fail, "failed"],
     ["wait", s.nodes.wait, "pending"],
     ["skip", s.nodes.skip, "skipped"],
+    ["stop", s.nodes.stop, "rejected"],
   ];
   return (
     <span className="run-summary" aria-label="nodes by status">
@@ -415,7 +469,7 @@ function NodeRun({
     <div className="panel">
       <div className="node-run-head">
         <h3>{nodeId}</h3>
-        <Status s={state.latest.status} nodeType={nodeType} pill />
+        <Status s={shownStatusOf(state.latest)} nodeType={nodeType} pill />
         {canRetry(state.latest.status) && (
           <button
             type="button"
@@ -427,6 +481,7 @@ function NodeRun({
               try {
                 const r = await api.retryRun(detail.run.id, nodeId);
                 setMsg(r.retried ? "Retrying…" : "Nothing to retry.");
+                runsChanged();
                 onRetried();
               } catch (e) {
                 setMsg(e instanceof ApiError ? e.message : String(e));
@@ -440,7 +495,7 @@ function NodeRun({
         )}
       </div>
       {msg && <p className="small muted">{msg}</p>}
-      {gate && <GateDecision runId={detail.run.id} gate={gate} onDone={onRetried} />}
+      {gate && <GateDecision runId={detail.run.id} runLabel={detail.run.flow} gate={gate} onDone={onRetried} />}
       {state.latest.status === "done" && (
         <FeedbackBox runId={detail.run.id} node={nodeId} iteration={state.latest.iteration} />
       )}
@@ -540,7 +595,7 @@ function ExecCard({ x, detail }: { x: Execution; detail: RunDetail }) {
     <section className="exec">
       <h4>
         <span className="mono">{x.key}</span>{" "}
-        <Status s={x.status} nodeType={nodeTypeOf(detail, x.node_id)} pill />
+        <Status s={shownStatusOf(x)} nodeType={nodeTypeOf(detail, x.node_id)} pill />
       </h4>
       <dl className="kv">
         <dt>attempt</dt>

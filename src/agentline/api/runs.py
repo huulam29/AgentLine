@@ -5,6 +5,8 @@ Routes (under `/api`):
 - `GET /runs/{id}`            run + executions + lineage + effects + costs + `pipeline` (the
                               graph model of the file whose `name:` is the run's flow) +
                               `next_commands` (CLI strings for waiting gates / needs-review)
+- `GET /approvals/history?limit=`  recent gate decisions, newest first: `{run_id, pipeline,
+                              node_id, decision (approved|rejected), by, comment, at, via}`
 - `GET /artifacts/{hash}`     metadata + value; text over 1 MiB is cut (`truncated: true`)
 - `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
@@ -358,6 +360,32 @@ def create_runs_router(
                             }
                         )
         return sorted(out, key=lambda a: a["waiting_since"] or 0)
+
+    @router.get("/approvals/history")
+    def approvals_history(limit: int = 20) -> list[dict[str, Any]]:
+        """Recent approve / reject decisions from the audit log: who decided and why."""
+        limit = max(1, min(limit, 200))
+        with app.ledger.read() as tx:
+            rows = [a for a in tx.list_audit(None, 2000) if a.action in ("approve", "reject")]
+            rows = rows[-limit:]
+            flows = {}
+            for a in rows:
+                if a.run_id and a.run_id not in flows:
+                    run = tx.get_run(a.run_id)
+                    flows[a.run_id] = run.flow if run else None
+        return [
+            {
+                "run_id": a.run_id,
+                "pipeline": flows.get(a.run_id or ""),
+                "node_id": a.node_id,
+                "decision": "approved" if a.action == "approve" else "rejected",
+                "by": a.actor,
+                "comment": a.detail.get("comment") or "",
+                "at": a.at,
+                "via": a.detail.get("via"),
+            }
+            for a in reversed(rows)
+        ]
 
     def _decide(run_id: str, body: GateBody, verb: str, request: Request) -> dict[str, Any]:
         actor = actor_of(request)

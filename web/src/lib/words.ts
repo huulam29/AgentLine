@@ -14,6 +14,7 @@ const WORDS: Record<string, string> = {
   waiting: "Waiting",
   skipped: "Skipped",
   cancelled: "Cancelled",
+  rejected: "Rejected",
   "not-started": "Not started",
 };
 
@@ -80,6 +81,22 @@ export const TERMS = {
   payload: "Input",
   defaults: "Default AI",
 } as const;
+
+/** The AI tools' names as people know them ("claude-code" -> "Claude Code"); a name the user
+ * chose for their own tool shows as it is. */
+const HARNESS_TITLES: Record<string, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  aider: "Aider",
+  opencode: "OpenCode",
+  "hermes-agent": "Hermes Agent",
+  builtin: "Built-in",
+};
+
+export function harnessTitle(name: string | null | undefined): string {
+  if (!name) return "";
+  return HARNESS_TITLES[name] ?? name;
+}
 
 const NODE_KIND_WORDS: Record<string, string> = {
   agent: "Agent",

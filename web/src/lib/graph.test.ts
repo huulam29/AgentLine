@@ -34,7 +34,7 @@ describe("model -> React Flow", () => {
     expect(nodes.map((n) => n.id)).toEqual(exampleModel().nodes.map((n) => n.id));
     expect(nodes.every((n) => n.type === "pipeline")).toBe(true);
     expect(nodes.find((n) => n.id === "plan")!.data.summary).toBe("claude-code");
-    expect(nodes.find((n) => n.id === "route")!.data.summary).toBe("switch review.state");
+    expect(nodes.find((n) => n.id === "route")!.data.summary).toBe("Picks the way on by review.state");
     expect(edges).toHaveLength(9);
     const loop = edges.find((e) => e.id === "e5")!;
     expect(loop.source).toBe("route");

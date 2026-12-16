@@ -1,6 +1,7 @@
 // AI harnesses and models: pure helpers for the pickers, the canvas and the Settings page.
 // The rules mirror src/agentline/agents.py (`choose`, `resolve`, `summary`).
 
+import { harnessTitle } from "./words";
 import type {
   AiSummary,
   Defaults,
@@ -103,7 +104,7 @@ export function chatModelOptions(
 ): Option[] {
   const names = compatible?.[harness] ?? [];
   const opts = names.map((m) => ({ value: m, label: m }));
-  if (current && !names.includes(current)) opts.unshift({ value: current, label: `${current} (not supported by ${harness})` });
+  if (current && !names.includes(current)) opts.unshift({ value: current, label: `${current} (not supported by ${harnessTitle(harness)})` });
   return opts;
 }
 
@@ -124,7 +125,7 @@ export function chatDefaultModelLabel(
   if (own) return mark(own);
   const kind = ai?.harnesses.find((h) => h.name === harness)?.kind;
   const needs = kind ? ai?.kinds[kind]?.needs_model : false;
-  return needs ? "pick a model" : `${harness}'s own model`;
+  return needs ? "pick a model" : `${harnessTitle(harness)}'s own model`;
 }
 
 /** After switching the Chat's harness: keep the model only if the new harness supports it. */
@@ -155,7 +156,11 @@ export interface Option {
 export function harnessOptions(ai: AiSummary | null | undefined): Option[] {
   return (ai?.harnesses ?? []).map((a) => ({
     value: a.name,
-    label: a.implicit ? `${a.name} (built-in)` : a.kind !== a.name ? `${a.name} (${a.kind})` : a.name,
+    label: a.implicit
+      ? harnessTitle(a.name)
+      : a.kind !== a.name && harnessTitle(a.name) === a.name
+        ? `${a.name} (${harnessTitle(a.kind)})`
+        : harnessTitle(a.name),
   }));
 }
 
@@ -166,14 +171,14 @@ export function emptyLabels(
   ai?: AiSummary | null,
 ): { harness: string; model: string } {
   const dHarness = str(defaults?.harness);
-  const harness = `(pipeline default: ${dHarness ?? ai?.default_harness ?? FALLBACK_HARNESS})`;
+  const harness = `(pipeline default: ${harnessTitle(dHarness ?? ai?.default_harness ?? FALLBACK_HARNESS)})`;
   const withoutModel = effective({ ...fields, model: undefined }, defaults, ai);
   const model =
     withoutModel.modelSource === "defaults"
       ? `(pipeline default: ${withoutModel.model})`
       : withoutModel.model
-        ? `(harness default: ${withoutModel.model})`
-        : "(harness default)";
+        ? `(the AI tool's default: ${withoutModel.model})`
+        : "(the AI tool's default)";
   return { harness, model };
 }
 

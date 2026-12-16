@@ -17,6 +17,11 @@ export function setRunNumbers(runs: Run[]): void {
   listeners.forEach((f) => f());
 }
 
+/** A run's number when the list has counted it already. */
+export function runNumberOf(id: string): number | undefined {
+  return numbers.get(id);
+}
+
 function subscribe(f: () => void): () => void {
   listeners.add(f);
   return () => listeners.delete(f);

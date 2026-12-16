@@ -14,6 +14,8 @@ import {
 } from "../lib/ai";
 import type { Defaults, FieldSpec, Issue, Model, ModelEdge, ModelNode, NodeTypes } from "../types";
 import { HarnessSelect, IssueLines, ModelSelect } from "./AiPicker";
+import { fieldWord, isAdvancedField } from "../lib/fieldWords";
+import { harnessTitle, nodeKindWord } from "../lib/words";
 import {
   JsonField,
   ListField,
@@ -109,6 +111,13 @@ export function NodePanel({
     else next[name] = v;
     onFields(next);
   };
+  const advancedSet = (sp: FieldSpec) => isAdvancedField(sp.name, sp.required);
+  const basic = shown.filter((sp) => !advancedSet(sp));
+  const advanced = shown.filter(advancedSet);
+  const addableBasic = addable.filter((sp) => !advancedSet(sp));
+  const addableAdvanced = addable.filter(advancedSet);
+  const add = (spec: FieldSpec) =>
+    set(spec.name, spec.kind === "list" ? [] : spec.kind === "map" ? {} : spec.kind === "int" ? 1 : "");
   const aiIssues = custom.size ? issues.filter(isAiIssue) : [];
   const issuesFor = (name: string | null) =>
     issues.filter((i) =>
@@ -116,13 +125,50 @@ export function NodePanel({
         ? (!i.field || !known.has(i.field)) && !aiIssues.includes(i)
         : i.field === name && !aiIssues.includes(i),
     );
+  const advancedOpen = advanced.some((sp) => issuesFor(sp.name).length > 0) || unknown.length > 0;
+  // a div, not a <label>: a click anywhere in a label (its help text) would "click" its first
+  // control, which is the remove button
+  const fieldRow = (sp: FieldSpec) => {
+    const w = fieldWord(sp.name, node.type ?? undefined);
+    const help = sp.help ?? w.help;
+    return (
+      <div className="field" role="group" aria-label={w.label} key={sp.name}>
+        <span className="field-name">
+          {w.label}
+          {sp.required && <span className="req">*</span>}
+          {advancedSet(sp) && <code className="field-key">{sp.name}</code>}
+          {!sp.required && (
+            <button
+              type="button"
+              className="link"
+              title="remove this setting"
+              onClick={(e) => {
+                e.preventDefault();
+                set(sp.name, undefined);
+              }}
+            >
+              remove
+            </button>
+          )}
+        </span>
+        <FieldEditor spec={sp} value={node.fields[sp.name]} types={types} onChange={(v) => set(sp.name, v)} />
+        {help && <span className="help">{help}</span>}
+        {issuesFor(sp.name).map((i, k) => (
+          <span className="issue" key={k}>
+            {i.message}
+            {i.hint && <em> ({i.hint})</em>}
+          </span>
+        ))}
+      </div>
+    );
+  };
   return (
     <div className="panel">
       <div className="panel-head">
         <h3>
           <span className={`tag tag-${node.type}`}>
             <Icon name={(node.type ?? "circleDashed") as IconName} />
-            {node.type ?? "?"}
+            {node.type ? nodeKindWord(node.type) : "?"}
           </span>
           <input
             className="id-input"
@@ -165,74 +211,50 @@ export function NodePanel({
           onFields={onFields}
         />
       )}
-      {/* a div, not a <label>: a click anywhere in a label (its help text) would "click" its
-          first control, which is the remove button */}
-      {shown.map((s) => (
-        <div className="field" role="group" aria-label={s.name} key={s.name}>
-          <span className="field-name">
-            {s.name}
-            {s.required && <span className="req">*</span>}
-            {!s.required && (
-              <button
-                type="button"
-                className="link"
-                title="remove field"
-                onClick={(e) => {
-                  e.preventDefault();
-                  set(s.name, undefined);
-                }}
-              >
-                remove
-              </button>
-            )}
-          </span>
-          <FieldEditor
-            spec={s}
-            value={node.fields[s.name]}
-            types={types}
-            onChange={(v) => set(s.name, v)}
-          />
-          {s.help && <span className="help">{s.help}</span>}
-          {issuesFor(s.name).map((i, k) => (
-            <span className="issue" key={k}>
-              {i.message}
-              {i.hint && <em> ({i.hint})</em>}
-            </span>
+      {basic.map((sp) => fieldRow(sp))}
+      {addableBasic.length > 0 && <AddField specs={addableBasic} nodeType={node.type} onAdd={add} />}
+      {(advanced.length > 0 || unknown.length > 0 || addableAdvanced.length > 0) && (
+        <details className="advanced" open={advancedOpen}>
+          <summary>Advanced</summary>
+          <p className="help">Fine-tuning most steps don't need. Each field shows its name in the pipeline file.</p>
+          {advanced.map((sp) => fieldRow(sp))}
+          {unknown.map((k) => (
+            <div className="field" role="group" aria-label={k} key={k}>
+              <span className="field-name">
+                {k} <span className="muted">(not a {node.type} field)</span>
+                <button type="button" className="link" onClick={() => set(k, undefined)}>
+                  remove
+                </button>
+              </span>
+              <JsonField value={node.fields[k]} onChange={(v) => set(k, v)} />
+            </div>
           ))}
-        </div>
-      ))}
-      {unknown.map((k) => (
-        <div className="field" role="group" aria-label={k} key={k}>
-          <span className="field-name">
-            {k} <span className="muted">(not a {node.type} field)</span>
-            <button type="button" className="link" onClick={() => set(k, undefined)}>
-              remove
-            </button>
-          </span>
-          <JsonField value={node.fields[k]} onChange={(v) => set(k, v)} />
-        </div>
-      ))}
-      {addable.length > 0 && (
-        <select
-          className="add-field"
-          value=""
-          onChange={(e) => {
-            const spec = specs.find((s) => s.name === e.target.value);
-            if (!spec) return;
-            const empty =
-              spec.kind === "list" ? [] : spec.kind === "map" ? {} : spec.kind === "int" ? 1 : "";
-            set(spec.name, empty);
-          }}
-        >
-          <option value="">+ add field…</option>
-          {addable.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+          {addableAdvanced.length > 0 && <AddField specs={addableAdvanced} nodeType={node.type} onAdd={add} />}
+        </details>
       )}
     </div>
+  );
+}
+
+/** "+ Add a setting…": the fields a node doesn't set yet, by their plain names. */
+function AddField({ specs, nodeType, onAdd }: { specs: FieldSpec[]; nodeType?: string | null; onAdd: (spec: FieldSpec) => void }) {
+  return (
+    <select
+      className="add-field"
+      value=""
+      aria-label="Add a setting"
+      onChange={(e) => {
+        const spec = specs.find((x) => x.name === e.target.value);
+        if (spec) onAdd(spec);
+      }}
+    >
+      <option value="">+ Add a setting…</option>
+      {specs.map((x) => (
+        <option key={x.name} value={x.name}>
+          {fieldWord(x.name, nodeType ?? undefined).label}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -284,8 +306,8 @@ function HarnessFields({
         />
         <span className="help">
           {harness || defaults?.harness
-            ? `models that ${listFor} can use; or provider:model-id`
-            : `no AI tool: a model alone makes this a direct ${BUILTIN_HARNESS} call`}
+            ? `models that ${harnessTitle(listFor)} can use; or provider:model-id`
+            : "no AI tool: a model alone makes this a direct call to the model"}
         </span>
       </label>
       <IssueLines issues={aiIssues} />
@@ -293,14 +315,16 @@ function HarnessFields({
       <details className="advanced" open={!!runner || runnerIssues.length > 0}>
         <summary>Advanced</summary>
         <label className="field">
-          <span className="field-name">runner</span>
+          <span className="field-name">
+            Low-level runner <code className="field-key">runner</code>
+          </span>
           <SelectField
             value={runner}
             options={types.runners}
             onChange={(r) => onFields(setRunner(fields, r as string | undefined))}
           />
           <span className="help">
-            a low-level runner instead of a harness; picking one removes the harness
+            a low-level runner instead of an AI tool; picking one removes the AI tool
           </span>
           <IssueLines issues={runnerIssues} />
         </label>
@@ -331,7 +355,7 @@ function RouterFields({
   return (
     <div className="ai-group">
       <div className="field">
-        <span className="field-name">Mode</span>
+        <span className="field-name">How it chooses</span>
         <div className="seg" role="radiogroup" aria-label="router mode">
           <label>
             <input
@@ -339,7 +363,7 @@ function RouterFields({
               checked={mode === "switch"}
               onChange={() => onFields(setRouterMode(fields, "switch"))}
             />{" "}
-            switch
+            By a field
           </label>
           <label>
             <input
@@ -347,20 +371,21 @@ function RouterFields({
               checked={mode === "llm"}
               onChange={() => onFields(setRouterMode(fields, "llm"))}
             />{" "}
-            LLM
+            The AI decides
           </label>
         </div>
         <span className="help">
           {mode === "switch"
-            ? "follows the edge whose when equals an artifact field"
-            : "a model reads the prompt and picks one of the out-edges' when labels"}
+            ? "follows the way on whose case equals a field of an earlier step's output"
+            : "a model reads what to decide and picks one of the ways on"}
         </span>
         <IssueLines issues={issuesFor("mode")} />
       </div>
       {mode === "switch" ? (
         <label className="field">
           <span className="field-name">
-            switch<span className="req">*</span>
+            Field to check<span className="req">*</span>
+            <code className="field-key">switch</code>
           </span>
           <TextField
             value={fields.switch}
@@ -374,7 +399,7 @@ function RouterFields({
         <>
           <label className="field">
             <span className="field-name">
-              prompt<span className="req">*</span>
+              What to decide<span className="req">*</span>
             </span>
             <PromptField
               value={fields.prompt}
@@ -436,7 +461,8 @@ export function EdgePanel({
       {isRouter ? (
         <label className="field">
           <span className="field-name">
-            when<span className="req">*</span>
+            Case<span className="req">*</span>
+            <code className="field-key">when</code>
           </span>
           <TextField
             value={e.when}
@@ -459,23 +485,27 @@ export function EdgePanel({
         )
       )}
       <label className="field">
-        <span className="field-name">max_loops</span>
+        <span className="field-name">
+          Loop at most <code className="field-key">max_loops</code>
+        </span>
         <NumberField
           value={e.max_loops ?? undefined}
           integer
           min={1}
           onChange={(v) => onChange({ max_loops: (v as number | undefined) ?? null })}
         />
-        <span className="help">set on the edge that loops back to an earlier node</span>
+        <span className="help">times, on the link that goes back to an earlier step</span>
       </label>
       <label className="field">
-        <span className="field-name">on_exhausted</span>
+        <span className="field-name">
+          When the loops run out <code className="field-key">on_exhausted</code>
+        </span>
         <SelectField
           value={e.on_exhausted ?? ""}
           options={exhausted}
           onChange={(v) => onChange({ on_exhausted: (v as string | undefined) ?? null })}
         />
-        <span className="help">what happens when max_loops is used up (default needs-review)</span>
+        <span className="help">where the run goes then (default: it waits for you)</span>
       </label>
     </div>
   );

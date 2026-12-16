@@ -56,3 +56,8 @@ export function badgeCount(item: NavItem, counts: Counts): number {
 export function moreCount(counts: Counts): number {
   return MORE_NAV.reduce((n, i) => n + badgeCount(i, counts), 0);
 }
+
+/** The count on the narrow-window Menu button: every page's badge. */
+export function menuCount(counts: Counts): number {
+  return [...PRIMARY_NAV, ...MORE_NAV].reduce((n, i) => n + badgeCount(i, counts), 0);
+}

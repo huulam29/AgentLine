@@ -255,6 +255,18 @@ export interface Approval {
   payload?: unknown;
 }
 
+/** GET /api/approvals/history: a recent gate decision. */
+export interface ApprovalDecision {
+  run_id: string | null;
+  pipeline: string | null;
+  node_id: string | null;
+  decision: "approved" | "rejected";
+  by: string;
+  comment: string;
+  at: number;
+  via?: string | null;
+}
+
 export interface IncidentSummary {
   id: string;
   source: string;
@@ -546,6 +558,7 @@ export const api = {
   setBudget: (monthly_usd: number | null) =>
     call<{ budget_usd: number | null }>("PUT", "/budget", { monthly_usd }),
   approvals: () => call<Approval[]>("GET", "/approvals"),
+  approvalHistory: (limit = 20) => call<ApprovalDecision[]>("GET", `/approvals/history?limit=${limit}`),
   templates: () => call<TemplateInfo[]>("GET", "/templates"),
   createFromTemplate: (template: string, name: string) =>
     call<{ name: string; path: string }>("POST", `/templates/${encodeURIComponent(template)}/create`, { name }),

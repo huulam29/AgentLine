@@ -16,6 +16,15 @@ const PATHS: Record<string, ReactElement> = {
   x: <path d="m6 6 12 12M18 6 6 18" />,
   circleDashed: <circle cx="12" cy="12" r="8" strokeDasharray="3 3" />,
   minus: <path d="M5 12h14" />,
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m5.7 5.7 12.6 12.6" />
+    </>
+  ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  thumbUp: <path d="M7 11v9H4v-9zM7 11l4-8a2 2 0 0 1 2 2v4h5.5a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.3 20H7" />,
+  thumbDown: <path d="M17 13V4h3v9zM17 13l-4 8a2 2 0 0 1-2-2v-4H5.5a2 2 0 0 1-2-2.3l1.2-7A2 2 0 0 1 6.7 4H17" />,
   agent: (
     <>
       <rect x="4" y="6" width="16" height="12" rx="3" />
@@ -116,6 +125,7 @@ const GROUP_ICON: Record<ColorGroup, IconName> = {
   fail: "x",
   wait: "circleDashed",
   skip: "minus",
+  stop: "ban",
 };
 
 export const groupIcon = (g: ColorGroup): IconName => GROUP_ICON[g];

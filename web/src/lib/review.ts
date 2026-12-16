@@ -249,5 +249,5 @@ export function reviewReply(r: ReviewRecord): ChatReply {
 
 /** Whether the run view offers "Review" for a run status. */
 export function canReview(status: string | undefined): boolean {
-  return status === "done" || status === "dead";
+  return status === "done" || status === "dead" || status === "rejected";
 }

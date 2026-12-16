@@ -1,9 +1,11 @@
 // The top bar's "More" menu (phase 66): the pages a newcomer doesn't need every day.
+// `compact` (phase 70) is the narrow-window version: one "Menu" button with every page, shown
+// instead of the nav links and More when the window is too narrow for them (styles.css).
 import { useEffect, useRef, useState } from "react";
-import { MORE_NAV, badgeCount, inMore, moreCount, type Counts } from "../lib/nav";
+import { MORE_NAV, PRIMARY_NAV, badgeCount, inMore, menuCount, moreCount, type Counts } from "../lib/nav";
 import { Icon } from "./Icon";
 
-export function MoreMenu({ view, counts }: { view: string; counts: Counts }) {
+export function MoreMenu({ view, counts, compact }: { view: string; counts: Counts; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLAnchorElement>(null);
@@ -23,23 +25,27 @@ export function MoreMenu({ view, counts }: { view: string; counts: Counts }) {
       window.removeEventListener("keydown", key);
     };
   }, [open]);
-  const badge = moreCount(counts);
+  const items = compact ? [...PRIMARY_NAV, ...MORE_NAV] : MORE_NAV;
+  const badge = compact ? menuCount(counts) : moreCount(counts);
+  const current = compact ? items.find((i) => i.view === view)?.title : undefined;
   return (
-    <div className="more-menu" ref={box}>
+    <div className={compact ? "more-menu nav-compact" : "more-menu nav-more"} ref={box}>
       <button
         type="button"
-        className={`more-toggle ${inMore(view) ? "on" : ""}`}
+        className={`more-toggle ${!compact && inMore(view) ? "on" : ""}`}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-label={compact ? `Menu${current ? `, on ${current}` : ""}` : undefined}
         onClick={() => setOpen((o) => !o)}
       >
-        More
+        {compact && <Icon name="menu" />}
+        {compact ? (current ?? "Menu") : "More"}
         {badge > 0 && <span className="nav-badge">{badge}</span>}
         <Icon name="chevronDown" />
       </button>
       {open && (
-        <div className="more-list" role="menu" aria-label="More pages">
-          {MORE_NAV.map((i, n) => {
+        <div className="more-list" role="menu" aria-label={compact ? "Pages" : "More pages"}>
+          {items.map((i, n) => {
             const count = badgeCount(i, counts);
             return (
               <a
@@ -47,6 +53,7 @@ export function MoreMenu({ view, counts }: { view: string; counts: Counts }) {
                 ref={n === 0 ? first : undefined}
                 role="menuitem"
                 href={i.href}
+                aria-current={view === i.view ? "page" : undefined}
                 className={`add-item ${view === i.view ? "on" : ""}`}
                 onClick={() => setOpen(false)}
               >
@@ -54,7 +61,7 @@ export function MoreMenu({ view, counts }: { view: string; counts: Counts }) {
                   {i.title}
                   {count > 0 && <span className="nav-badge">{count}</span>}
                 </span>
-                <span className="add-item-help">{i.help}</span>
+                {i.help && <span className="add-item-help">{i.help}</span>}
               </a>
             );
           })}

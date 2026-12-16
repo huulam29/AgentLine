@@ -30,6 +30,14 @@ export function latestByNode(executions: Execution[]): Map<string, NodeRunState>
   return out;
 }
 
+const REJECTED = /\bgate \S+ rejected by\b/i;
+
+/** A status as shown: an execution or run that ended "dead" only because a person rejected a
+ * gate (recorded that way before the engine had a `rejected` status) shows as rejected. */
+export function shownStatusOf(x: { status: string; error?: string | null; reason?: string | null }): string {
+  return x.status === "dead" && REJECTED.test(`${x.error ?? ""} ${x.reason ?? ""}`) ? "rejected" : x.status;
+}
+
 export function withRunState(nodes: FlowNode[], detail: RunDetail): FlowNode[] {
   const state = latestByNode(detail.executions);
   return nodes.map((n) => {
@@ -39,7 +47,7 @@ export function withRunState(nodes: FlowNode[], detail: RunDetail): FlowNode[] {
       data: {
         ...n.data,
         issues: [],
-        status: s?.latest.status ?? "not-started",
+        status: s ? shownStatusOf(s.latest) : "not-started",
         iterations: s?.iterations ?? 0,
         tasks: detail.node_counts?.[n.id],
       },
@@ -51,7 +59,7 @@ export function lineageFor(detail: RunDetail, executionId: string): LineageEntry
   return detail.lineage.find((l) => l.execution_id === executionId);
 }
 
-export const TERMINAL = new Set(["done", "dead", "cancelled"]);
+export const TERMINAL = new Set(["done", "dead", "cancelled", "rejected"]);
 
 export function formatCost(usd: number | null | undefined): string {
   if (usd == null) return "–";
@@ -65,8 +73,9 @@ export function formatTime(ts: number | null | undefined): string {
 
 /** The status tone (decision 59): pass (done, mint), run (running, cyan), attn (a person must
  * act: needs-review, or a gate waiting; amber), fail (failed / dead, red), wait (pending, ready,
- * waiting on something else; steel), skip (skipped / cancelled; dimmed). */
-export type ColorGroup = "pass" | "fail" | "run" | "attn" | "wait" | "skip";
+ * waiting on something else; steel), skip (skipped / cancelled; dimmed), stop (rejected: a person
+ * said no; a normal outcome, neutral, not a failure). Unknown statuses are "wait". */
+export type ColorGroup = "pass" | "fail" | "run" | "attn" | "wait" | "skip" | "stop";
 
 export function colorGroup(status: string | undefined, nodeType?: string): ColorGroup {
   switch (status) {
@@ -84,6 +93,8 @@ export function colorGroup(status: string | undefined, nodeType?: string): Color
     case "skipped":
     case "cancelled":
       return "skip";
+    case "rejected":
+      return "stop";
     default:
       return "wait"; // pending, ready, not-started
   }
@@ -96,8 +107,8 @@ export function runSummary(detail: RunDetail): {
   tasksTotal: number;
   tasksFailed: number;
 } {
-  const nodes: Record<ColorGroup, number> = { pass: 0, fail: 0, run: 0, attn: 0, wait: 0, skip: 0 };
-  for (const s of latestByNode(detail.executions).values()) nodes[colorGroup(s.latest.status)] += 1;
+  const nodes: Record<ColorGroup, number> = { pass: 0, fail: 0, run: 0, attn: 0, wait: 0, skip: 0, stop: 0 };
+  for (const s of latestByNode(detail.executions).values()) nodes[colorGroup(shownStatusOf(s.latest))] += 1;
   let tasksRunning = 0;
   let tasksTotal = 0;
   let tasksFailed = 0;

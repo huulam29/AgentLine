@@ -1,5 +1,6 @@
 // Settings > Chat, Skills, Keys (Mac app) and General for the web UI. Chat: api/chat.py.
 // Settings > MCP lives in Mcp.tsx.
+import { harnessTitle } from "../lib/words";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, type ChatInstructions, type ChatPlatform, type ChatStatus, type VisionStatus } from "../api";
 import { instructionSkills, instructionsState } from "../lib/assistant";
@@ -574,14 +575,14 @@ export function ChatHarnessBar({
       <strong>Chat uses</strong>
       <select
         value={harness}
-        aria-label="harness the Chat uses"
+        aria-label="AI tool the Chat uses"
         onChange={(e) => (e.target.value === ADD_HARNESS ? setAdding(true) : pick(e.target.value))}
       >
         {/* only harnesses that are set up; a saved choice that isn't any more is marked */}
-        {!harnesses.includes(harness) && harness && <option value={harness}>{harness} (not set up)</option>}
+        {!harnesses.includes(harness) && harness && <option value={harness}>{harnessTitle(harness)} (not set up)</option>}
         {harnesses.map((a) => (
           <option key={a} value={a}>
-            {a === BUILTIN_HARNESS ? `${a} (works with just an API key)` : a}
+            {a === BUILTIN_HARNESS ? `${harnessTitle(a)} (works with just an API key)` : harnessTitle(a)}
           </option>
         ))}
         <AddHarnessOption presets={presets} />
@@ -649,7 +650,7 @@ function VisionSelect() {
       <strong>Images</strong>
       <select
         value={v.choice}
-        aria-label="who reads images for harnesses that can't see them"
+        aria-label="who reads images for AI tools that can't see them"
         onChange={async (e) => {
           try {
             setV(await api.setVision(e.target.value));
@@ -784,7 +785,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
     <div className="settings-form panel wide general">
       <h3>Setup</h3>
       <p className="help">
-        The first-run setup: connect a model API, then pick the harness the Chat uses.{" "}
+        Change which AI agentline uses.{" "}
         <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP_EVENT))}>
           Run setup again
         </button>
@@ -792,7 +793,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
       <h3>Engine</h3>
       <dl className="kv">
         <dt>Version</dt>
-        <dd>{status?.version ?? "unknown"}</dd>
+        <dd>{status ? status.version : "…"}</dd>
         {info && (
           <>
             <dt>Status</dt>
@@ -820,7 +821,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
           </>
         )}
         <dt>Pipelines loaded</dt>
-        <dd>{status?.pipelines.join(", ") || "none"}</dd>
+        <dd>{status ? status.pipelines.join(", ") || "none" : "…"}</dd>
       </dl>
       <p className="small">
         <a href="#/app-reports">App reports</a>: crash reports and other problems in agentline itself, ready to report on GitHub.

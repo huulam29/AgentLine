@@ -75,7 +75,7 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
     setSelected({ name });
   };
   const remove = async (section: SettingsSection, name: string, confirmText?: string) => {
-    if (!window.confirm(confirmText ?? `Delete ${section.replace(/s$/, "")} ${name} from agentline.toml?`)) return;
+    if (!window.confirm(confirmText ?? `Remove ${section === "harnesses" ? "the AI tool" : section.replace(/s$/, "")} ${name} from your settings?`)) return;
     try {
       applied(await api.deleteSetting(section, name));
       setSelected(null);
@@ -109,10 +109,6 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
             </button>
           ))}
         </div>
-        <span className="spacer" />
-        <span className="muted small path" title="harnesses, model sources and models are saved here">
-          {data.config_path}
-        </span>
       </div>
       {note && (
         <div className="banner banner-info">
@@ -277,7 +273,7 @@ function EntryForm({
     >
       <div className="ri-fields">
         {isNew && (
-          <Row label="Name" help="Letters, digits, _ . - (used in pipelines and agentline.toml)">
+          <Row label="Name" help="Letters, numbers and dashes, like my-tool (pipelines use this name)">
             <input
               type="text"
               value={name}
@@ -365,7 +361,7 @@ function HarnessesSection({
           deleteLabel={name === "builtin" ? "Reset to built-in" : "Delete"}
         >
           {saved?.implicit && (
-            <p className="help">Built-in: saving writes it to agentline.toml with your changes.</p>
+            <p className="help">Built-in: saving keeps your changes in your settings.</p>
           )}
           <Row
             label="Kind"

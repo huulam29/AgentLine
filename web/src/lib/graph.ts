@@ -3,6 +3,7 @@
 import type { Edge, Node } from "@xyflow/react";
 import type { AiSummary, Issue, Model, ModelEdge, ModelNode, NodeType } from "../types";
 import { aiLine, routerMode, type AiLine } from "./ai";
+import { nodeLine } from "./fieldWords";
 import { layout } from "./layout";
 import { startNode } from "./start";
 
@@ -61,26 +62,12 @@ export function issueTarget(issue: Issue, model: Model): string | null {
   return null;
 }
 
+/** A graph card's line in plain words: the step's description, else what it does; never raw
+ * `{{...}}` templates (lib/fieldWords.ts). */
 export function nodeSummary(node: ModelNode): string {
   const f = node.fields;
-  const s = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : JSON.stringify(v));
-  switch (node.type) {
-    case "agent": // with `agent:` (or nothing) the effective agent/model line shows instead
-      return f.runner ? [s(f.runner), f.model ? s(f.model) : ""].filter(Boolean).join(" · ") : "";
-    case "action":
-      return s(f.uses);
-    case "router":
-      if (routerMode(f) === "llm") return "llm router";
-      return f.switch ? `switch ${s(f.switch)}` : "";
-    case "gate": {
-      const p = s(f.prompt);
-      return p.length > 40 ? p.slice(0, 39) + "…" : p;
-    }
-    case "wait":
-      return s(f.for);
-    default:
-      return "";
-  }
+  const mode = node.type === "router" ? routerMode(f) : undefined;
+  return nodeLine(node.type ?? undefined, mode ? { ...f, mode } : f);
 }
 
 export function edgeLabel(e: ModelEdge): string {

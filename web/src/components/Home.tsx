@@ -2,10 +2,12 @@
 // template gallery ("New pipeline", or inline when there are no pipelines yet).
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
-import { formatTime } from "../lib/runs";
+import { pipelineTitle } from "../lib/approvals";
+import { formatTime, shownStatusOf } from "../lib/runs";
 import {
   lastRuns,
   nameProblem,
+  slugName,
   suggestName,
   takenNames,
   templateCards,
@@ -127,15 +129,15 @@ export function PipelinesHome({
             const desc = descriptions[p.name];
             return (
               <section key={p.name} className="card home-card">
-                <a className="home-card-title" href={`#/pipelines/${p.name}`}>
-                  {flow}
+                <a className="home-card-title" href={`#/pipelines/${p.name}`} title={flow}>
+                  {pipelineTitle(flow)}
                 </a>
                 <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
                 <div className="home-card-foot">
                   {r ? (
                     <a className="home-last-run small" href={`#/runs/${r.id}`} title={formatTime(r.created_at)}>
                       <span className="muted">{lastRunLabel(numbers.get(r.id))}</span>{" "}
-                      <Status s={r.status} />
+                      <Status s={shownStatusOf(r)} />
                     </a>
                   ) : (
                     <span className="small muted">Not run yet</span>
@@ -149,7 +151,7 @@ export function PipelinesHome({
                   <a className="button-link" href={`#/pipelines/${p.name}`}>
                     Open
                   </a>
-                  <button type="button" className="primary" onClick={() => startRun(p.name)} title={`Start a run of ${flow}`}>
+                  <button type="button" className="primary" onClick={() => startRun(p.name)} title={`Start a run of ${pipelineTitle(flow)}`}>
                     Run
                   </button>
                 </div>
@@ -259,7 +261,10 @@ function NameForm({
   useEffect(() => {
     input.current?.select();
   }, []);
-  const problem = nameProblem(name, taken);
+  // spaces and other characters are fine to type: the pipeline gets the name as a slug
+  const slug = slugName(name);
+  const problem = name.trim() ? nameProblem(slug, taken) : nameProblem("", taken);
+  const shown = error ?? (name.trim() && problem ? problem : null);
   return (
     <form
       className="template-name"
@@ -269,7 +274,7 @@ function NameForm({
         setBusy(true);
         setError(null);
         try {
-          const r = await api.createFromTemplate(card.name, name.trim());
+          const r = await api.createFromTemplate(card.name, slug);
           onCreated(r.name);
         } catch (err) {
           setError(errText(err));
@@ -283,16 +288,39 @@ function NameForm({
       </p>
       <p className="muted">{card.description}</p>
       <label className="field">
-        <span className="field-name">Name your pipeline</span>
-        <input ref={input} value={name} onChange={(e) => setName(e.target.value)} aria-label="pipeline name" />
-        <span className="help">Letters, digits, '-', '_' or '.'</span>
+        <span className="field-name" id="pipeline-name-label">
+          Name your pipeline
+        </span>
+        <input
+          ref={input}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
+          aria-labelledby="pipeline-name-label"
+          aria-describedby="pipeline-name-help"
+          aria-invalid={shown ? true : undefined}
+        />
+        <span className="help" id="pipeline-name-help">
+          {shown ? (
+            <span className="issue" role="alert">
+              {shown}
+            </span>
+          ) : slug && slug !== name.trim() ? (
+            <>
+              It will be saved as <code>{slug}</code>.
+            </>
+          ) : (
+            "Use letters, numbers and dashes, like my-summaries. Spaces become dashes."
+          )}
+        </span>
       </label>
-      {error && <p className="issue">{error}</p>}
       <div className="modal-foot">
         <button type="button" onClick={onBack} disabled={busy}>
           Back
         </button>
-        <button type="submit" className="primary" disabled={busy || !!problem}>
+        <button type="submit" className="primary" disabled={busy}>
           {busy ? "Creating…" : "Create"}
         </button>
       </div>

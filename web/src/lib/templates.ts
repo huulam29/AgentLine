@@ -11,15 +11,19 @@ export interface TemplateInfo {
   /** what it needs besides a model: "Claude Code", "GitHub", "Jira" */
   needs: string[];
   starter: boolean;
+  /** this computer can run it now (the run-start preflight); absent from older servers */
+  ready?: boolean | null;
+  /** the `needs` still to set up here (plus "an AI provider") */
+  missing?: string[];
 }
 
 export interface TemplateCard {
   name: string;
   title: string;
   description: string;
-  /** "Works with any AI provider" or "Needs Claude Code and GitHub" */
+  /** "Ready to use", "Needs Jira", or (older servers) "Works with any AI provider" */
   needsLine: string;
-  /** works with only an AI provider */
+  /** ready to use here (or, without a live check, needs only an AI provider) */
   simple: boolean;
   starter: boolean;
 }
@@ -42,13 +46,20 @@ export function templateTitle(name: string): string {
     .join(" ");
 }
 
+/** What a template card says about setup: live when the server checked this computer. */
+export function needsLine(t: TemplateInfo): string {
+  if (t.ready === true) return "Ready to use";
+  if (t.ready === false) return t.missing?.length ? `Needs ${listWords(t.missing)}` : "Needs setup";
+  return t.needs.length ? `Needs ${listWords(t.needs)}` : "Works with any AI provider";
+}
+
 export function templateCards(list: TemplateInfo[]): TemplateCard[] {
   const cards = list.map((t) => ({
     name: t.name,
     title: templateTitle(t.name),
     description: plainDescription(t.description),
-    needsLine: t.needs.length ? `Needs ${listWords(t.needs)}` : "Works with any AI provider",
-    simple: t.needs.length === 0,
+    needsLine: needsLine(t),
+    simple: t.ready === true || (t.ready == null && t.needs.length === 0),
     starter: t.starter,
   }));
   // the starter first, then the ones that need nothing else, then the rest (stable)
@@ -58,11 +69,24 @@ export function templateCards(list: TemplateInfo[]): TemplateCard[] {
 
 const VALID_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
+/** A name as typed made into a pipeline name: "My nightly tests" -> "my-nightly-tests".
+ * Letters, numbers, "-", "_" and "." stay; anything else becomes one dash. */
+export function slugName(typed: string): string {
+  return typed
+    .trim()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-_.]+|[-_.]+$/g, "");
+}
+
 /** Why a pipeline name can't be used, as a sentence; null when it can. */
 export function nameProblem(name: string, taken: string[]): string | null {
   const n = name.trim();
   if (!n) return "Give the pipeline a name.";
-  if (!VALID_NAME.test(n)) return "Use letters, digits, '-', '_' or '.', starting with a letter or digit.";
+  if (!VALID_NAME.test(n)) return "Use letters, numbers and dashes, like my-summaries.";
   if (taken.includes(n)) return `A pipeline named ${n} already exists.`;
   return null;
 }

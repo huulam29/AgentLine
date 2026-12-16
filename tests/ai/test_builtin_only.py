@@ -21,7 +21,7 @@ def test_only_builtin_is_built_in_and_it_is_the_fallback() -> None:
     assert list(ai.harnesses(None)) == ["builtin"]
     assert ai.resolve(None, "free", None).harness.name == "builtin"
     assert ai.resolve(None, None, None).harness.name == "builtin"
-    with pytest.raises(ValidationError, match="isn't set up: add it under Settings > Harnesses"):
+    with pytest.raises(ValidationError, match="isn't set up: add it under Settings > AI tools"):
         ai.resolve("claude-code", None, None)
     cfg = Config.from_dict({"harnesses": {"claude-code": {"kind": "claude-code"}}})
     assert ai.resolve("claude-code", None, cfg).runner == "claude-code"
