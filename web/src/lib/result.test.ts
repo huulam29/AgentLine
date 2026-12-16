@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
-import { resultFile, resultSources, runFailure, valueToText, waitingGates } from "./result";
+import { orderFields, resultFile, resultSources, runFailure, valueToText, waitingGates } from "./result";
 
 const ex = (node_id: string, status: string, finished_at: number, more: Partial<Execution> = {}): Execution => ({
   id: `${node_id}-x`,
@@ -134,5 +134,19 @@ describe("valueToText and resultFile", () => {
   it("picks .md for Markdown and .txt otherwise", () => {
     expect(resultFile("p #3", "**x**")).toEqual({ filename: "p-3.md", type: "text/markdown" });
     expect(resultFile("p #3", "plain")).toEqual({ filename: "p-3.txt", type: "text/plain" });
+  });
+});
+
+describe("orderFields", () => {
+  it("puts the declared fields first, then title/summary, then the rest", () => {
+    const stored = { actions: ["a"], key_points: ["k"], summary: "s", title: "t" };
+    expect(Object.keys(orderFields(stored, ["title", "summary", "key_points", "actions"]) as object)).toEqual([
+      "title",
+      "summary",
+      "key_points",
+      "actions",
+    ]);
+    expect(Object.keys(orderFields(stored, []) as object)).toEqual(["title", "summary", "actions", "key_points"]);
+    expect(orderFields("text", ["x"])).toBe("text");
   });
 });

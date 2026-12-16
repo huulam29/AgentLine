@@ -25,6 +25,7 @@ import {
 import { Icon, Status, StatusIcon, groupIcon } from "./Icon";
 import { FeedbackBox, MetricsPanel } from "./RunFeedback";
 import type {
+  AiSummary,
   ArtifactValue,
   Execution,
   JournalEntry,
@@ -115,7 +116,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
   );
 }
 
-export function RunView({ id }: { id: string }) {
+export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [node, setNode] = useState<string | null>(null);
@@ -157,9 +158,9 @@ export function RunView({ id }: { id: string }) {
 
   const graph = useMemo(() => {
     if (!detail?.pipeline) return null;
-    const g = toFlow({ ...detail.pipeline.model, issues: [] });
+    const g = toFlow({ ...detail.pipeline.model, issues: [] }, ai);
     return { nodes: withRunState(g.nodes, detail), edges: g.edges };
-  }, [detail]);
+  }, [detail, ai]);
   // React Flow reports node sizes through onNodesChange; keep them (across the 2 s polls) so the
   // minimap, which only draws measured nodes, has something to draw
   const [rfNodes, setRfNodes] = useState<FlowNode[]>([]);

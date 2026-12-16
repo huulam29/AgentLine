@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { copyText } from "../lib/clipboard";
 import { saveBlob } from "../lib/download";
-import { resultFile, resultSources, runFailure, valueToText, type WaitingGate } from "../lib/result";
+import { orderFields, resultFile, resultSources, runFailure, schemaOrder, valueToText, type WaitingGate } from "../lib/result";
 import { fieldLabel } from "../lib/words";
 import type { ArtifactValue, RunDetail } from "../types";
 import { Icon } from "./Icon";
@@ -72,7 +72,11 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
       sources.flatMap((s) =>
         s.items.map(async (it) => {
           const a = await api.artifact(it.hash);
-          return { title: many ? `${s.node} · ${it.name}` : "", value: readable(a), truncated: a.truncated };
+          return {
+            title: many ? `${s.node} · ${it.name}` : "",
+            value: orderFields(readable(a), schemaOrder(detail, s.node)),
+            truncated: a.truncated,
+          };
         }),
       ),
     )

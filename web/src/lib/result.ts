@@ -114,3 +114,22 @@ export function resultFile(name: string, text: string): { filename: string; type
     ? { filename: `${base}.md`, type: "text/markdown" }
     : { filename: `${base}.txt`, type: "text/plain" };
 }
+
+/** The field order a step declared (its `output_schema` properties), for showing its output:
+ * artifacts are stored as canonical JSON with sorted keys, so the declared order is lost. */
+export function schemaOrder(detail: RunDetail, node: string): string[] {
+  const n = detail.pipeline?.model?.nodes.find((x) => x.id === node);
+  const schema = n?.fields?.output_schema as { properties?: Record<string, unknown> } | undefined;
+  return schema?.properties && typeof schema.properties === "object" ? Object.keys(schema.properties) : [];
+}
+
+/** `value` with its top-level fields in `order` first (then title/name/summary, then the rest). */
+export function orderFields(value: unknown, order: string[]): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const obj = value as Record<string, unknown>;
+  const lead = [...order, "title", "name", "summary"].filter((k, i, a) => k in obj && a.indexOf(k) === i);
+  const out: Record<string, unknown> = {};
+  for (const k of lead) out[k] = obj[k];
+  for (const k of Object.keys(obj)) if (!(k in out)) out[k] = obj[k];
+  return out;
+}

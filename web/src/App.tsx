@@ -402,7 +402,7 @@ function Studio() {
           <>
             <RunList selected={route.id} onSelect={(id) => go(`/runs/${id}`)} />
             <section className="content">
-              {route.id && route.id !== "new" ? <RunView key={route.id} id={route.id} /> : <RunsHome />}
+              {route.id && route.id !== "new" ? <RunView key={route.id} id={route.id} ai={types?.ai} /> : <RunsHome />}
             </section>
           </>
         )}
