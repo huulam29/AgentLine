@@ -15,6 +15,7 @@ import { useAppInfo } from "../lib/appinfo";
 import { restartEngine } from "../lib/engine";
 import { exportReports } from "./AppReports";
 import { backupNow } from "./BackupNow";
+import { restoreFromBackup } from "./RestoreBackup";
 import {
   actionDetails,
   actionTitle,
@@ -94,6 +95,8 @@ export const deps: ApplyDeps = {
   reveal: api.reveal,
   exportReports,
   backup: backupNow,
+  restoreBackup: restoreFromBackup,
+  startInfo: api.startInfo,
   incidentSeen: api.incidentSeen,
   assistantApply: api.assistantApply,
   exportPipeline: async (name) => {
@@ -792,8 +795,8 @@ export function ActionCard({
           type="password"
           autoComplete="off"
           value={value}
-          placeholder="paste the key"
-          aria-label={`value for ${"name" in a ? a.name : "the key"}`}
+          placeholder={a.type === "setup_fix" ? undefined : "paste the key"}
+          aria-label={a.type === "setup_fix" ? (a.label ?? a.name) : `value for ${"name" in a ? a.name : "the key"}`}
           onChange={(e) => setValue(e.target.value)}
         />
       )}
@@ -806,11 +809,19 @@ export function ActionCard({
           onChange={(e) => setValue(e.target.value)}
         />
       )}
+      {!done && input === "text" && a.type === "setup_fix" && (
+        <input
+          value={value}
+          placeholder={a.placeholder}
+          aria-label={a.label ?? a.name}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      )}
       {!done && input === "file" && (
         <input
           type="file"
           accept=".zip,application/zip"
-          aria-label="pipeline bundle to import"
+          aria-label={a.type === "restore_backup" ? "backup to restore" : "pipeline bundle to import"}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
       )}
@@ -820,7 +831,7 @@ export function ActionCard({
           disabled={
             state === "applying" ||
             native ||
-            ((input === "secret" || input === "path") && !value.trim()) ||
+            ((input === "secret" || input === "path" || input === "text") && !value.trim()) ||
             (input === "file" && !file) ||
             (invalid && a.type !== "pipeline")
           }
@@ -830,7 +841,7 @@ export function ActionCard({
               : undefined
           }
           onClick={() => {
-            onApply(input === "secret" || input === "path" ? { value } : input === "file" && file ? { file } : {});
+            onApply(input === "secret" || input === "path" || input === "text" ? { value } : input === "file" && file ? { file } : {});
             if (input === "secret") setValue("");
           }}
         >

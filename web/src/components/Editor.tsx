@@ -305,7 +305,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
         ) : (
           <span className="badge badge-ok">valid</span>
         )}
-        <SetupBadge setup={model.setup} />
+        <SetupBadge setup={model.setup} name={name} onPickNode={focus} />
         <DryRunButton name={name} model={model} source={yaml ?? preview} />
         <HistoryButton name={name} current={base ?? ""} onRestored={() => void load()} />
         <ExportButton name={name} />

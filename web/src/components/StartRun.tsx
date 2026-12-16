@@ -180,7 +180,17 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {pipelines.length === 0 && (
           <p className="small muted">No pipelines are loaded by the engine yet. Save one in the editor: the engine picks it up right away.</p>
         )}
-        {info && setup && <PreflightIssues setup={setup} pipeline={pipeline} />}
+        {info && setup && (
+          <PreflightIssues
+            setup={setup}
+            pipeline={pipeline}
+            recheck={async () => {
+              const i = await api.startInfo(pipeline);
+              if (!needsSetup(i.setup)) setInfo(i); // ready: the input form takes its place
+              return i.setup ?? null;
+            }}
+          />
+        )}
         {info && !setup && input !== "json" && (
           <label className="field">
             <span className="field-name" id="start-input-name">

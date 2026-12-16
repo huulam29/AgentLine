@@ -5,7 +5,9 @@ approve the result. For example, "summarize this text, then let me approve the s
 "turn this ticket into a code change, open a pull request, and wait for my OK before
 deploying".
 
-This guide covers the Mac app. You don't need a terminal, code or config files.
+This guide covers the Mac app, and the same screens in a web browser. Once Agentline is running
+you don't need a terminal, code or config files for everyday use. Getting it onto your Mac
+takes a few Terminal commands for now (section 1), because there is no ready-made download yet.
 
 - [1. Install](#1-install)
 - [2. Connect an AI provider](#2-connect-an-ai-provider)
@@ -21,11 +23,36 @@ This guide covers the Mac app. You don't need a terminal, code or config files.
 
 ## 1. Install
 
-You need a Mac with macOS 15 (Sequoia) or later.
+There is no signed download (`.dmg`) of Agentline yet: signing it needs an Apple Developer
+account, which the project doesn't have yet. Until then there are two ways to get it.
 
-1. Open the `Agentline-….dmg` (or `.zip`) file you were given.
-2. Drag **Agentline** into your **Applications** folder.
+### Option A: build the Mac app yourself
+
+You need a Mac with macOS 15 (Sequoia) or later, with Xcode (from the App Store),
+[uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) installed.
+
+1. Get the agentline source code (for example `git clone` the repository) and open Terminal in
+   its folder.
+2. Run:
+
+   ```bash
+   macos/scripts/build_app.sh --backend --install
+   ```
+
+   This takes a few minutes. It builds **Agentline** and copies it into your Applications
+   folder (or `~/Applications` if you can't write to Applications).
 3. Open Agentline from Applications.
+
+An app you build on your own Mac opens normally. If someone gives you a copy they built (for
+example a `.zip`), macOS blocks it the first time with a message that it is from an
+"unidentified developer" or "can't be checked". To open it anyway, once:
+
+- In Finder, right-click (or Control-click) **Agentline** and choose **Open**, then **Open**
+  again; or
+- Try to open it, then go to **System Settings > Privacy & Security**, scroll down to the
+  message about Agentline and choose **Open Anyway**.
+
+Only do this for a copy from someone you trust.
 
 The app opens one window, **Agentline Studio**. Agentline also shows an icon in the menu bar.
 Closing the window keeps Agentline running there, so approvals can still reach you. To stop it,
@@ -33,6 +60,21 @@ choose **Quit agentline** from that icon (or press ⌘Q).
 
 When macOS asks whether Agentline may send notifications, choose **Allow**. Notifications tell
 you when a run is waiting for your approval, and you can approve straight from them.
+
+### Option B: use it in a web browser
+
+The same screens run in any browser, on a Mac, Linux or Windows computer. You need Python 3.11
+or later and [uv](https://docs.astral.sh/uv/). In the agentline source folder:
+
+```bash
+uv sync --extra server
+(cd web && npm ci && npm run build)
+uv run agentline serve
+```
+
+`serve` prints an address ending in `#token=…`. Open that address in your browser; it signs you
+in. Keep the Terminal window open while you use Agentline; press Ctrl+C there to stop it. A few
+things only the Mac app does: the menu bar icon, the Dock badge and Finder windows.
 
 ## 2. Connect an AI provider
 
@@ -116,13 +158,26 @@ to run, for example:
 
 A pipeline that needs setup can't start yet. Nothing is lost and nothing is half-run.
 
-To fix it:
+Every missing item has a button that fixes it right there:
 
-1. Open the pipeline, or start a run of it. **Start a run** lists each missing item with a
-   **Fix:** line saying exactly where to set it. For example: "Settings → AI tools → Add Claude
-   Code", or a key name under "Settings → General → Other keys".
-2. Do what the **Fix:** line says.
-3. Come back. The badge goes away by itself once everything is set; you don't need to restart.
+1. Open the pipeline and choose **Needs setup** at the top, or start a run of it: **Start a
+   run** shows the same list.
+2. Each item says what is missing in plain words, with a button under it:
+   - **Connect Jira**, **Connect GitHub**, **Connect OpenAI** and the like open a small form.
+     Type the values (for Jira: your site address, like `https://yourteam.atlassian.net`, your
+     account email and an API token; **Get one** links to where you make the token). Choose
+     **Test connection** to check them before saving, then **Save**. Keys are saved on this
+     computer only, never in the pipeline.
+   - **Add Claude Code** (or another AI tool) opens the Add an AI tool window.
+   - **Install …** and **Sign in to Claude** show the one Terminal command to run, with
+     **Copy**; run it, then choose **Check again**.
+   - Other items open the right Settings page, or show the step in the editor so you can pick
+     another model or AI tool.
+3. After each fix the list checks again. When nothing is left it says **Ready**, and you can
+   start the run. No restart is needed.
+
+You can also ask the Chat to do it: it fills the values in for you, and asks you to type keys
+and tokens yourself on its card.
 
 When something that starts runs by itself (a schedule or a Jira ticket) hits a pipeline that
 needs setup, no run starts. Instead one entry appears under **More > Problems**, and its
@@ -214,20 +269,25 @@ Everything stays on your Mac:
 people, chat app links, Chat conversations, artifacts, pipelines and lessons. Your API keys are
 not in it, so you can keep the file anywhere. You can take a backup while runs are going.
 
-To put a backup back, quit Agentline and run this in Terminal, with your file's name at the end:
+To put a backup back, go to **Settings > General > Restore from backup…** and choose the .zip.
+A window says what happens before anything changes; choose **Restore and restart** to go ahead.
 
-```bash
-AGENTLINE_HOME="$HOME/Library/Application Support/agentline" \
-  /Applications/Agentline.app/Contents/Resources/backend/python/bin/python3 \
-  -m agentline.cli restore ~/Downloads/agentline-backup-20261216-101500.zip
-```
+- Everything in the data folder is replaced by the backup: run history, settings, people, chat
+  links, Chat conversations, artifacts, and pipelines kept in the data folder.
+- Your current data isn't deleted. It's kept as a safety copy next to the data folder, named
+  `agentline.before-restore-<date>`.
+- Your current API keys are kept (a backup has none, unless it was made with the command
+  line's `--include-secrets`).
+- Agentline checks the file first and refuses anything that isn't a backup it made. Then the
+  engine restarts, restores the backup before it opens any data, and the page reloads with a
+  message saying it worked. If the restore fails, nothing is changed and the message says why.
+- Pipelines kept outside the data folder (such as Documents > agentline > pipelines) come back
+  in a `restored-external` folder inside the data folder; copy them back yourself if you want
+  them.
+- Restore works only on the computer Agentline runs on. In the Mac app, quit and reopen
+  Agentline after a restore if anything looks out of date.
 
-It refuses while Agentline is still open.
-
-The folder it replaces is kept next to it, named `agentline.before-restore-<time>`. Your current
-API keys are kept. Pipelines kept outside the data folder (such as Documents > agentline >
-pipelines) come back in a `restored-external` folder inside the data folder; copy them back
-yourself if you want them.
+You can also ask the Chat to restore a backup: it shows a card where you choose the file.
 
 To remove Agentline, quit it and drag it from Applications to the Trash. Your pipelines stay in
 Documents. To remove the run history, settings and keys as well, delete the folder

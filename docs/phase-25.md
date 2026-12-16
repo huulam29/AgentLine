@@ -94,6 +94,8 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | notifications | `chat_notify` |
 | Settings → General | restart engine, choose pipelines folder (Mac app, or a browser: `path`), show the data / pipelines / config folder (phase 54) | `engine` op restart / choose_folder / reveal (`target`) |
 | Settings → General | Back up now: the data folder as a .zip, never secrets.env (phase 68) | `backup` |
+| Settings → General | Restore from backup: choose a .zip, confirm; staged, restored at the engine's restart (phase 71) | `restore_backup` (the card takes the file; own click) |
+| "Needs setup" list (editor, Start a run) | a Fix form value: a key or connection value a pipeline needs (phase 71) | `setup_fix` `{pipeline, name, value?}` (secrets typed on the card; LIVE STATE lists the names) |
 | | sign out of the engine's API token, turn browser notifications on / off (phase 54) | none: sign-out removes this browser's own credential mid-conversation, and browsers allow the notification prompt only from a click |
 | Pipelines | create, edit (save) | `pipeline` (full YAML + files; diff shown for edits) |
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |

@@ -87,7 +87,10 @@ def test_a_coding_pipeline_loads_lists_dry_runs_and_refuses_to_start(world: Any)
         "message": "Step 'implement' uses Claude Code, which isn't added.",
         "fix": "Settings → AI tools → Add Claude Code (it runs the 'claude' program, which"
         " must be installed on this computer).",
+        "action": issue["action"],
     }
+    assert issue["action"]["kind"] in ("ai_tool", "install")
+    assert issue["action"]["harness"] == "claude-code"
     assert listed["broken/pipeline"]["issues"] > 0  # still shown, with its error
     detail = c.get("/api/pipelines/coder/pipeline").json()
     assert detail["setup"] == coder["setup"] == detail["model"]["setup"]
@@ -113,8 +116,20 @@ def test_jira_pipeline_without_settings_names_them(world: Any) -> None:
     assert r.status_code == 409
     (issue,) = r.json()["detail"]["setup"]["issues"]
     assert issue["node"] == "read" and issue["kind"] == "integration"
-    assert "JIRA_BASE_URL" in issue["message"] and "JIRA_BASE_URL" in issue["fix"]
-    assert "Settings → General → Other keys" in issue["fix"]
+    # plain labels as the main text; the variable names only in the Fix form's fields
+    assert "JIRA_BASE_URL" not in issue["message"] and "JIRA_BASE_URL" not in issue["fix"]
+    assert "isn't connected" in issue["message"] and "Jira site address" in issue["fix"]
+    action = issue["action"]
+    assert action["kind"] == "secret" and action["test"] == "jira"
+    assert [f["name"] for f in action["fields"]] == [
+        "JIRA_BASE_URL",
+        "JIRA_EMAIL",
+        "JIRA_API_TOKEN",
+    ]
+    url, _email, token = action["fields"]
+    assert url["label"] == "Jira site address" and not url["secret"]
+    assert url["placeholder"] == "https://yourteam.atlassian.net"
+    assert token["secret"] and token["link"].startswith("https://")
     assert runs(app) == []
 
 
@@ -199,6 +214,9 @@ def test_the_chat_sees_setup_and_its_start_run_is_refused(world: Any) -> None:
     got = gather_live(PipelineFiles(pdir), app)
     assert "coder" in got.setup and "ticket" in got.setup
     assert "NEEDS SETUP" in live_text(got)
+    assert [f["name"] for f in got.setup_fields["ticket"]] == list(preflight.JIRA_ENV)
+    fix = {"type": "setup_fix", "pipeline": "ticket", "name": "JIRA_API_TOKEN", "value": "x"}
+    assert _check_one(fix, pdir, None, got) == [] and "value" not in fix
     errs = _check_one({"type": "start_run", "pipeline": "coder", "payload": {}}, pdir, None, got)
     assert errs and "coder needs setup" in errs[0] and "Add Claude Code" in errs[0]
     ready = Live(flows=["coder"])

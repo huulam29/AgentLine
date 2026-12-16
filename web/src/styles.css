@@ -3667,6 +3667,14 @@ button.ri-main:active:not(:disabled) {
   flex-direction: column;
   gap: var(--space-2);
 }
+/* Settings > General > Backup: Back up now and Restore from backup side by side, notes below */
+.backup .row {
+  flex-wrap: wrap;
+}
+.backup .row > p {
+  flex-basis: 100%;
+  margin: 0;
+}
 /* Preflight: what this computer still needs before a pipeline can run (components/Preflight.tsx) */
 .preflight {
   display: flex;
@@ -3693,6 +3701,32 @@ button.ri-main:active:not(:disabled) {
   color: var(--status-attention);
   font-size: var(--fs-sm);
 }
+.preflight-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.preflight-item > .row {
+  margin-top: var(--space-0-5);
+}
+.preflight-fixbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-panel);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-control);
+}
+.preflight-fixbox .field {
+  margin: 0;
+}
+.preflight-cmd code {
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-page);
+  border-radius: var(--radius-chip);
+  overflow-wrap: anywhere;
+}
 .preflight-badge {
   position: relative;
 }
@@ -3701,7 +3735,9 @@ button.ri-main:active:not(:disabled) {
   right: 0;
   top: 100%;
   z-index: 20;
-  width: var(--size-key-form);
+  width: min(var(--size-key-form), calc(100vw - var(--space-8)));
+  max-height: calc(100vh - var(--size-topbar) - var(--space-12));
+  overflow-y: auto;
   padding: var(--space-3);
   background: var(--surface-raised);
   border: var(--border-width) solid var(--border-strong);

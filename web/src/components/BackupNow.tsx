@@ -1,8 +1,10 @@
 // Settings > General > Backup: the data folder as one .zip (POST /api/app/backup), saved through
 // saveBlob (a download in a browser, a Save panel in the Mac app). secrets.env is never in it.
+// Restore from backup sits next to it (components/RestoreBackup.tsx).
 import { useState } from "react";
 import { ApiError, api } from "../api";
 import { saveBlob } from "../lib/download";
+import { RestoreBackup } from "./RestoreBackup";
 
 /** Back up now: what the button and the Chat's `backup` action both do. */
 export async function backupNow(): Promise<{ filename: string; notes: string }> {
@@ -33,13 +35,14 @@ export function BackupNow() {
       <h3 id="backup-title">Backup</h3>
       <p className="help">
         One .zip of the data folder: runs and history, settings, people, chat links, Chat conversations, artifacts,
-        pipelines and lessons. API keys (secrets.env) are left out. To restore, stop the engine and run{" "}
-        <code>agentline restore &lt;file.zip&gt;</code>.
+        pipelines and lessons. API keys are left out. Restore from backup replaces the data folder with a backup and
+        keeps the current data as a safety copy.
       </p>
       <div className="row">
         <button type="button" onClick={() => void run()} disabled={busy}>
           {busy ? "Backing up…" : "Back up now"}
         </button>
+        <RestoreBackup />
       </div>
       {msg && (
         <p className="small" role="status">
