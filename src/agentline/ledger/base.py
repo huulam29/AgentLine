@@ -373,7 +373,16 @@ class LedgerTx(Protocol):
 
 class LedgerVersionError(RuntimeError):
     """The database's schema is newer than this agentline knows (it was opened by a newer
-    version). Nothing was changed; upgrade agentline or point it at another database."""
+    version). Nothing was changed; upgrade agentline or point it at another database. The
+    message is one plain line the CLI and `serve` print as is (phase 69)."""
+
+    def __init__(self, where: str, found: int, known: int) -> None:
+        self.where, self.found, self.known = where, found, known
+        super().__init__(
+            f"This data was made by a newer Agentline (schema {found}); this version"
+            f" understands up to {known}. Install the newer version or restore a backup."
+            f" Nothing was changed ({where})."
+        )
 
 
 class Ledger(Protocol):

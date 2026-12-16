@@ -306,11 +306,7 @@ def _has_ledger_tables(conn: sqlite3.Connection) -> bool:
 
 
 def _too_new(path: str, found: int, known: int) -> LedgerVersionError:
-    return LedgerVersionError(
-        f"the ledger database {path} has schema version {found}, but this agentline only"
-        f" knows versions up to {known}: it was written by a newer agentline. Upgrade"
-        " agentline (or use another database); the database was not changed."
-    )
+    return LedgerVersionError(str(path), found, known)
 
 
 def backup_database(conn: sqlite3.Connection, path: str, version: int) -> Path:

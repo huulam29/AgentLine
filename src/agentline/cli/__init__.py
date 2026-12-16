@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from agentline.cli import commands as c
 from agentline.cli.env import CliEnv
 from agentline.errors import AgentlineError
+from agentline.ledger import LedgerVersionError
 from agentline.logs import setup_logging
 
 
@@ -299,6 +300,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler = setup_logging(args.log_format, args.log_level, redactor=env.redactor)
     try:
         return int(args.func(env, args))
+    except LedgerVersionError as e:  # one plain line, no traceback (phase 69)
+        env.err(str(e))
+        return 1
     except (AgentlineError, PermissionError, FileNotFoundError) as e:
         env.err(f"error: {e}")
         return 1
