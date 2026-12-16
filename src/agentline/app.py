@@ -187,7 +187,7 @@ class App:
 
         active = {RunStatus.PENDING, RunStatus.RUNNING, RunStatus.WAITING, RunStatus.FAILED,
                   RunStatus.NEEDS_REVIEW}  # fmt: skip
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             used = {(r.flow, r.flow_hash) for r in tx.list_runs(limit=100_000)
                     if r.status in active}  # fmt: skip
         for name, versions in list(self._versions.items()):
@@ -316,7 +316,7 @@ class App:
         return await asyncio.to_thread(self._in_tx, _do)  # type: ignore[no-any-return]
 
     def waiting_gates(self, run_id: str, node_id: str | None = None) -> list[Execution]:
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             return self._waiting_gates(tx, run_id, node_id)
 
     @staticmethod
@@ -420,7 +420,7 @@ class App:
             return self._audit(tx, actor or default_actor(), action, run_id, node_id, detail)
 
     def audit_log(self, run_id: str | None = None, limit: int = 1000) -> list[AuditEntry]:
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             return tx.list_audit(run_id, limit)
 
     def _in_tx(self, fn: Callable[..., Any], *args: Any, **kw: Any) -> Any:
@@ -429,16 +429,16 @@ class App:
 
     # -- reads ------------------------------------------------------------------------------
     def get_run(self, run_id: str) -> Run | None:
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             return tx.get_run(run_id)
 
     def executions(self, run_id: str) -> list[Execution]:
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             return tx.list_executions(run_id)
 
     def result(self, run_id: str, node_id: str, iteration: int | None = None) -> Any:
         """Result of a node's latest (or given) done iteration."""
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             return self._result(tx, run_id, node_id, iteration)
 
     def _result(self, tx: LedgerTx, run_id: str, node_id: str, iteration: int | None) -> Any:
@@ -455,7 +455,7 @@ class App:
     def artifact(self, digest: str) -> dict[str, Any] | None:
         """Metadata of an artifact plus its `value` (JSON value, or bytes for files)."""
         store = self.scheduler.artifacts
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             meta = store.meta(tx, digest)
             if meta is None:
                 return None
@@ -465,7 +465,7 @@ class App:
         """Every artifact a run's executions wrote, in write order, with metadata."""
         out: list[dict[str, Any]] = []
         seen: set[tuple[str, str, str]] = set()
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             for link in tx.list_artifact_links(run_id):
                 ident = (link.execution_id, link.name, link.hash)
                 if link.direction != "wrote" or ident in seen:
@@ -485,7 +485,7 @@ class App:
     def lineage(self, run_id: str) -> list[dict[str, Any]]:
         """Each execution of the run with what it read and wrote: name, hash, summary, size.
         Reads also name their source execution (`from`, e.g. `implement#2`)."""
-        with self.ledger.tx() as tx:
+        with self.ledger.read() as tx:
             execs = tx.list_executions(run_id)
             links = tx.list_artifact_links(run_id)
             metas = {h: tx.get_artifact(h) for h in {k.hash for k in links}}

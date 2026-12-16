@@ -19,10 +19,11 @@ psycopg 3 is an optional dependency (`agentline[postgres]`), imported on first u
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import fields
 from typing import Any
@@ -37,19 +38,23 @@ from agentline.ledger.base import (
     Event,
     Execution,
     JournalEntry,
+    LedgerVersionError,
     Run,
     RunMessage,
     TaskRecord,
 )
 
-SCHEMA_VERSION = 1
+log = logging.getLogger(__name__)
 
-# One statement per entry (no parameters, no semicolons inside).
-SCHEMA: list[str] = [
-    """CREATE TABLE IF NOT EXISTS schema_version (
+# Applied schema versions, one row each (kept outside MIGRATIONS: it is how they are counted).
+VERSION_TABLE = """CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER PRIMARY KEY,
     applied_at DOUBLE PRECISION NOT NULL
-)""",
+)"""
+
+# The schema as of version 1. Never edit it: change the schema with a new MIGRATIONS entry.
+# One statement per entry (no parameters, no semicolons inside).
+SCHEMA: list[str] = [
     """CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
     flow TEXT NOT NULL,
@@ -217,6 +222,11 @@ SCHEMA: list[str] = [
 )""",
 ]
 
+# Ordered; MIGRATIONS[i] brings the schema to version i + 1. Append only, and keep in step
+# with the SQLite ledger's MIGRATIONS (docs/phase-61.md).
+MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA),)
+SCHEMA_VERSION = len(MIGRATIONS)
+
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
 _EXEC_SELECT = ", ".join(c if c != "detail" else "detail_json" for c in _EXEC_COLUMNS)
 
@@ -382,10 +392,10 @@ class _PgJournalTasks:
 
 
 class PostgresTx(_PgJournalTasks):
-    def __init__(self, conn: Any, lock_key: int) -> None:
+    def __init__(self, conn: Any, lock_key: int, *, read_only: bool = False) -> None:
         self.conn = conn  # not `c`: callers probe `tx.c` for SQLite-only fast paths
         self._lock_key = lock_key
-        self._serialized = False
+        self._serialized = read_only  # a read-only snapshot never takes the write lock
         self._jsonb = _psycopg().types.json.Jsonb
 
     def _serialize(self) -> None:
@@ -790,8 +800,16 @@ class PostgresLedger:
     connection failure. `schema` puts every table in that Postgres schema (created if
     missing), e.g. to give each test or each tenant its own namespace."""
 
-    def __init__(self, dsn: str, *, schema: str | None = None, connect_timeout: int = 10) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        schema: str | None = None,
+        connect_timeout: int = 10,
+        migrations: Sequence[Sequence[str]] = MIGRATIONS,
+    ) -> None:
         self._pg = _psycopg()
+        self.migrations = tuple(tuple(m) for m in migrations)
         self.dsn = dsn
         self.schema = schema
         self.connect_timeout = connect_timeout
@@ -800,7 +818,11 @@ class PostgresLedger:
         self._conns: list[Any] = []
         self._conns_lock = threading.Lock()
         self._closed = False
-        self._create_schema()
+        try:
+            self._create_schema()
+        except BaseException:
+            self.close()
+            raise
 
     def __repr__(self) -> str:
         return f"PostgresLedger({redact_dsn(self.dsn)!r}, schema={self.schema!r})"
@@ -838,8 +860,12 @@ class PostgresLedger:
             conn.close()
 
     def _create_schema(self) -> None:
+        """Bring the schema up to SCHEMA_VERSION, one migration per version, in one
+        transaction (Postgres DDL is transactional: a failed migration changes nothing).
+        No backup is taken here: back up with pg_dump before upgrading (docs/phase-61.md)."""
         sql = self._pg.sql
         conn = self._conn()
+        known = len(self.migrations)
         with conn.transaction():
             # Concurrent CREATE TABLE IF NOT EXISTS can still collide in the catalog: serialize.
             conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (_lock_key("schema", None),))
@@ -847,20 +873,39 @@ class PostgresLedger:
                 conn.execute(
                     sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(self.schema))
                 )
-            for stmt in SCHEMA:
-                conn.execute(stmt)
+            conn.execute(VERSION_TABLE)
             row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
-            current = row["v"] if row else None
-            if current is not None and current > SCHEMA_VERSION:
-                raise RuntimeError(
-                    f"ledger schema version {current} is newer than this agentline"
-                    f" ({SCHEMA_VERSION}); upgrade agentline"
+            current = (row["v"] if row else None) or 0
+            if current > known:
+                raise LedgerVersionError(
+                    f"the ledger database {redact_dsn(self.dsn)} (schema {self.schema or 'public'})"
+                    f" has schema version {current}, but this agentline only knows versions up"
+                    f" to {known}: it was written by a newer agentline. Upgrade agentline (or"
+                    " use another database); the database was not changed."
                 )
-            conn.execute(
-                "INSERT INTO schema_version (version, applied_at) VALUES (%s, %s)"
-                " ON CONFLICT (version) DO NOTHING",
-                (SCHEMA_VERSION, time.time()),
-            )
+            if 0 < current < known:
+                log.warning(
+                    "upgrading Postgres ledger %s from schema version %d to %d",
+                    redact_dsn(self.dsn),
+                    current,
+                    known,
+                )
+            # Version 0 also covers tables made before schema_version existed: migration 1
+            # only creates what is missing (IF NOT EXISTS).
+            for version, statements in enumerate(self.migrations[current:], start=current + 1):
+                for stmt in statements:
+                    conn.execute(stmt)
+                conn.execute(
+                    "INSERT INTO schema_version (version, applied_at) VALUES (%s, %s)"
+                    " ON CONFLICT (version) DO NOTHING",
+                    (version, time.time()),
+                )
+
+    @property
+    def schema_version(self) -> int:
+        conn = self._conn()
+        row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
+        return int((row["v"] if row else None) or 0)
 
     # -- protocol -------------------------------------------------------------------------
     @contextmanager
@@ -872,6 +917,20 @@ class PostgresLedger:
         except self._pg.OperationalError:
             if conn.broken or conn.closed:
                 self._discard(conn)  # the next tx on this thread reconnects
+            raise
+
+    @contextmanager
+    def read(self) -> Iterator[PostgresTx]:
+        """READ ONLY + REPEATABLE READ: one snapshot for the whole block, no advisory lock
+        (a read-only snapshot transaction never fails to serialize)."""
+        conn = self._conn()
+        try:
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                yield PostgresTx(conn, self._tx_lock_key, read_only=True)
+        except self._pg.OperationalError:
+            if conn.broken or conn.closed:
+                self._discard(conn)
             raise
 
     def close(self) -> None:

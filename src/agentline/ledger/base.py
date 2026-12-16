@@ -309,12 +309,25 @@ class LedgerTx(Protocol):
         ...
 
 
+class LedgerVersionError(RuntimeError):
+    """The database's schema is newer than this agentline knows (it was opened by a newer
+    version). Nothing was changed; upgrade agentline or point it at another database."""
+
+
 class Ledger(Protocol):
     def tx(self) -> AbstractContextManager[LedgerTx]:
         """One transaction: commits when the block exits normally, rolls back (and re-raises)
         on any exception. Transactions on one ledger behave as if run one at a time, except
         that a transaction whose first operation is `claim_next` may run concurrently with
         others (it only moves one ready/failed execution to running)."""
+        ...
+
+    def read(self) -> AbstractContextManager[LedgerTx]:
+        """A read-only transaction: the same row operations, but only the reading ones may be
+        called (a write raises). It sees one consistent snapshot of committed data, takes no
+        write lock and runs alongside `tx()` transactions and other readers. Use it for
+        anything that only looks (UI and API GETs, status checks); never read in `read()` and
+        then write in a separate `tx()` based on what was read (decide inside `tx()`)."""
         ...
 
     def close(self) -> None: ...
