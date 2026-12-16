@@ -44,7 +44,8 @@ Full example: [examples/ticket-to-eod/](examples/ticket-to-eod/). Design:
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ### What's in the engine
-- **Durable engine**: per-node state machine on SQLite (or Postgres), leases with fencing,
+- **Durable engine**: per-node state machine on SQLite (Postgres is experimental and untested
+  against a real server; SQLite is the supported store for 1.0), leases with fencing,
   retries with backoff, budgets, an effect guard so a crash never opens a second PR or
   deploys twice, waits and human gates that park without holding a worker.
 - **Pipelines as YAML**: agents, actions, routers, bounded loops, gates, waits; a validator

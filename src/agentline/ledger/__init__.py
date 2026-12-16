@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -53,12 +54,27 @@ def split_schema(url: str) -> tuple[str, str | None]:
     return urlunsplit(parts._replace(query=rest)), (schemas[-1] or None) if schemas else None
 
 
+POSTGRES_WARNING = (
+    "Postgres is experimental and untested against a real server; SQLite is the supported"
+    " store for 1.0."
+)
+_warned: list[bool] = []
+
+
+def _warn_postgres() -> None:
+    """Once per process."""
+    if not _warned:
+        _warned.append(True)
+        logging.getLogger("agentline.ledger").warning(POSTGRES_WARNING)
+
+
 def ledger_from_url(url: str | Path) -> SqliteLedger | PostgresLedger:
     """`sqlite:///path`, a plain path, or `postgresql://...[?schema=name]` (needs the
     `postgres` extra)."""
     if isinstance(url, str) and is_postgres_url(url):
         from agentline.ledger.postgres import PostgresLedger
 
+        _warn_postgres()
         dsn, schema = split_schema(url)
         return PostgresLedger(dsn, schema=schema)
     path = sqlite_path(url)

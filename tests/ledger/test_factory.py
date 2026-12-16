@@ -52,6 +52,23 @@ def test_postgres_urls_route_to_postgres_ledger(monkeypatch: pytest.MonkeyPatch)
     assert (got.dsn, got.schema) == ("postgres://h/db", None)
 
 
+def test_postgres_warns_once_that_it_is_experimental(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import agentline.ledger as lmod
+
+    monkeypatch.setattr(pg, "PostgresLedger", FakePg)
+    monkeypatch.setattr(lmod, "_warned", [])
+    with caplog.at_level("WARNING", logger="agentline.ledger"):
+        ledger_from_url("postgresql://h/db")
+        ledger_from_url("postgresql://h/db2")
+    warned = [r.getMessage() for r in caplog.records if "experimental" in r.getMessage()]
+    assert warned == [
+        "Postgres is experimental and untested against a real server; SQLite is the supported"
+        " store for 1.0."
+    ]
+
+
 def test_split_schema_and_redact() -> None:
     assert split_schema("postgresql://h/db?schema=") == ("postgresql://h/db", None)
     assert pg.redact_dsn("postgresql://u:s3cret@h:5432/db") == "postgresql://u:***@h:5432/db"
