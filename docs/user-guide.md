@@ -15,8 +15,9 @@ This guide covers the Mac app. You don't need a terminal, code or config files.
 - [6. "Needs setup": what it means and how to fix it](#6-needs-setup-what-it-means-and-how-to-fix-it)
 - [7. Make more pipelines](#7-make-more-pipelines)
 - [8. Problems, Logs and the rest of More](#8-problems-logs-and-the-rest-of-more)
-- [9. Get help and send a report](#9-get-help-and-send-a-report)
-- [10. Your data](#10-your-data)
+- [9. Costs and the background AI budget](#9-costs-and-the-background-ai-budget)
+- [10. Get help and send a report](#10-get-help-and-send-a-report)
+- [11. Your data](#11-your-data)
 
 ## 1. Install
 
@@ -150,7 +151,31 @@ The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everyth
 
 You can also press ⌘K to jump to any page by name.
 
-## 9. Get help and send a report
+## 9. Costs and the background AI budget
+
+AI providers charge per use (a local server is free). Agentline records what each run cost.
+
+- **On a run:** the run page shows its cost next to its status, and **Steps** shows the cost of
+  each step. A pipeline can have its own limit per run: the starter stops at $0.50.
+- **More > Costs** shows the spend over the last 7, 30 or 90 days, and this month. Set a
+  **Monthly budget (USD)** there to see how much of it you have used.
+
+Some AI work happens in the background, without you starting it. **Automatic triage** looks
+at a failed run and says what went wrong. **Automatic reviews** look at finished runs for
+lessons, and are off unless you turn them on. You control both in **Settings > General >
+Background AI**:
+
+- **Daily budget (USD)** is the most background AI may spend per day. When it is used up, further
+  background jobs are skipped until the next day (UTC), and each one says why where its result
+  would appear.
+  Set it to 0 to turn paid background AI off.
+- **Turn automatic triage on/off** and **Turn automatic reviews on/off** switch each one.
+- **Recent jobs** lists what ran, with **Cancel** for a job that is waiting or running.
+
+Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
+against the daily budget.
+
+## 10. Get help and send a report
 
 - **Ask the Chat.** It knows your pipelines and settings, and it can explain an error or make a
   change for you.
@@ -164,7 +189,7 @@ You can also press ⌘K to jump to any page by name.
 
 If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
 
-## 10. Your data
+## 11. Your data
 
 Everything stays on your Mac:
 
