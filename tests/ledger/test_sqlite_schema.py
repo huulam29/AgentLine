@@ -55,6 +55,7 @@ def _backups(path: Path) -> list[Path]:
     return sorted(path.parent.glob(f"{path.name}.v*-backup-*"))
 
 
+BASE = MIGRATIONS[:1]  # version 1: the tests below add a version 2 of their own on top
 V2 = Migration(2, "deliveries.note", "ALTER TABLE webhook_deliveries ADD COLUMN note TEXT;\n"
                "CREATE INDEX deliveries_note ON webhook_deliveries (note);")  # fmt: skip
 
@@ -72,7 +73,7 @@ def test_unversioned_database_is_version_1_unchanged(tmp_path: Path) -> None:
     path = tmp_path / "ledger.db"
     _old_database(path)
     before = _schema(path)
-    ledger = SqliteLedger(path)
+    ledger = SqliteLedger(path, migrations=BASE)
     with ledger.read() as tx:
         assert tx.get_run("old") is not None
     assert ledger.schema_version == 1 and ledger.backup_path is None
@@ -95,7 +96,7 @@ def test_unversioned_database_missing_a_table_gets_it(tmp_path: Path) -> None:
 def test_migration_backs_up_then_applies(tmp_path: Path) -> None:
     path = tmp_path / "ledger.db"
     _old_database(path)
-    ledger = SqliteLedger(path, migrations=(*MIGRATIONS, V2))
+    ledger = SqliteLedger(path, migrations=(*BASE, V2))
     assert ledger.schema_version == 2
     with ledger.read() as tx:
         assert tx.get_run("old") is not None
@@ -105,7 +106,9 @@ def test_migration_backs_up_then_applies(tmp_path: Path) -> None:
     ledger.close()
     [backup] = _backups(path)
     assert ledger.backup_path == backup and backup.name.startswith("ledger.db.v1-backup-")
-    old = SqliteLedger(backup)  # the backup is the version-1 database, data included
+    old = SqliteLedger(
+        backup, migrations=BASE
+    )  # the backup is the version-1 database, data included
     assert old.schema_version == 1
     with old.read() as tx:
         assert tx.get_run("old") is not None
@@ -115,11 +118,11 @@ def test_migration_backs_up_then_applies(tmp_path: Path) -> None:
 
 def test_backup_includes_commits_still_in_the_wal(tmp_path: Path) -> None:
     path = tmp_path / "ledger.db"
-    first = SqliteLedger(path)
+    first = SqliteLedger(path, migrations=BASE)
     with first.tx() as tx:
         tx.insert_run(_run("in-wal"))
     # `first` stays open, so the commit may still sit in the WAL file
-    second = SqliteLedger(path, migrations=(*MIGRATIONS, V2))
+    second = SqliteLedger(path, migrations=(*BASE, V2))
     assert second.backup_path is not None
     conn = sqlite3.connect(second.backup_path)
     assert conn.execute("SELECT id FROM runs").fetchall() == [("in-wal",)]
@@ -130,18 +133,18 @@ def test_backup_includes_commits_still_in_the_wal(tmp_path: Path) -> None:
 
 def test_failed_migration_changes_nothing(tmp_path: Path) -> None:
     path = tmp_path / "ledger.db"
-    SqliteLedger(path).close()
+    SqliteLedger(path, migrations=BASE).close()
     bad = Migration(2, "broken", "ALTER TABLE runs ADD COLUMN x TEXT;\nNOT SQL AT ALL;")
     with pytest.raises(sqlite3.OperationalError):
-        SqliteLedger(path, migrations=(*MIGRATIONS, bad))
+        SqliteLedger(path, migrations=(*BASE, bad))
     assert _user_version(path) == 1
     assert "x TEXT" not in dict(_schema(path))["runs"]
-    SqliteLedger(path).close()  # still opens with the old code
+    SqliteLedger(path, migrations=BASE).close()  # still opens with the old code
 
 
 def test_migration_in_python(tmp_path: Path) -> None:
     path = tmp_path / "ledger.db"
-    ledger = SqliteLedger(path)
+    ledger = SqliteLedger(path, migrations=BASE)
     with ledger.tx() as tx:
         tx.claim_delivery("github", "d1", T0)
     ledger.close()
@@ -150,7 +153,7 @@ def test_migration_in_python(tmp_path: Path) -> None:
         conn.execute("UPDATE webhook_deliveries SET note = 'from ' || source")
 
     v3 = Migration(3, "fill notes", fn=fill)
-    ledger = SqliteLedger(path, migrations=(*MIGRATIONS, V2, v3))
+    ledger = SqliteLedger(path, migrations=(*BASE, V2, v3))
     with ledger.read() as tx:
         row = tx.c.execute("SELECT note FROM webhook_deliveries").fetchone()  # type: ignore[attr-defined]
     assert row[0] == "from github" and ledger.schema_version == 3
@@ -159,14 +162,37 @@ def test_migration_in_python(tmp_path: Path) -> None:
 
 def test_newer_database_is_refused_untouched(tmp_path: Path) -> None:
     path = tmp_path / "ledger.db"
-    SqliteLedger(path, migrations=(*MIGRATIONS, V2)).close()
+    nxt = Migration(SCHEMA_VERSION + 1, "from the future", "CREATE TABLE future_t (x TEXT);")
+    SqliteLedger(path, migrations=(*MIGRATIONS, nxt)).close()
     before = _schema(path)
     with pytest.raises(LedgerVersionError) as err:
         SqliteLedger(path)
     msg = str(err.value)
-    assert "schema version 2" in msg and f"up to {SCHEMA_VERSION}" in msg
+    assert f"schema version {SCHEMA_VERSION + 1}" in msg and f"up to {SCHEMA_VERSION}" in msg
     assert "newer agentline" in msg and str(path) in msg
-    assert _schema(path) == before and _user_version(path) == 2 and _backups(path) == []
+    assert _schema(path) == before and _user_version(path) == SCHEMA_VERSION + 1
+    assert _backups(path) == []
+
+
+def test_migration_2_adds_the_jobs_table_to_a_version_1_database(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.db"
+    v1 = SqliteLedger(path, migrations=BASE)
+    with v1.tx() as tx:
+        tx.insert_run(_run("kept"))
+    v1.close()
+    assert "jobs" not in dict(_schema(path))
+    ledger = SqliteLedger(path)  # the real MIGRATIONS
+    assert ledger.schema_version == 2 and ledger.backup_path is not None
+    assert ledger.backup_path.name.startswith("ledger.db.v1-backup-")
+    from agentline.ledger.base import Job
+
+    with ledger.tx() as tx:
+        assert tx.get_run("kept") is not None
+        job = Job(id="j1", kind="triage", subject="t1", status="queued", dedupe_key="k",
+                  created_at=T0, updated_at=T0)  # fmt: skip
+        assert tx.insert_job(job) and not tx.insert_job(job)
+    ledger.close()
+    assert "jobs" not in dict(_schema(ledger.backup_path))  # the backup is version 1
 
 
 def test_many_processes_opening_at_once_migrate_once(tmp_path: Path) -> None:
@@ -179,7 +205,7 @@ def test_many_processes_opening_at_once_migrate_once(tmp_path: Path) -> None:
     def open_it() -> None:
         try:
             start.wait()
-            opened.append(SqliteLedger(path, migrations=(*MIGRATIONS, V2)))
+            opened.append(SqliteLedger(path, migrations=(*BASE, V2)))
         except BaseException as e:
             errors.append(e)
 

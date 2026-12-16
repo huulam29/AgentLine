@@ -563,3 +563,24 @@ async def probe(
             save()
         _inflight.discard(pid)
     return dict(p)
+
+
+def mark(store: Any, review_id: str, index: int, status: str, reason: str) -> None:
+    """Record a probe that didn't run (skipped by the daily budget, cancelled, interrupted):
+    the reason shows on the proposal's card, where the probe's result would."""
+    rec = store.get(review_id)
+    if rec is None:
+        return
+    shown = "failed" if status == "failed" else "skipped"
+    key = str(index)
+    pid = "p" + hashlib.sha1(f"{review_id}:{index}".encode()).hexdigest()[:12]
+    old = (rec.get("probes") or {}).get(key) or {}
+    p = {"id": pid, "index": index, "node": None, "iteration": None, "verdict": None,
+         "reasoning": "", "cost_usd": 0.0, "edit": "", "notes": [], "baseline": None,
+         "candidate": None, "samples": 1, **old, "status": shown, "error": reason,
+         "at": old.get("at", time.time()), "finished_at": time.time()}  # fmt: skip
+    rec.setdefault("probes", {})[key] = p
+    acts = rec.get("actions") or []
+    if 0 <= index < len(acts):
+        acts[index]["probe"] = {"status": shown, "verdict": None, "reasoning": reason[:400]}
+    store.save(rec)

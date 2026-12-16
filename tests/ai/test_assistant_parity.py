@@ -246,6 +246,13 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "telemetry", "endpoint": "ftp://x"}, "http://"),
     ({"type": "telemetry", "headers_secret": "bad name"}, "not a secret name"),
     ({"type": "telemetry"}, "give enabled"),
+    ({"type": "background", "daily_budget_usd": 2.5, "reviews": True}, ""),
+    ({"type": "background", "daily_budget_usd": -1}, "daily_budget_usd must be"),
+    ({"type": "background", "triage": "yes"}, "triage must be"),
+    ({"type": "background"}, "give daily_budget_usd"),
+    ({"type": "background_job", "op": "cancel", "id": "j0123456789ab"}, ""),
+    ({"type": "background_job", "op": "cancel", "id": "x"}, "bad job id"),
+    ({"type": "background_job", "op": "retry", "id": "j0123456789ab"}, "op must be cancel"),
 ]
 
 

@@ -502,9 +502,10 @@ def _notes_due(
 class RunChatLoop:
     """Notes and answers for runs whose intake is over (see the module docstring)."""
 
-    def __init__(self, app: Any, files: Any) -> None:
+    def __init__(self, app: Any, files: Any, runner: Any = None) -> None:
         self.app = app
         self.files = files  # .registry / .config follow live reloads
+        self.runner = runner  # agentline.jobs.JobRunner: replies take one of its slots
         self.busy: set[str] = set()  # runs with a turn in flight (the API shows "thinking")
 
     def candidates(self) -> list[Any]:
@@ -598,8 +599,13 @@ class RunChatLoop:
 
             await asyncio.to_thread(rec)
 
-        try:
-            reply = await call_harness(
+        async def reply_job(ctx: Any = None) -> dict[str, Any]:
+            async def spend_and_count(usd: float) -> None:
+                if ctx is not None:
+                    ctx.cost += usd
+                await spend(usd)
+
+            return await call_harness(
                 n,
                 spec,
                 prompt,
@@ -607,8 +613,14 @@ class RunChatLoop:
                 registry=self.files.registry,
                 config=self.files.config,
                 run_id=run.id,
-                spend=spend,
+                spend=spend_and_count,
             )
+
+        try:
+            if self.runner is None:
+                reply = await reply_job()
+            else:  # interactive: ahead of queued background work, not in its daily budget
+                reply = await self.runner.call("runchat", run.id, reply_job, interactive=True)
         except Exception as e:
             await asyncio.to_thread(
                 post,

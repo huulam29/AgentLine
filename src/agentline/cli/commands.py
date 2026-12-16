@@ -197,8 +197,10 @@ async def _work(
     args: argparse.Namespace,
     stop: asyncio.Event,
     chat: bool = False,
-    server: Any = None,
+    jobs: Any = None,
 ) -> None:
+    """The engine: workers, pollers, schedules and (with `jobs`, the background AI runner
+    `serve` builds) the AI loops. The loops only find work and queue it; `jobs.run` does it."""
     app = env.app
     if app.incidents is not None:
         asyncio.get_running_loop().set_exception_handler(asyncio_handler(app.incidents))
@@ -206,6 +208,15 @@ async def _work(
     if getattr(args, "until_idle", False):
         await worker.run_until_idle()
         return
+    background = []
+    if jobs is not None:
+        background = [
+            jobs.run(stop),
+            _triage_loop(stop, jobs),
+            _review_loop(stop, jobs),
+            _runchat_loop(stop, jobs),
+            _telemetry_loop(env, stop, jobs),
+        ]
     await asyncio.gather(
         _watch_parent(stop),
         worker.run(stop),
@@ -214,57 +225,58 @@ async def _work(
         run_schedules(app, env.live, stop),
         run_jira_poll(app, env.live, stop),
         *([_chat_loop(env, stop)] if chat else []),
-        *([_triage_loop(env, stop, server)] if server is not None else []),
-        *([_review_loop(env, stop, server)] if server is not None else []),
-        *([_runchat_loop(stop, server)] if server is not None else []),
-        *([_telemetry_loop(env, stop, server)] if server is not None else []),
+        *background,
     )
 
 
-async def _telemetry_loop(env: CliEnv, stop: asyncio.Event, server: Any) -> None:
+async def _telemetry_loop(env: CliEnv, stop: asyncio.Event, jobs: Any) -> None:
     """Optional OpenTelemetry export of finished runs (agentline.telemetry): sends nothing
     unless `[telemetry] enabled`; AGENTLINE_TELEMETRY=off stops it whatever the settings."""
     from agentline.telemetry import killed, run_telemetry_loop
 
     if killed():
         return
-    await run_telemetry_loop(env.app, server.state.pipeline_files, stop)
+    await run_telemetry_loop(env.app, jobs.deps.files, stop)
 
 
-async def _runchat_loop(stop: asyncio.Event, server: Any) -> None:
-    """Chat start nodes during their runs: notes, answers, cards (agentline.runchat).
-    AGENTLINE_RUNCHAT=off turns it off (test harnesses: an answer would call a real agent)."""
-    from agentline.runchat import enabled
+async def _runchat_loop(stop: asyncio.Event, jobs: Any) -> None:
+    """Chat start nodes during their runs: notes, answers, cards (agentline.runchat); replies
+    run through the job runner's slots. AGENTLINE_RUNCHAT=off turns it off (test harnesses:
+    an answer would call a real agent)."""
+    from agentline.runchat import RunChatLoop, enabled
 
     if enabled():
-        await server.state.runchat.run(stop)
+        loop = jobs.deps.runchat or RunChatLoop(jobs.app, jobs.deps.files, jobs)
+        await loop.run(stop)
 
 
-async def _review_loop(env: CliEnv, stop: asyncio.Event, server: Any) -> None:
-    """Run reviews, probes and follow-up of adopted edits (agentline.review).
-    AGENTLINE_REVIEW=off turns it off (test harnesses: a review would call a real agent)."""
+async def _review_loop(stop: asyncio.Event, jobs: Any) -> None:
+    """Queues run reviews (agentline.review; the runner does them and their probes) and follows
+    up adopted edits. AGENTLINE_REVIEW=off turns it off (test harnesses: a review would call a
+    real agent); `[background] reviews` decides about runs nobody asked about."""
     from agentline.review import auto_enabled, run_review_loop
 
     if not auto_enabled():
         return
-    await run_review_loop(env.app, server.state.pipeline_files, stop)
+    d = jobs.deps
+    await run_review_loop(
+        d.app, d.files, stop, store=d.review_store, runner=jobs, triage_store=d.triage_store
+    )
 
 
-async def _triage_loop(env: CliEnv, stop: asyncio.Event, server: Any) -> None:
-    """Automatic failure triage (agentline.triage), with the server's pipelines and issues.
-    AGENTLINE_TRIAGE=off turns it off (test harnesses: triage would call a real agent)."""
+async def _triage_loop(stop: asyncio.Event, jobs: Any) -> None:
+    """Automatic failure triage (agentline.triage): configuration failures at once, the rest
+    queued for the runner. AGENTLINE_TRIAGE=off turns it off (test harnesses: triage would
+    call a real agent), and so does `[background] triage = false`."""
     from agentline.triage import auto_enabled, run_triage_loop
 
     if not auto_enabled():
         return
-
+    d = jobs.deps
     await run_triage_loop(
-        env.app,
-        server.state.pipeline_files,
-        stop,
-        issues=server.state.issues,
-        incidents=server.state.incidents,
-    )
+        d.app, d.files, stop, store=d.triage_store, issues=d.issues, incidents=d.incidents,
+        runner=jobs,
+    )  # fmt: skip
 
 
 async def _chat_loop(env: CliEnv, stop: asyncio.Event) -> None:
@@ -376,8 +388,9 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
     from agentline.cli.env import agentline_home
     from agentline.enginelock import EngineLock, EngineLocked
 
+    runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
     if advisor.enabled() and env.app.advisor is None:  # decisions 3 and 78
-        env.app.advisor = advisor.make_advisor(asgi.state.pipeline_files)
+        env.app.advisor = advisor.make_advisor(runner.deps.files, runner)
 
     home = agentline_home()
     host = f"[{args.host}]" if ":" in args.host else args.host
@@ -411,7 +424,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         _announce_schedules(env, args)
         # uvicorn re-raises captured signals after serve() returns; ours just set `stop`
         with _signals(stop, exit_server):
-            work = asyncio.create_task(_work(env, args, stop, chat=True, server=asgi))
+            work = asyncio.create_task(_work(env, args, stop, chat=True, jobs=runner))
 
             async def exit_when_stopped() -> None:  # e.g. the parent-process watchdog
                 await stop.wait()
