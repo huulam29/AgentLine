@@ -91,6 +91,7 @@ def client(tmp_path: Path, isolated_home: Path) -> tuple[TestClient, Path]:
     return TestClient(server), cfg_path
 
 
+@pytest.mark.cli_harnesses
 def test_settings_crud_writes_agentline_toml(client: tuple[TestClient, Path]) -> None:
     c, path = client
     s = c.get("/api/settings").json()
@@ -288,6 +289,7 @@ def test_provider_test_lists_models_free_first(
     assert down["problem"] == "unreachable"
 
 
+@pytest.mark.cli_harnesses
 def test_subscription_source_needs_the_claude_cli(
     client: tuple[TestClient, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

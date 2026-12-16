@@ -34,6 +34,7 @@ def merges(r: dict[str, Any]) -> int:
     return sum(1 for c in r["calls"] if c["what"].startswith("github.merge_pr"))
 
 
+@pytest.mark.cli_harnesses
 def test_one_review_round_then_approve() -> None:
     r = run({"reviews": ["CHANGES", "PASS"], "decide": ["APPROVE"]})
     assert r["status"] == "done"
@@ -55,6 +56,7 @@ def test_one_review_round_then_approve() -> None:
     assert "Review round" not in builds[0] and "Review round" in builds[1]
 
 
+@pytest.mark.cli_harnesses
 def test_changes_three_times_stops_after_two_rounds() -> None:
     r = run({"reviews": ["CHANGES", "CHANGES", "CHANGES"]})
     assert r["status"] == "needs-review"
@@ -62,6 +64,7 @@ def test_changes_three_times_stops_after_two_rounds() -> None:
     assert merges(r) == 0
 
 
+@pytest.mark.cli_harnesses
 def test_escalation_goes_through_the_human_gate() -> None:
     r = run({"reviews": ["PASS"], "decide": ["ESCALATE"]})
     assert r["status"] == "done" and nodes(r)["needs_human"] == ("done", 1) and merges(r) == 1
@@ -80,6 +83,7 @@ def test_from_schema() -> None:
     assert from_schema(schema, "x") == {"v": "PASS", "n": 0, "l": ["dry-run x.l[0]"]}
 
 
+@pytest.mark.cli_harnesses
 def test_api(tmp_path: Path) -> None:
     import shutil
 
@@ -103,7 +107,15 @@ def test_api(tmp_path: Path) -> None:
         assert tx.list_runs() == []
 
 
-@pytest.mark.parametrize("template", ["ticket-to-eod", "pr-review", "nightly-tests"])
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param("ticket-to-eod", marks=pytest.mark.cli_harnesses),
+        "pr-review",
+        "nightly-tests",
+        "summarize-and-approve",
+    ],
+)
 def test_shipped_templates_dry_run(template: str) -> None:
     path = FACTORY.parents[1] / template / "pipeline.yaml"
     r = asyncio.run(dry_run(load_spec(path), default_registry(), payload={"issue_key": "X-1"}))

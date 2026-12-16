@@ -15,6 +15,8 @@ from agentline.pipeline import load_pipeline
 from ..pipeline.fakes import World, make_registry
 from ..pipeline.test_spec import EXAMPLE
 
+pytestmark = pytest.mark.cli_harnesses  # examples/ticket-to-eod runs on claude-code
+
 
 @pytest.fixture
 def app(tmp_path: Path) -> Iterator[App]:

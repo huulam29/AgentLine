@@ -25,9 +25,12 @@ from agentline.triage import TriageStore
 
 from ..workspaces.helpers import git, make_remote
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 SPEC = """\
 version: 1
 name: p
+defaults: { harness: claude-code }  # the fake agent below
 nodes:
   write: { type: agent, prompt: prompts/write.md, out: draft }
   check: { type: agent, prompt: "Check {{draft.text}}", in: [draft], out: verdict }

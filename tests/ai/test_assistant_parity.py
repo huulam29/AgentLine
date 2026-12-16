@@ -16,6 +16,8 @@ from agentline.config import Config
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 CFG = Config.from_dict(
     {
         "providers": {"or": {"type": "openai-compatible", "base_url": "http://x/v1"}},

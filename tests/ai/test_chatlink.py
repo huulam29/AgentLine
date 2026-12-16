@@ -22,6 +22,8 @@ from agentline.runners.function import FunctionRunner
 
 from .fake_telegram import OWNER, STRANGER, TOKEN, FakeTelegram, fake_telegram
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 PIPE = """\
 version: 1
 name: ship
@@ -268,6 +270,7 @@ def test_triage_verdicts_go_to_the_chat_once(world: Any) -> None:
 HELPDESK = """\
 version: 1
 name: helpdesk
+defaults: { harness: claude-code }  # the fake agent below
 nodes:
   intake:
     type: chat

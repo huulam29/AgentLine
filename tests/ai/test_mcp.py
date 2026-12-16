@@ -108,6 +108,7 @@ nodes:
 """
 
 
+@pytest.mark.cli_harnesses
 def test_validation_names_and_kinds() -> None:
     cfg = Config.from_dict({"mcp": {"gh": {"command": "npx"}}})
     ok = validate_spec(parse_spec(SPEC.format(agent="claude-code", servers="gh")), None, cfg)

@@ -40,6 +40,7 @@ def node(model: dict[str, Any], nid: str) -> dict[str, Any]:
     return next(n for n in model["nodes"] if n["id"] == nid)
 
 
+@pytest.mark.cli_harnesses
 def test_list_and_get(client: TestClient) -> None:
     r = client.get("/api/pipelines")
     assert r.status_code == 200
@@ -71,6 +72,7 @@ def test_path_traversal_is_rejected(client: TestClient, name: str) -> None:
     )
 
 
+@pytest.mark.cli_harnesses
 def test_put_model_makes_a_minimal_edit(client: TestClient, pdir: Path) -> None:
     got = client.get(f"/api/pipelines/{NAME}").json()
     model = got["model"]
@@ -145,6 +147,7 @@ def test_put_source_saves_even_when_invalid(client: TestClient, pdir: Path) -> N
     assert r.status_code == 200 and (pdir / "new.yaml").read_text() == "name: new\n"
 
 
+@pytest.mark.cli_harnesses
 def test_validate(client: TestClient) -> None:
     src = client.get(f"/api/pipelines/{NAME}").json()["source"]
     r = client.post("/api/validate", json={"source": src, "name": NAME})
@@ -157,6 +160,7 @@ def test_validate(client: TestClient) -> None:
     assert {i["node_id"] for i in issues} >= {"plan", "implement"}
 
 
+@pytest.mark.cli_harnesses
 def test_validate_a_model_without_saving(client: TestClient, pdir: Path) -> None:
     got = client.get(f"/api/pipelines/{NAME}").json()
     model = got["model"]
@@ -169,6 +173,7 @@ def test_validate_a_model_without_saving(client: TestClient, pdir: Path) -> None
     assert (pdir / "ticket-to-eod" / "pipeline.yaml").read_text() == got["source"]
 
 
+@pytest.mark.cli_harnesses
 def test_node_types(client: TestClient) -> None:
     t = client.get("/api/node-types").json()
     assert set(t["types"]) == {"agent", "action", "router", "gate", "wait", "chat"}

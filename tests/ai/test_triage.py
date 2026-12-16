@@ -25,9 +25,12 @@ from agentline.pipeline import build_pipeline, parse_spec
 from agentline.registry import ActionCall, RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 SPEC = """\
 version: 1
 name: p
+defaults: { harness: claude-code }  # the fake agent below
 nodes:
   plan: { type: agent, prompt: prompts/plan.md, out: plan }
   build: { type: action, uses: boom, in: [plan], max_attempts: 1 }

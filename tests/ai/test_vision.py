@@ -18,6 +18,8 @@ from agentline.config import Config
 from agentline.registry import Limits, RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 PNG = b"\x89PNG\r\n\x1a\n" + b"1" * 40
 TRANSCRIPT = (
     "TITLE: review loop\nSTEPS:\n- spec-writer (opus)\n- builder\nARROWS:\n- spec-writer -> builder"
