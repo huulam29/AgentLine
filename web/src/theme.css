@@ -1,7 +1,7 @@
 /* Agentline Studio theme: "Flight Deck" (ARCHITECTURE.md decisions 58-59,
    docs/redesign-proposal.md). The ONE token source: primitives, then semantic tokens, then
    component sizes. styles.css uses var(--...) only; the ux-ui kit's lint_hardcodes.py gates it.
-   Dark by default; [data-theme="light"] swaps the semantic layer only. */
+   Dark by default; [data-theme="light"] (the system's light mode) swaps the semantic layer only. */
 
 :root {
   /* -- primitives ------------------------------------------------------------------------ */
@@ -171,7 +171,8 @@
   color-scheme: dark;
 }
 
-/* Daylight: the same structure on light surfaces (opt-in with data-theme="light"). */
+/* Daylight: the same structure on light surfaces. lib/theme.ts sets data-theme="light" when the
+   system prefers light (prefers-color-scheme), and follows it live. */
 :root[data-theme="light"] {
   --surface-page: #f3f6fa;
   --surface-rail: #e9eef4;
@@ -190,7 +191,7 @@
   --canvas-grid: #dfe6ee;
   --status-done: #0f7550;
   --status-running: #0a6f82;
-  --status-attention: #9a5b00;
+  --status-attention: #8f5400; /* 4.99:1 on surface-raised (contrast.py) */
   --status-on-attention: #ffffff;
   --status-failed: #c02a45;
   --status-on-failed: #ffffff;

@@ -12,9 +12,9 @@ export function badgedIcon(n: number): string {
   const label = n > 99 ? "99+" : String(n);
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-    '<rect width="64" height="64" rx="14" fill="#0a0e14"/>' +
-    '<path d="M12 44h12l8-24 8 24h12" fill="none" stroke="#4fd1e8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<circle cx="46" cy="18" r="17" fill="#f2b33d"/>' +
+    '<rect width="64" height="64" rx="14" fill="#0a0e14"/>' + // ds-allow-hardcode: the app icon's own colours, in a data URL CSS variables cannot reach
+    '<path d="M12 44h12l8-24 8 24h12" fill="none" stroke="#4fd1e8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' + // ds-allow-hardcode
+    '<circle cx="46" cy="18" r="17" fill="#f2b33d"/>' + // ds-allow-hardcode
     `<text x="46" y="25" font-size="${label.length > 1 ? 16 : 22}" font-family="system-ui,sans-serif" font-weight="700" text-anchor="middle" fill="#241700">${label}</text>` +
     "</svg>";
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
