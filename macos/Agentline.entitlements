@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime exceptions for the executables bundled with the engine (the embedded
+  Python interpreter); used by macos/scripts/sign_and_notarize.sh. The app's own executable
+  gets none. Keep this list minimal: each entry weakens the hardened runtime.
+
+  com.apple.security.cs.allow-unsigned-executable-memory
+    Python's ctypes and cffi (used by dependencies of the engine) build callback trampolines
+    with libffi in memory that is written and then executed. Under the hardened runtime without
+    this entitlement such a callback crashes the engine.
+
+  Deliberately not requested:
+  - disable-library-validation: every extension module and dylib in the bundle is re-signed
+    with the same Developer ID, so library validation passes.
+  - allow-jit, allow-dyld-environment-variables, get-task-allow: nothing uses them.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+</dict>
+</plist>
