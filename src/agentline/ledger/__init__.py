@@ -4,7 +4,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from agentline.ledger.base import Effect, Event, Execution, Ledger, LedgerTx, Run
+from agentline.ledger.base import (
+    Effect,
+    Event,
+    Execution,
+    Ledger,
+    LedgerTx,
+    LedgerVersionError,
+    Run,
+)
 from agentline.ledger.sqlite import SqliteLedger
 
 if TYPE_CHECKING:
@@ -66,6 +74,7 @@ __all__ = [
     "Execution",
     "Ledger",
     "LedgerTx",
+    "LedgerVersionError",
     "Run",
     "SqliteLedger",
     "is_postgres_url",
