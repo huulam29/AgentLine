@@ -1,6 +1,6 @@
 [project]
 name = "agentline"
-version = "0.1.0.dev0"
+version = "1.0.0rc1"
 description = "Self-hosted, durable engine for multi-agent software-delivery pipelines"
 readme = "README.md"
 requires-python = ">=3.11"

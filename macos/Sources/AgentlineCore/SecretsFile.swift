@@ -61,6 +61,25 @@ public struct SecretsFile: Sendable {
 
 /// The one-time move from the Keychain (the store before decision 60) into the secrets file.
 public enum KeyMigration {
+    /// Whether this data folder may hold keys an app from before phase 22 kept in the Keychain:
+    /// it already has the engine's settings or ledger from an earlier launch, and no secrets file.
+    /// A brand-new folder never qualifies, so a first launch never reads the Keychain (which
+    /// makes macOS ask for access, as builds are ad-hoc signed). Call it before the engine starts:
+    /// the engine creates both files on its first start.
+    public static func hasPreSecretsFileInstall(home: URL, fileManager: FileManager = .default) -> Bool {
+        let earlier = ["agentline.toml", "agentline.db"].contains {
+            fileManager.fileExists(atPath: home.appending(path: $0).path)
+        }
+        return earlier && !fileManager.fileExists(atPath: SecretsFile(home: home).url.path)
+    }
+
+    /// The once-per-data-folder decision: `alreadyDone` is the folder's flag. Returns whether to
+    /// read the Keychain now. The caller records the flag whatever the answer, so a folder that
+    /// starts fresh is never migrated on a later launch either.
+    public static func shouldRun(home: URL, alreadyDone: Bool, fileManager: FileManager = .default) -> Bool {
+        !alreadyDone && hasPreSecretsFileInstall(home: home, fileManager: fileManager)
+    }
+
     /// Copy `keychain` into `file`. The Keychain values were the ones the engine used (they won
     /// over the file at launch), so they overwrite a file value of the same name. Returns the
     /// names copied.
