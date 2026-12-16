@@ -360,6 +360,7 @@ def _build_asgi_app(
 
 
 def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
+    env.err(f"serve: {env.use_data_folder()}")  # before anything reads the settings
     _report_crashes(env)
     try:
         import uvicorn

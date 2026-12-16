@@ -28,13 +28,17 @@ def _globals(p: argparse.ArgumentParser, *, sub: bool) -> None:
         "$AGENTLINE_HOME/agentline.db, AGENTLINE_HOME defaults to ~/.agentline)",
     )
     p.add_argument(
-        "--config", default=d, help="agentline.toml (default $AGENTLINE_CONFIG or ./agentline.toml)"
+        "--config",
+        default=d,
+        help="agentline.toml (default $AGENTLINE_CONFIG or ./agentline.toml; serve: the data"
+        " folder's unless ./agentline.toml exists)",
     )
     p.add_argument(
         "--pipelines",
         metavar="DIR",
         default=d,
-        help="pipelines directory (default pipelines_dir in config, else ./pipelines)",
+        help="pipelines directory (default pipelines_dir in config, else ./pipelines; serve:"
+        " $AGENTLINE_HOME/pipelines unless ./agentline.toml exists)",
     )
     p.add_argument(
         "--log-format", choices=("text", "json"), default=argparse.SUPPRESS if sub else "text"
