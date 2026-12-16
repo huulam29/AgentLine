@@ -3,7 +3,7 @@
 Whether a pipeline is *valid* depends only on its files (the structure the validator checks).
 Whether it can *run here* depends on this machine's settings, and that is checked here:
 
-- each agent step's harness is set up (Settings > Harnesses) and its program is installed;
+- each agent step's harness is set up (Settings > AI tools) and its program is installed;
 - its model exists and the model's source is ready (`readiness.provider_ready`: a key set, the
   Claude login signed in, a local server answering);
 - LLM routers' models, the same way;
@@ -116,7 +116,7 @@ def _source_issue(node: str | None, res: ai.Resolution, config: Config | None) -
                 "program",
                 f"{who} uses {model} through {src}, but Claude"
                 " Code isn't installed on this computer.",
-                "Install Claude Code (Settings → Harnesses shows how), then sign"
+                "Install Claude Code (Settings → AI tools shows how), then sign"
                 " in under Settings → Models → Claude.",
                 why,
             )
@@ -171,7 +171,7 @@ def _agent_issues(
                     node,
                     "harness",
                     f"{who} uses {label}, which isn't added.",
-                    f"Settings → Harnesses → Add {label} (it runs the '{program}'"
+                    f"Settings → AI tools → Add {label} (it runs the '{program}'"
                     " program, which must be installed on this computer).",
                     detail,
                 )
@@ -181,9 +181,9 @@ def _agent_issues(
             SetupIssue(
                 node,
                 "harness",
-                f"{who} uses the harness '{name}', which isn't set up on this computer.",
-                f"Settings → Harnesses: add a harness named"
-                f" '{name}', or pick another harness for this step in the editor.",
+                f"{who} uses the AI tool '{name}', which isn't set up on this computer.",
+                f"Settings → AI tools: add an AI tool named"
+                f" '{name}', or pick another AI tool for this step in the editor.",
                 f"unknown harness {name!r} (known: {known})",
             )
         ]
@@ -227,8 +227,8 @@ def _agent_issues(
                 "program",
                 f"{who} uses {label}, which runs the"
                 f" '{binary}' program, but it isn't installed on this computer.",
-                f"Install {label} (Settings → Harnesses shows how), or pick"
-                " another harness for this step.",
+                f"Install {label} (Settings → AI tools shows how), or pick"
+                " another AI tool for this step.",
                 f"{binary!r} isn't installed or not on PATH",
             )
         )

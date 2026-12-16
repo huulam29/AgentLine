@@ -170,7 +170,7 @@ def harness_status(
         if kind.name == "claude-code" and found:
             out["hint"] += "; uses your Claude login (or an Anthropic key)"
         if found and not configured:
-            out["hint"] += "; not set up yet: using it adds it to Settings > Harnesses"
+            out["hint"] += "; not set up yet: using it adds it to Settings > AI tools"
         if found and profile.model in models:
             out["model"] = profile.model
     else:

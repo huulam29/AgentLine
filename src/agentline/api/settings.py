@@ -311,7 +311,7 @@ def create_settings_router(files: Any) -> APIRouter:
         names |= {k for m in cfg.mcp.values() for k in m.key_names()}
         from agentline.chatlink.platforms import PLATFORMS
 
-        names |= {k for p in PLATFORMS.values() for k in p.keys}  # Settings > Chat
+        names |= {k for p in PLATFORMS.values() for k in p.keys}  # Settings > Chat apps
         return sorted(names | set(read_secrets()))
 
     def key_owner(cfg: Config, name: str) -> str | None:
