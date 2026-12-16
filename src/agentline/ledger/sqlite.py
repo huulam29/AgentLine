@@ -12,7 +12,7 @@
   effect's `intent` row written before the external call: the guard (ARCHITECTURE.md §6)
   would then not know the call happened. FULL costs one fsync per commit.
 - **Schema**: versioned by `PRAGMA user_version` and the ordered `MIGRATIONS` list
-  (docs/phase-54.md). Migrations run when the ledger is opened, after a backup copy of the
+  (docs/phase-61.md). Migrations run when the ledger is opened, after a backup copy of the
   database is written next to it.
 """
 
@@ -246,7 +246,7 @@ class Migration:
             self.fn(conn)
 
 
-# Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-54.md).
+# Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-61.md).
 MIGRATIONS: tuple[Migration, ...] = (Migration(1, "initial schema", SCHEMA),)
 SCHEMA_VERSION = len(MIGRATIONS)
 

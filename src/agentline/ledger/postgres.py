@@ -223,7 +223,7 @@ SCHEMA: list[str] = [
 ]
 
 # Ordered; MIGRATIONS[i] brings the schema to version i + 1. Append only, and keep in step
-# with the SQLite ledger's MIGRATIONS (docs/phase-54.md).
+# with the SQLite ledger's MIGRATIONS (docs/phase-61.md).
 MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA),)
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -862,7 +862,7 @@ class PostgresLedger:
     def _create_schema(self) -> None:
         """Bring the schema up to SCHEMA_VERSION, one migration per version, in one
         transaction (Postgres DDL is transactional: a failed migration changes nothing).
-        No backup is taken here: back up with pg_dump before upgrading (docs/phase-54.md)."""
+        No backup is taken here: back up with pg_dump before upgrading (docs/phase-61.md)."""
         sql = self._pg.sql
         conn = self._conn()
         known = len(self.migrations)
