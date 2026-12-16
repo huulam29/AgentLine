@@ -3862,3 +3862,14 @@ button.ri-main:active:not(:disabled) {
     display: none;
   }
 }
+
+/* run view: metrics and the step table fold under one line (the Result leads) */
+.run-more > summary {
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.run-more[open] > summary {
+  color: var(--text-primary);
+}

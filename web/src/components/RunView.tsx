@@ -53,6 +53,7 @@ import { TriageChip, TriagePanel, useTriage } from "./Triage";
 import { latestReview } from "../lib/review";
 import { latestTriage } from "../lib/triage";
 import { rejectionSentence, runFailure, runRejection, shownStatus, waitingGates } from "../lib/result";
+import { pipelineTitle } from "../lib/approvals";
 import { onRunsChanged, runStamp, runsChanged } from "../lib/live";
 import { loadAllRuns, useRunNumber } from "../lib/runNames";
 import { runName, runNumbers, statusWord } from "../lib/words";
@@ -107,7 +108,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         >
           <StatusIcon s={r.status} />
           <span className="grow">
-            <span className="run-name">{runName(r.flow, numbers.get(r.id))}</span>
+            <span className="run-name">{runName(pipelineTitle(r.flow), numbers.get(r.id))}</span>
             <span className="muted small">
               <span className="mono">{r.id}</span> · {formatTime(r.created_at)}
             </span>
@@ -202,7 +203,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   if (error && !detail) return <div className="error pad">{error}</div>;
   if (!detail) return <div className="muted pad">Loading…</div>;
   const r = detail.run;
-  const name = runName(r.flow, runNumber);
+  const name = runName(pipelineTitle(r.flow), runNumber);
   const gates = waitingGates(detail);
   const failure = runFailure(detail);
   const rejection = runRejection(detail);
@@ -247,7 +248,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           />
         )}
         <span className="spacer" />
-        {!r.terminal && <span className="muted small">refreshing every 2 s</span>}
+        {!r.terminal && <span className="muted small">updating live</span>}
       </div>
       {failure && (
         <div className="banner banner-error">
@@ -341,8 +342,11 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
               <div className="panel">
                 <FeedbackBox runId={r.id} />
               </div>
-              <MetricsPanel runId={r.id} version={r.updated_at} />
-              <ExecTable detail={detail} onPick={setNode} />
+              <details className="run-more">
+                <summary>Details: time, cost and each step</summary>
+                <MetricsPanel runId={r.id} version={r.updated_at} />
+                <ExecTable detail={detail} onPick={setNode} />
+              </details>
             </>
           )}
         </SidePanel>

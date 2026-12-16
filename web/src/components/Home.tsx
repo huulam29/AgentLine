@@ -2,6 +2,7 @@
 // template gallery ("New pipeline", or inline when there are no pipelines yet).
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
+import { pipelineTitle } from "../lib/approvals";
 import { formatTime } from "../lib/runs";
 import {
   lastRuns,
@@ -128,8 +129,8 @@ export function PipelinesHome({
             const desc = descriptions[p.name];
             return (
               <section key={p.name} className="card home-card">
-                <a className="home-card-title" href={`#/pipelines/${p.name}`}>
-                  {flow}
+                <a className="home-card-title" href={`#/pipelines/${p.name}`} title={flow}>
+                  {pipelineTitle(flow)}
                 </a>
                 <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
                 <div className="home-card-foot">
@@ -150,7 +151,7 @@ export function PipelinesHome({
                   <a className="button-link" href={`#/pipelines/${p.name}`}>
                     Open
                   </a>
-                  <button type="button" className="primary" onClick={() => startRun(p.name)} title={`Start a run of ${flow}`}>
+                  <button type="button" className="primary" onClick={() => startRun(p.name)} title={`Start a run of ${pipelineTitle(flow)}`}>
                     Run
                   </button>
                 </div>

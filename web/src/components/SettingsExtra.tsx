@@ -793,7 +793,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
       <h3>Engine</h3>
       <dl className="kv">
         <dt>Version</dt>
-        <dd>{status?.version ?? "unknown"}</dd>
+        <dd>{status ? status.version : "…"}</dd>
         {info && (
           <>
             <dt>Status</dt>
@@ -821,7 +821,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
           </>
         )}
         <dt>Pipelines loaded</dt>
-        <dd>{status?.pipelines.join(", ") || "none"}</dd>
+        <dd>{status ? status.pipelines.join(", ") || "none" : "…"}</dd>
       </dl>
       <p className="small">
         <a href="#/app-reports">App reports</a>: crash reports and other problems in agentline itself, ready to report on GitHub.
