@@ -171,7 +171,8 @@ def test_failures_are_reported_once(world: Any) -> None:
     app.submit_sync("broken", {})
     drain(app)
     step(link)
-    assert tg.last()["text"].startswith("❌ broken run") and "disk full" in tg.last()["text"]
+    assert tg.last()["text"].startswith("❌ Broken failed at step boom (run ")
+    assert "\nDisk full." in tg.last()["text"] and ": dead" not in tg.last()["text"]
     assert tg.buttons(tg.last()) == [
         ("Retry boom", "rt:1"), ("Fix it", "fx:1"), ("👍", "fu:1"), ("👎", "fd:1"),
     ]  # fmt: skip

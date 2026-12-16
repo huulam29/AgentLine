@@ -160,7 +160,7 @@ def test_chat_link_says_who_rejected(app: App) -> None:
     notes = _notes_due(app, run, None, _N(), set())  # type: ignore[arg-type]
     assert [(k, t) for _, k, t in notes] == [
         ("rejected", "ok: Rejected by alice: too long"),
-        ("rejected", "The run is rejected."),
+        ("rejected", "The run was rejected."),
     ]
 
 

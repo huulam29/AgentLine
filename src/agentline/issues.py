@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import tempfile
 import time
 from collections.abc import Iterable, Iterator
@@ -33,6 +34,8 @@ STATUSES = ("open", "in_progress", "fixed", "wont_fix")
 CLOSED = ("fixed", "wont_fix")
 FAILED_RUN_STATUSES = ("dead", "needs-review")
 MAX_NOTE = 4000
+# A failed run's title before phase 72 ("Run r01… of my-flow: dead"): retitled on the next sync.
+_OLD_RUN_TITLE = re.compile(r"^Run \S+ of .+: (dead|needs-review)$")
 
 
 def is_app(issue: dict[str, Any]) -> bool:
@@ -110,10 +113,18 @@ class IssueStore:
         return max((i["number"] for i in self._all()), default=0) + 1
 
     def ensure(
-        self, kind: str, ref: str, *, title: str, seen_at: float, detail: str = ""
+        self,
+        kind: str,
+        ref: str,
+        *,
+        title: str,
+        seen_at: float,
+        detail: str = "",
+        summary: str = "",
     ) -> tuple[dict[str, Any], str]:
         """The issue for this problem, created if missing and reopened if it was fixed before
-        `seen_at`. Returns (issue, what happened: created | reopened | unchanged)."""
+        `seen_at`. `summary` is one plain line saying what went wrong; `detail` the technical
+        text. Returns (issue, what happened: created | reopened | unchanged)."""
         with self._locked():
             key = source_key(kind, ref)
             rec = self.by_source().get(key)
@@ -125,6 +136,7 @@ class IssueStore:
                     "status": "open",
                     "source": {"kind": kind, "ref": ref},
                     "detail": detail[:MAX_NOTE],
+                    "summary": summary[:300],
                     "created_at": now,
                     "updated_at": now,
                     "last_seen": seen_at,
@@ -141,6 +153,8 @@ class IssueStore:
                 rec["title"] = title[:300] or rec["title"]
                 if detail:
                     rec["detail"] = detail[:MAX_NOTE]
+                if summary:
+                    rec["summary"] = summary[:300]
                 if rec.get("status") == "fixed":
                     rec["history"].append(
                         {"at": now, "from": "fixed", "to": "open", "note": "happened again"}
@@ -148,6 +162,10 @@ class IssueStore:
                     rec["status"] = "open"
                     changed = "reopened"
                 rec["updated_at"] = now
+                self._write(rec)
+            elif _OLD_RUN_TITLE.match(str(rec.get("title") or "")):
+                rec["title"] = title[:300] or rec["title"]
+                rec["summary"] = summary[:300]
                 self._write(rec)
             return rec, changed
 
@@ -209,16 +227,20 @@ class IssueStore:
         """An issue for every failed run (dicts as the APIs return them). Incidents are app
         problems: they go to App reports, not here (the argument stays for callers). Returns
         counts of created and reopened issues."""
+        from agentline.words import failure_summary, run_problem_title
+
         counts = {"created": 0, "reopened": 0}
         for r in failed_runs:
             if r.get("status") not in FAILED_RUN_STATUSES:
                 continue
+            error = str(r.get("error") or "")
             _, what = self.ensure(
                 "run",
                 str(r["id"]),
-                title=f"Run {r['id']} of {r.get('flow', '?')}: {r['status']}",
+                title=run_problem_title(r),
                 seen_at=float(r.get("updated_at") or 0),
-                detail=str(r.get("error") or ""),
+                detail=error,
+                summary=failure_summary(error) if error else "",
             )
             counts[what] = counts.get(what, 0) + 1
         return {"created": counts["created"], "reopened": counts["reopened"]}

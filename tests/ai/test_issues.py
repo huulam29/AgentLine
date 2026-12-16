@@ -126,3 +126,39 @@ def test_fix_request_for_a_failed_run(tmp_path: Path) -> None:
     assert "Node a" in fix["prompt"] and "running -> dead" in fix["prompt"]
     assert c.get(f"/api/runs/{sub.run_id}/fix").json()["pipeline"] == "p"
     assert c.get("/api/issues/999/fix").status_code == 404
+
+
+def test_failed_run_titles_use_plain_words_and_a_summary(tmp_path: Path) -> None:
+    """Phase 72: no "dead" or run id in the title; the raw error stays as the detail."""
+    s = IssueStore(tmp_path / "issues")
+    error = "tests#1: FileNotFoundError: [Errno 2] No such file or directory: '/srv/checkouts/app'"
+    runs = [
+        {"id": "r1", "flow": "my-nightly-tests", "status": "dead", "error": error, "updated_at": 2},
+        {"id": "r2", "flow": "ticket-to-eod", "status": "needs-review", "updated_at": 3},
+    ]
+    s.sync([], runs)
+    by_ref = {i["source"]["ref"]: i for i in s.list()}
+    one = by_ref["r1"]
+    assert one["title"] == "My nightly tests failed at step tests"
+    assert "dead" not in one["title"] and "r1" not in one["title"]
+    assert one["summary"] == (
+        "A folder or file the step needs doesn't exist on this computer: /srv/checkouts/app."
+    )
+    assert one["detail"] == error
+    assert by_ref["r2"]["title"] == "Ticket to EOD needs your review"
+
+
+def test_failed_run_summary_uses_the_local_classification(tmp_path: Path) -> None:
+    s = IssueStore(tmp_path / "issues")
+    error = "notify#1: PermanentError: SLACK_BOT_TOKEN is not set"
+    s.sync([], [{"id": "r1", "flow": "x", "status": "dead", "error": error, "updated_at": 1}])
+    assert s.list()[0]["summary"] == "The run stopped because SLACK_BOT_TOKEN is not set."
+
+
+def test_an_old_dead_title_is_renamed_on_sync(tmp_path: Path) -> None:
+    s = IssueStore(tmp_path / "issues")
+    s.ensure("run", "r1", title="Run r1 of my-flow: dead", seen_at=5, detail="a#1: boom")
+    run = {"id": "r1", "flow": "my-flow", "status": "dead", "error": "a#1: boom", "updated_at": 5}
+    s.sync([], [run])
+    rec = s.list()[0]
+    assert rec["title"] == "My flow failed at step a" and rec["summary"] == "Boom."

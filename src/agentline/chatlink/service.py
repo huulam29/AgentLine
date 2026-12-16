@@ -34,6 +34,7 @@ from agentline.chatlink import state
 from agentline.chatlink.telegram import MAX_TEXT, Telegram, TelegramError, token
 from agentline.errors import ValidationError
 from agentline.people import PeopleStore
+from agentline.words import failure_summary, run_problem_title
 
 log = logging.getLogger("agentline.chatlink")
 
@@ -593,9 +594,12 @@ class ChatLink:
                 if r.status == "rejected":  # a person's decision, not a failure
                     text = f"🚫 {r.flow} run {r.id}: {(r.error or 'Rejected')[:1500]}"
                 else:
-                    text = f"{icon} {r.flow} run {r.id}: {r.status}"
+                    title = run_problem_title(
+                        {"flow": r.flow, "status": r.status, "error": r.error}
+                    )
+                    text = f"{icon} {title} (run {r.id})"
                     if r.error:
-                        text += f"\n{r.error[:1500]}"
+                        text += f"\n{failure_summary(r.error)}"
                 rate = f"{len(self.state.read().get('rates') or {}) + 1}"
                 thumbs = [("👍", f"fu:{rate}"), ("👎", f"fd:{rate}")]
                 if r.status in ("done", "rejected"):
