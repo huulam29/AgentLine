@@ -5,13 +5,16 @@ of steps (an AI writes, reviews or codes; an action opens a pull request or upda
 a stop waits for your approval), and agentline carries it out reliably, on your own computer.
 Nothing reaches production without your OK, and a crash never makes a step run twice.
 
-It comes as a **Mac app** (Agentline Studio): connect an AI provider, pick a template, run it,
-approve, and read the result. No terminal, code or config files needed.
+It comes as a **Mac app** (Agentline Studio) and the same screens in a web browser: connect an
+AI provider, pick a template, run it, approve, and read the result, with no code or config files.
+There is no signed download yet (no Apple Developer account so far): build the Mac app from
+source with `macos/scripts/build_app.sh --backend --install`, or run `agentline serve` and use
+a browser. The [user guide](docs/user-guide.md) has both.
 
 ## Get started
 
-- **Using the app:** read the [user guide](docs/user-guide.md): install, connect an AI
-  provider, run the starter pipeline, approve, read the result.
+- **Using the app:** read the [user guide](docs/user-guide.md): install (build the Mac app or
+  use a browser), connect an AI provider, run the starter pipeline, approve, read the result.
 - **Building the Mac app:** [macos/README.md](macos/README.md).
 - **What changed:** [CHANGELOG.md](CHANGELOG.md). This is release candidate `1.0.0-rc.1`.
 

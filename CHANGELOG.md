@@ -6,6 +6,32 @@ All notable changes to agentline are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A Fix button for every "Needs setup" item.** Each missing item says what is missing in plain
+  words (no setting names like `JIRA_BASE_URL`) and has a button that fixes it in place: a form
+  for keys and connections (Jira, GitHub, model providers) with **Test connection** for Jira and
+  GitHub, the Add an AI tool window, the Terminal command to install a program or sign in to
+  Claude with **Copy** and **Check again**, or a link to the right Settings page or step. After
+  each fix the list checks again and shows **Ready**. The Chat can fill these in too, and asks
+  you to type keys yourself on its card.
+- **Restore from backup in Settings > General**, next to Back up now. Choose the .zip, read what
+  will be replaced, and confirm. Agentline checks the file, restarts, restores it before it
+  opens any data, keeps your current data as a safety copy, and tells you on the next load
+  whether it worked. A failed restore changes nothing. The Chat can start a restore as well.
+
+### Changed
+
+- The user guide and README now say how to get Agentline today: build the Mac app from source
+  (`macos/scripts/build_app.sh --backend --install`) or use it in a browser with
+  `agentline serve`. They explain how to open an unsigned copy someone else built.
+
+### Fixed
+
+- The 1.0.0-rc.1 notes and user guide promised a signed download (`.dmg`). There is none yet:
+  the signing script exists, but no build has been signed or notarized, because the project has
+  no Apple Developer account so far.
+
 ## [1.0.0-rc.1] - 2026-12-16
 
 The first release candidate for 1.0: someone with no coding background can go from opening the

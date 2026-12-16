@@ -139,6 +139,12 @@ After that you can delete the old Keychain items (see Uninstall).
 
 ## Signing and notarization (for distribution)
 
+No Developer ID signed or notarized build has been made yet (the project has no Apple Developer
+account), so there is no `.dmg` to hand out. Until there is, people build the app themselves
+(above), or use the web UI with `agentline serve`; see the
+[user guide](../docs/user-guide.md#1-install), which also explains opening an unsigned copy
+someone else built (right-click > Open, or System Settings > Privacy & Security > Open Anyway).
+
 `build_app.sh` makes an ad-hoc signed app, which is fine on the Mac that built it. To give the
 app to other people, sign it with a Developer ID and have Apple notarize it, so Gatekeeper opens
 it without warnings:
