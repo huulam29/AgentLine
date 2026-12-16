@@ -185,6 +185,33 @@ HARNESS_PRESETS: dict[str, HarnessProfile] = {
     )
 }
 FALLBACK_HARNESS = "builtin"  # a node that names no harness and has no pipeline default
+
+
+def setup_choice(profiles: dict[str, HarnessProfile]) -> tuple[str, str | None] | None:
+    """The AI tool (and model) picked in first-run setup (`setup.json`), used by a step that
+    names neither a harness nor a model and has no pipeline default: the setup screen says the
+    AI tool it picked is the one agentline uses, so pipelines follow it too, not only the Chat.
+    None when nothing was picked or the pick isn't set up any more (then FALLBACK_HARNESS)."""
+    import json
+
+    from agentline import paths
+
+    try:
+        data = json.loads(paths.setup_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    choice = data.get("assistant") if isinstance(data, dict) else None
+    if not isinstance(choice, dict):
+        return None
+    harness = choice.get("harness") or choice.get("agent")
+    if not isinstance(harness, str) or HARNESS_ALIASES.get(harness, harness) not in profiles:
+        return None
+    model = choice.get("model")
+    return HARNESS_ALIASES.get(harness, harness), model if isinstance(
+        model, str
+    ) and model else None
+
+
 # Old harness names still accepted where a harness is named (`agent: llm` in older pipelines).
 HARNESS_ALIASES = {"llm": "builtin"}
 
@@ -298,6 +325,10 @@ def resolve(
     profiles = harnesses(config)
     if presets:
         profiles = {**HARNESS_PRESETS, **profiles}
+    if harness_ref is None and model_ref is None and not presets:
+        chosen = setup_choice(profiles)
+        if chosen is not None:
+            harness_ref, model_ref = chosen
     name = harness_name(harness_ref, config) or ("builtin" if model_ref else FALLBACK_HARNESS)
     if name not in profiles:
         if name in HARNESS_PRESETS:

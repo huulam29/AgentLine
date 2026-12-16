@@ -162,3 +162,29 @@ def test_summary_lists_compatible_models_per_agent() -> None:
     assert {m["name"]: m["implicit"] for m in s["models"]}["cheap"] is False
     assert {m["name"]: m["implicit"] for m in s["models"]}["free"] is True
     assert {p["name"]: p["implicit"] for p in s["providers"]}["anthropic"] is True
+
+
+def _pick_in_setup(harness: str, model: str | None = None) -> None:
+    import json
+
+    from agentline import paths
+
+    paths.setup_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.setup_file().write_text(json.dumps({"assistant": {"harness": harness, "model": model}}))
+
+
+def test_a_step_naming_no_harness_follows_the_setup_choice() -> None:
+    """Setup says "the Chat uses Claude Code"; a Claude-subscription-only user's starter
+    pipeline (no harness, no model) must run on it too, not on the built-in harness that needs
+    an OpenRouter key (found in the 1.0 release-candidate run)."""
+    c = cfg('\n[harnesses.claude-code]\nkind = "claude-code"\n')
+    assert resolve(None, None, c).runner == "llm"  # nothing picked yet: the built-in harness
+    _pick_in_setup("claude-code")
+    assert resolve(None, None, c).runner == "claude-code"
+    assert resolve(None, "cheap", c).runner == "llm"  # a step that names its model keeps it
+    assert resolve("builtin", None, c).runner == "llm"  # and one that names its harness
+
+
+def test_a_setup_choice_that_is_no_longer_set_up_falls_back_to_builtin() -> None:
+    _pick_in_setup("claude-code")
+    assert resolve(None, None, cfg()).runner == "llm"
