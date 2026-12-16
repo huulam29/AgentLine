@@ -1,0 +1,102 @@
+# Changelog
+
+All notable changes to agentline are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/) (the Python package spells this release `1.0.0rc1`).
+
+## [Unreleased]
+
+## [1.0.0-rc.1] - 2026-12-16
+
+The first release candidate for 1.0: someone with no coding background can go from opening the
+app to reading a result in a few minutes, without a terminal, JSON or YAML.
+
+### Added
+
+- **Pipelines home.** Pipelines opens on a card per pipeline, showing what it does, how its last
+  run went and whether anything needs fixing. Open and Run are on each card.
+- **Template gallery.** New pipeline shows the templates as cards that say what each one needs
+  ("Works with any AI provider", or "Needs Claude Code, GitHub and Jira"). You only choose a
+  name.
+- **A starter pipeline that works on a fresh install.** `summarize-and-approve`: paste some
+  text, AI summarizes it, and you approve the summary. The Mac app sets it up on first launch,
+  and "Try the starter pipeline" opens it after setup.
+- **"Needs setup" instead of "invalid".** A pipeline that this computer can't run yet (an AI
+  tool that isn't added, a missing model or key, missing Jira or GitHub settings) stays in the
+  list with a Needs setup badge. Start a run lists each missing item with a "Fix:" line that
+  names the exact setting. No run starts until it is fixed, so nothing fails halfway.
+- **Problems for runs that couldn't start.** When a schedule, Jira ticket or other trigger hits
+  a pipeline that needs setup, you get one entry in Problems instead of a failed run each time.
+- **Approve where you read.** A run waiting at an approval step shows the question with
+  Approve, Reject and a comment box, on the run page and in the step's panel.
+- **Results you can read.** A finished run opens on its Result, laid out as text, labelled
+  fields and lists, with Copy and Save. A failed run says which step it stopped at and why, in
+  a sentence.
+- **Start run form.** A pipeline that takes structured input gets a form with one field per
+  value, instead of a JSON box ("Edit as JSON" is still there).
+- **Formatted text** (headings, lists, bold, code, links) in Chat replies, run conversations,
+  approval questions and results.
+- **Background AI budget** (Settings > General > Background AI). Automatic failure triage,
+  run reviews and similar background work run one at a time from one queue, under a daily
+  budget. You can turn triage and reviews on or off, and see and cancel recent jobs. A job
+  skipped by the budget says why. Work you ask for yourself never counts against the budget.
+- **Signed and notarized Mac builds.** `macos/scripts/sign_and_notarize.sh` signs the app with
+  a Developer ID, notarizes it with Apple and staples the ticket, so the app opens without
+  Gatekeeper warnings on other Macs.
+- A [user guide](docs/user-guide.md) for people who use the app.
+
+### Changed
+
+- **First-run setup is one step:** "Connect an AI provider" (a Claude subscription, an
+  OpenRouter, Anthropic or OpenAI key, or Ollama). The app picks the AI tool for the Chat by
+  itself; you can change it in Settings.
+- **A simpler top bar:** Pipelines, Runs, Approvals and Settings. Problems, Lessons, Insights,
+  Costs, Logs and App reports are under **More**, each with a one-line description. A count on
+  More means something there needs you.
+- **Plain words.** "Harnesses" are now "AI tools", gates are "Approval steps", and a dry run's
+  "Payload" is its "Input". Statuses read Failed, Needs you, Waiting for approval and Retrying.
+  Runs are named "pipeline #3".
+- Empty Runs and Approvals pages say what to do next, with a button to do it.
+- The pipeline graph opens at a readable size; tall graphs start at the top and scroll.
+- **Automatic run reviews are off by default.** A run is still reviewed when you ask, or after
+  you rate it badly. Turn automatic reviews on under Settings > General > Background AI.
+- A model that doesn't answer gives up after 60 seconds with a clear message, instead of
+  hanging for up to 10 minutes. You can change the limit per step or with
+  `AGENTLINE_MODEL_TIMEOUT`.
+- Failures caused by settings (a missing key, an AI tool that isn't set up, a rejected key)
+  are explained right away, with the setting to fix, without paying for an AI diagnosis.
+- Dry runs work on pipelines whose AI tools aren't set up yet. Dry-run log lines are marked
+  `[dry run]`, and dry runs never show up in run history or costs.
+- Updating agentline upgrades its database automatically and keeps a backup copy of the old one
+  next to it. A database from a newer version is refused with a clear message instead of being
+  damaged.
+- Every saved change to run history is flushed to disk, so a power cut can't lose the record of
+  something that already happened (such as an opened pull request).
+- Reading run lists and run pages no longer waits for the engine's writes.
+- The Mac app shows the release version (`1.0.0-rc.1`) in About, and the engine reports the
+  same version.
+
+### Fixed
+
+- The Mac app no longer shows a macOS Keychain prompt when it opens a new data folder. Keys
+  that older versions kept in the Keychain are still moved to `secrets.env`, once, for data
+  folders those versions used.
+- A pipeline that was fine on one Mac no longer disappeared from the list ("No pipelines
+  loaded") on a Mac where its AI tool wasn't set up.
+- The starter pipeline and the `pr-review` template are valid on a clean install.
+- New pipelines made on a fresh install were wrongly switched to Claude Code by a one-time
+  settings upgrade, which made them invalid.
+- A pipeline card's Run button opens Start run for that pipeline.
+- Automatic triage could stay "running" for minutes. It now has a time limit, and a triage
+  interrupted by a restart is shown as failed and can be redone.
+- The Chat could hang for minutes when a model didn't answer.
+- Dry runs of templates answered with "Unprocessable Entity" and file paths; they now list
+  the problems in sentences.
+
+### Security
+
+- `agentline serve` always requires a sign-in token, also on localhost. It prints a sign-in
+  address that includes the token; open that address once in your browser to sign in.
+- The engine refuses requests whose host name it doesn't know, which blocks DNS-rebinding
+  attacks from web pages. It also refuses API calls from other websites' pages. To use a tunnel,
+  start `serve --allow-host your-tunnel.example`; signed webhooks still work under any name.

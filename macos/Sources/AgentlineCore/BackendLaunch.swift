@@ -32,8 +32,8 @@ public struct AppPaths: Sendable, Equatable {
     public static let configTemplate = """
         # agentline settings for the Mac app.
         #
-        # Edit agents, model sources and models in the app (Settings), or by hand here.
-        # API keys are kept in the macOS Keychain (Settings > Keys), never in this file.
+        # Edit AI tools, model sources and models in the app (Settings), or by hand here.
+        # API keys are kept in secrets.env next to this file (owner-only), never in this file.
         # The running engine picks up edits to this file by itself (no restart needed).
         #
         # Reference: docs/harnesses-and-models.md in the agentline repo.

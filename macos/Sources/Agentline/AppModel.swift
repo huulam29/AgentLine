@@ -121,13 +121,16 @@ final class AppModel {
 
     static let keysMigratedKey = "keysMovedToSecretsFile"
 
-    /// Once per data folder: copy keys saved in the Keychain by earlier versions into the secrets
-    /// file. This is the last Keychain read (macOS may ask one more time); the flag is set first so
-    /// a denied prompt is never asked again.
+    /// Once per data folder, and only for a folder an app from before phase 22 used (settings or
+    /// ledger already there, no secrets file): copy keys saved in the Keychain into the secrets
+    /// file. That Keychain read may make macOS ask; a new data folder never reads it. The flag is
+    /// set first, whatever the decision, so the question is never asked twice.
     func migrateKeychainKeys() async {
         let flag = "\(Self.keysMigratedKey):\(backend.paths.home.path)"
-        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+        let run = KeyMigration.shouldRun(
+            home: backend.paths.home, alreadyDone: UserDefaults.standard.bool(forKey: flag))
         UserDefaults.standard.set(true, forKey: flag)
+        guard run else { return }
         let store = keychain
         let file = SecretsFile(home: backend.paths.home)
         let result: Result<[String], Error> = await Task.detached {
@@ -139,7 +142,7 @@ final class AppModel {
                 backend.appendLog("[app] moved \(names.count) key(s) from the Keychain to \(file.url.path)")
             }
         case .failure(let error):
-            backend.appendLog("[app] couldn't read the old Keychain keys (\(error.localizedDescription)); set them again under Settings > Keys")
+            backend.appendLog("[app] couldn't read the old Keychain keys (\(error.localizedDescription)); set them again where the app asks for them")
         }
     }
 
