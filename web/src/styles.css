@@ -3393,7 +3393,7 @@ button.ri-main:active:not(:disabled) {
   padding: 0;
 }
 .md blockquote {
-  border-left: 2px solid var(--border-strong);
+  border-left: var(--border-width-strong) solid var(--border-strong);
   padding-left: var(--space-2-5);
   color: var(--text-secondary);
 }
@@ -3401,4 +3401,101 @@ button.ri-main:active:not(:disabled) {
   border: 0;
   border-top: 1px solid var(--border-hairline);
   margin: var(--space-3) 0;
+}
+
+/* run names: "<pipeline> #<n>" first, the id second */
+.toolbar .run-name {
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+.list-item .run-name {
+  display: block;
+  font-weight: 500;
+}
+
+/* a run's Result (components/RunResult.tsx) */
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.result .row button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.result p {
+  margin: 0;
+}
+.result-failed h3 {
+  color: var(--status-failed);
+}
+.result details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: var(--size-pre-max);
+  overflow: auto;
+  background: var(--surface-page);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-1-5) var(--space-2);
+}
+.result-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.result-part h4 {
+  margin: 0;
+}
+.result-fields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.result-field dt {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-0-5);
+}
+.result-field dd {
+  margin: 0;
+}
+.result-list {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.result-list li + li {
+  margin-top: var(--space-1);
+}
+
+/* a waiting gate: its question with Approve / Reject (banner in the run view, node panel) */
+.gate-decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.gate-decision.banner::before {
+  display: none;
+}
+.node-run-head + .gate-decision,
+.panel > .gate-decision {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-2-5);
+  margin: var(--space-2) 0;
+}
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.gate-head .icon {
+  color: var(--status-attention);
+}
+.gate-decision .row input {
+  min-width: 0;
 }

@@ -79,7 +79,13 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
       <path d="M3 3v5h5M12 7v5l3 2" />
     </>
+  ),  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </>
   ),
+  download: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
 };
 
 export type IconName = keyof typeof PATHS;
