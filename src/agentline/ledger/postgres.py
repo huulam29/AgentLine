@@ -37,6 +37,7 @@ from agentline.ledger.base import (
     Effect,
     Event,
     Execution,
+    Job,
     JournalEntry,
     LedgerVersionError,
     Run,
@@ -224,7 +225,32 @@ SCHEMA: list[str] = [
 
 # Ordered; MIGRATIONS[i] brings the schema to version i + 1. Append only, and keep in step
 # with the SQLite ledger's MIGRATIONS (docs/phase-61.md).
-MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA),)
+# Version 2 (phase 65): the background AI job queue (agentline.jobs).
+JOBS = (
+    """CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    status TEXT NOT NULL,
+    dedupe_key TEXT UNIQUE,
+    payload_json JSONB NOT NULL DEFAULT '{}',
+    interactive BOOLEAN NOT NULL DEFAULT FALSE,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    owner TEXT,
+    lease_expires DOUBLE PRECISION,
+    cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+    error TEXT,
+    result_json JSONB NOT NULL DEFAULT '{}',
+    created_at DOUBLE PRECISION NOT NULL,
+    started_at DOUBLE PRECISION,
+    finished_at DOUBLE PRECISION,
+    updated_at DOUBLE PRECISION NOT NULL
+)""",
+    "CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at)",
+    "CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at)",
+)
+MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
@@ -391,7 +417,100 @@ class _PgJournalTasks:
         return out
 
 
-class PostgresTx(_PgJournalTasks):
+_JOB_JSON = {"payload": "payload_json", "result": "result_json"}
+
+
+def _job(row: dict[str, Any] | None) -> Job | None:
+    if row is None:
+        return None
+    d = dict(row)
+    for k, col in _JOB_JSON.items():
+        d[k] = d.pop(col) or {}
+    d["interactive"] = bool(d["interactive"])
+    return Job(**d)
+
+
+class _PgJobs:
+    """The jobs table (agentline.jobs). `_q` / `_j` come from PostgresTx."""
+
+    def insert_job(self, job: Job) -> bool:
+        cols = [f.name for f in fields(Job)]
+        values = [self._j(getattr(job, n)) if n in _JOB_JSON else getattr(job, n) for n in cols]  # type: ignore[attr-defined]
+        names = ", ".join(_JOB_JSON.get(n, n) for n in cols)
+        marks = ", ".join("%s" for _ in cols)
+        cur = self._q(  # type: ignore[attr-defined]
+            f"INSERT INTO jobs ({names}) VALUES ({marks}) ON CONFLICT DO NOTHING", values
+        )
+        return bool(cur.rowcount == 1)
+
+    def get_job(self, job_id: str) -> Job | None:
+        return _job(self._q("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone())  # type: ignore[attr-defined]
+
+    def get_job_by_dedupe(self, dedupe_key: str) -> Job | None:
+        cur = self._q("SELECT * FROM jobs WHERE dedupe_key = %s", (dedupe_key,))  # type: ignore[attr-defined]
+        return _job(cur.fetchone())
+
+    def update_job(self, job_id: str, *, expect_status: str | None = None, **fields_: Any) -> bool:
+        fields_.setdefault("updated_at", time.time())
+        sets = ", ".join(f"{_JOB_JSON.get(k, k)} = %s" for k in fields_)
+        params = [self._j(v) if k in _JOB_JSON else v for k, v in fields_.items()]  # type: ignore[attr-defined]
+        where = "id = %s"
+        params.append(job_id)
+        if expect_status is not None:
+            where += " AND status = %s"
+            params.append(expect_status)
+        cur = self._q(f"UPDATE jobs SET {sets} WHERE {where}", params)  # type: ignore[attr-defined]
+        return bool(cur.rowcount == 1)
+
+    def list_jobs(
+        self, status: str | None = None, limit: int = 100, kind: str | None = None
+    ) -> list[Job]:
+        where, params = [], []
+        if status is not None:
+            where.append("status = %s")
+            params.append(status)
+        if kind is not None:
+            where.append("kind = %s")
+            params.append(kind)
+        sql = "SELECT * FROM jobs" + (f" WHERE {' AND '.join(where)}" if where else "")
+        cur = self._q(sql + " ORDER BY created_at DESC, id LIMIT %s", (*params, limit))  # type: ignore[attr-defined]
+        return [j for j in map(_job, cur.fetchall()) if j is not None]
+
+    def claim_job(self, owner: str, now: float, lease_ttl: float) -> Job | None:
+        row = self._q(  # type: ignore[attr-defined]
+            "UPDATE jobs SET status = 'running', owner = %s, lease_expires = %s,"
+            " attempts = attempts + 1, started_at = %s, updated_at = %s WHERE id = ("
+            " SELECT id FROM jobs WHERE status = 'queued'"
+            " ORDER BY interactive DESC, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)"
+            " RETURNING *",
+            (owner, now + lease_ttl, now, now),
+        ).fetchone()
+        return _job(row)
+
+    def expired_jobs(self, now: float) -> list[Job]:
+        cur = self._q(  # type: ignore[attr-defined]
+            "SELECT * FROM jobs WHERE status = 'running' AND lease_expires < %s ORDER BY id",
+            (now,),
+        )
+        return [j for j in map(_job, cur.fetchall()) if j is not None]
+
+    def job_cost_since(self, since: float, interactive: bool = False) -> float:
+        row = self._q(  # type: ignore[attr-defined]
+            "SELECT COALESCE(SUM(cost_usd), 0) AS s FROM jobs WHERE interactive = %s"
+            " AND COALESCE(finished_at, started_at, created_at) >= %s",
+            (interactive, since),
+        ).fetchone()
+        return float(row["s"])
+
+    def prune_jobs(self, before: float) -> int:
+        cur = self._q(  # type: ignore[attr-defined]
+            "DELETE FROM jobs WHERE status NOT IN ('queued', 'running') AND created_at < %s",
+            (before,),
+        )
+        return int(cur.rowcount)
+
+
+class PostgresTx(_PgJournalTasks, _PgJobs):
     def __init__(self, conn: Any, lock_key: int, *, read_only: bool = False) -> None:
         self.conn = conn  # not `c`: callers probe `tx.c` for SQLite-only fast paths
         self._lock_key = lock_key

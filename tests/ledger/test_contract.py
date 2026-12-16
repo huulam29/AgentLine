@@ -20,6 +20,7 @@ from agentline.ledger.base import (
     ArtifactLink,
     Effect,
     Execution,
+    Job,
     Ledger,
     LedgerTx,
     Run,
@@ -798,3 +799,47 @@ def test_readers_and_writers_from_many_threads(backend: Backend) -> None:
     assert not errors, errors
     with shared.read() as tx:
         assert tx.get_execution("e1").tokens_live == 75  # type: ignore[union-attr]
+
+
+# -- background jobs (schema version 2) -------------------------------------------------------
+def mk_job(job_id: str, dedupe: str | None = None, **kw: Any) -> Job:
+    base: dict[str, Any] = dict(id=job_id, kind="triage", subject="t1", status="queued",
+                                dedupe_key=dedupe, created_at=T0, updated_at=T0)  # fmt: skip
+    base.update(kw)
+    return Job(**base)
+
+
+def test_jobs_dedupe_claim_order_and_lease(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        assert tx.insert_job(mk_job("j1", "triage:a", payload={"run": "r1"}))
+        assert not tx.insert_job(mk_job("j9", "triage:a"))  # the same subject: not again
+        assert tx.insert_job(mk_job("j2", None, created_at=T0 + 1))
+        assert tx.insert_job(mk_job("j3", None, created_at=T0 + 2, interactive=True))
+        assert tx.insert_job(mk_job("j4", None, created_at=T0 + 3))  # no key: never a clash
+    with ledger.tx() as tx:
+        assert tx.get_job("j9") is None
+        got = tx.get_job_by_dedupe("triage:a")
+        assert got is not None and got.id == "j1" and got.payload == {"run": "r1"}
+        first = tx.claim_job("w1", T0 + 10, 30.0)
+        second = tx.claim_job("w1", T0 + 10, 30.0)
+    assert first is not None and first.id == "j3" and first.interactive  # interactive first
+    assert second is not None and second.id == "j1"
+    assert (second.status, second.owner, second.attempts) == ("running", "w1", 1)
+    assert second.lease_expires == T0 + 40
+    with ledger.tx() as tx:
+        assert [j.id for j in tx.expired_jobs(T0 + 41)] == ["j1", "j3"]
+        assert tx.expired_jobs(T0 + 39) == []
+        assert not tx.update_job("j1", expect_status="queued", status="done")
+        assert tx.update_job("j1", expect_status="running", status="done", cost_usd=0.25,
+                             finished_at=T0 + 20, result={"record": "t1"})  # fmt: skip
+        assert tx.update_job("j3", status="done", cost_usd=0.5, finished_at=T0 + 20)
+        assert tx.job_cost_since(T0) == 0.25  # background only
+        assert tx.job_cost_since(T0, interactive=True) == 0.5
+        assert tx.job_cost_since(T0 + 30) == 0.0
+        assert [j.id for j in tx.list_jobs(limit=10)] == ["j4", "j3", "j2", "j1"]
+        assert [j.id for j in tx.list_jobs("queued")] == ["j4", "j2"]
+        assert [j.id for j in tx.list_jobs(kind="probe")] == []
+        done = tx.get_job("j1")
+        assert done is not None and done.result == {"record": "t1"} and not done.interactive
+        assert tx.prune_jobs(T0 + 100) == 2  # finished ones only
+        assert sorted(j.id for j in tx.list_jobs()) == ["j2", "j4"]
