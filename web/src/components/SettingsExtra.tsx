@@ -15,6 +15,7 @@ import { restartEngine } from "../lib/engine";
 import { NotificationsSetting } from "./NotificationsSetting";
 import { NewRow, RowItem, Rows, SettingsPage } from "./SettingsRows";
 import type { HarnessPreset } from "../types";
+import { BackupNow } from "./BackupNow";
 import { GitHubSetup } from "./GitHubSetup";
 import { TelemetrySetting } from "./TelemetrySetting";
 import { BackgroundAI } from "./BackgroundAI";
@@ -825,6 +826,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
         <a href="#/app-reports">App reports</a>: crash reports and other problems in agentline itself, ready to report on GitHub.
       </p>
       {web && <BrowserEngine info={web} onChanged={load} />}
+      <BackupNow />
       <GitHubSetup />
       <TelemetrySetting />
       <BackgroundAI />

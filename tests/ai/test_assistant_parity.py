@@ -253,6 +253,7 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "background_job", "op": "cancel", "id": "j0123456789ab"}, ""),
     ({"type": "background_job", "op": "cancel", "id": "x"}, "bad job id"),
     ({"type": "background_job", "op": "retry", "id": "j0123456789ab"}, "op must be cancel"),
+    ({"type": "backup"}, ""),
 ]
 
 

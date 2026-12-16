@@ -93,6 +93,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Settings → Chat apps | link (pair), send a test, unlink | `chat_app` op pair / test / unlink |
 | | notifications | `chat_notify` |
 | Settings → General | restart engine, choose pipelines folder (Mac app, or a browser: `path`), show the data / pipelines / config folder (phase 54) | `engine` op restart / choose_folder / reveal (`target`) |
+| Settings → General | Back up now: the data folder as a .zip, never secrets.env (phase 68) | `backup` |
 | | sign out of the engine's API token, turn browser notifications on / off (phase 54) | none: sign-out removes this browser's own credential mid-conversation, and browsers allow the notification prompt only from a click |
 | Pipelines | create, edit (save) | `pipeline` (full YAML + files; diff shown for edits) |
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |

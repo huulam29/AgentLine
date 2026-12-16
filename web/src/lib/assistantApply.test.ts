@@ -50,6 +50,7 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     setPipelinesDir: rec("setPipelinesDir", { pipelines_dir: "/srv/p", note: null, seeded: false }),
     reveal: rec("reveal", {}),
     exportReports: rec("exportReports", {}),
+    backup: rec("backup", { filename: "agentline-backup-1.zip" }),
     incidentSeen: rec("incidentSeen", {}),
     assistantApply: rec("assistantApply", { name: "dev/pipeline" }),
     exportPipeline: rec("exportPipeline", { filename: "dev.agentline.zip" }),
@@ -275,6 +276,13 @@ describe("Chat engine actions in a browser (spec 006)", () => {
     await applyAction(act({ type: "engine", op: "reveal", target: "pipelines" }), deps);
     await applyAction(act({ type: "engine", op: "export_reports" }), deps);
     expect(calls).toEqual(["restartEngine", 'reveal {"target":"pipelines"}', "exportReports"]);
+  });
+  it("backup saves the data folder zip, on its own click", async () => {
+    const { deps, calls } = browser();
+    const r = await applyAction(act({ type: "backup" }), deps);
+    expect(calls).toEqual(["backup"]);
+    expect(r.result).toContain("agentline-backup-1.zip");
+    expect(actionTitle(act({ type: "backup" }))).toBe("Back up the data folder");
   });
   it("choose_folder takes the action's path or the card's input", async () => {
     const { deps, calls } = browser();

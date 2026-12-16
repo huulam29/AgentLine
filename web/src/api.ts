@@ -590,6 +590,16 @@ export const api = {
   /** Show in the system file manager (only on the engine's own machine). */
   reveal: (where: { path?: string; target?: "data" | "pipelines" | "config" | "incidents" }) =>
     call<{ revealed: string }>("POST", "/app/reveal", where),
+  /** The data folder as one .zip (never secrets.env); only on the engine's own machine. */
+  backup: async (): Promise<{ blob: Blob; filename: string; notes: string }> => {
+    const res = await raw("POST", "/app/backup");
+    const m = /filename="?([^";]+)"?/.exec(res.headers.get("content-disposition") ?? "");
+    return {
+      blob: await res.blob(),
+      filename: m?.[1] ?? "agentline-backup.zip",
+      notes: res.headers.get("x-agentline-notes") ?? "",
+    };
+  },
   /** Every report as one .zip (the Mac app's Export report layout). */
   exportReports: async (): Promise<{ blob: Blob; filename: string }> => {
     const res = await raw("GET", "/incidents/export");

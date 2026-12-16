@@ -60,6 +60,7 @@ export type MoreAction = (
   | { type: "chat_app"; platform: string; op: "pair" | "test" | "unlink" }
   | { type: "chat_notify"; gates?: boolean; failures?: boolean; done?: boolean; questions?: boolean; reviews?: boolean }
   | { type: "engine"; op: "restart" | "choose_folder" | "reveal" | "export_reports"; path?: string; target?: "data" | "pipelines" | "config" }
+  | { type: "backup" }
   | { type: "export"; pipeline: string }
   | { type: "import"; folder?: string; overwrite?: boolean; apply_settings?: boolean }
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
@@ -195,6 +196,8 @@ export function actionTitle(a: AssistantAction): string {
             : a.path
               ? `Use ${a.path} as the pipelines folder`
               : "Choose the pipelines folder";
+    case "backup":
+      return "Back up the data folder";
     case "pipeline":
       return `${a.exists ? "Update" : "Create"} pipeline ${a.path}`;
     case "export":
@@ -355,6 +358,7 @@ const OWN_CLICK = new Set([
   "import",
   "export",
   "engine",
+  "backup",
   "gate",
   "delete_setting",
   "claude_logout",
@@ -414,6 +418,8 @@ export interface ApplyDeps {
   setPipelinesDir(path: string): Promise<{ pipelines_dir: string; note: string | null; seeded: boolean }>;
   reveal(where: { target: "data" | "pipelines" | "config" }): Promise<unknown>;
   exportReports(): Promise<unknown>;
+  /** Settings > General > Back up now: the data folder as a .zip, saved like any download */
+  backup(): Promise<{ filename: string; notes?: string }>;
   incidentSeen(id: string): Promise<unknown>;
   assistantApply(path: string, yaml: string, files: Record<string, string>): Promise<{ name: string }>;
   exportPipeline(name: string): Promise<{ filename: string }>;
@@ -571,6 +577,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       if (!path) throw new Error("give the folder's full path");
       const r = await deps.setPipelinesDir(path);
       return { changed: "pipelines", result: [`Pipelines folder: ${r.pipelines_dir}`, r.note].filter(Boolean).join(". ") };
+    }
+    case "backup": {
+      const r = await deps.backup();
+      return { result: [`Saved ${r.filename} (no API keys in it)`, r.notes].filter(Boolean).join(". ") };
     }
     case "pipeline": {
       const r = await deps.assistantApply(a.path, a.yaml, a.files ?? {});
