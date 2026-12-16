@@ -42,6 +42,7 @@ import {
   panels,
   usePanelCollapsed,
 } from "./Chrome";
+import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { RunChat } from "./RunChat";
 import { StartRunButton } from "./StartRun";
@@ -232,15 +233,16 @@ export function RunView({ id }: { id: string }) {
                   panels.set("run-detail", false);
                 }}
                 onPaneClick={() => setNode(null)}
-                fitView
                 fitViewOptions={{ padding: 0.15, minZoom: 0.2, maxZoom: 1 }}
                 minZoom={0.2}
+                panOnScroll
                 proOptions={{ hideAttribution: true }}
               >
                 <Background variant={BackgroundVariant.Lines} gap={24} color="var(--canvas-grid)" />
                 <Controls showInteractive={false} />
                 <GrowingMiniMap />
                 <KeepCenterOnResize />
+                <FitReadable fitKey={r.id} />
               </ReactFlow>
             </ReactFlowProvider>
           ) : (

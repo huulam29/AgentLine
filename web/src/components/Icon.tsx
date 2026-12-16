@@ -2,6 +2,7 @@
 // no icon font and no emoji. Status always shows as an icon plus its word (decision 59).
 import type { ReactElement } from "react";
 import { colorGroup, type ColorGroup } from "../lib/runs";
+import { statusWord } from "../lib/words";
 
 const PATHS: Record<string, ReactElement> = {
   check: <path d="M5 12.5 10 17l9-10" />,
@@ -119,7 +120,7 @@ export function Status({ s, pill, nodeType, children }: { s?: string; pill?: boo
   return (
     <span className={`st st-${g}${pill ? " pill" : ""}`}>
       <Icon name={GROUP_ICON[g]} />
-      {children ?? s ?? "not started"}
+      {children ?? statusWord(s, nodeType)}
     </span>
   );
 }
@@ -129,7 +130,7 @@ export function StatusIcon({ s, nodeType }: { s?: string; nodeType?: string }) {
   const g = colorGroup(s, nodeType);
   return (
     <span className={`st st-${g}`}>
-      <Icon name={GROUP_ICON[g]} label={s ?? "not started"} />
+      <Icon name={GROUP_ICON[g]} label={statusWord(s, nodeType)} />
     </span>
   );
 }
