@@ -291,7 +291,20 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   default) (65); Pipelines home, template gallery, 1.0 top bar + More, one-step setup (66); Mac
   Keychain fix, `sign_and_notarize.sh`, user guide, CHANGELOG (67); `paths.py` is the only reader
   of `AGENTLINE_HOME`, backup/restore (68). A step naming no harness and no model runs on the AI
-  tool picked in setup (`agents.effective`; summary `default_harness`). Notes: docs/phase-60..68.md.- Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
+  tool picked in setup (`agents.effective`; summary `default_harness`). Notes: docs/phase-60..68.md.- Phases 69-71 (rc.1 peer-review fixes; no Apple Developer account, so no signed DMG): run and
+  node status `rejected` (a person rejected a gate: no triage, Problem or failure count;
+  retry asks again); `[background] triage` off by default, `job_timeout_s` 180, timed-out jobs
+  counted at an estimate (`cost_estimated`); `serve` defaults to `<home>/agentline.toml` and
+  `<home>/pipelines` unless the cwd has an agentline.toml; too-new DB is one line; nested
+  SQLite reads reuse the tx; Postgres experimental (69). Web: neutral Rejected, toasts +
+  `lib/live.ts` runs-changed signal, full approval output, `GET /api/approvals/history`, editor
+  Advanced sections (`lib/fieldWords.ts`), light theme (`lib/theme.ts`), Menu under 640 px,
+  template readiness in `/api/templates` (70). Preflight items carry a fix `action` with Fix
+  buttons (`lib/setupFix.ts`), `POST /api/connections/{jira|github}/test`, restore from the GUI
+  (`POST /api/app/restore` stages, `backup.apply_pending()` runs first in `serve`), Chat
+  `setup_fix` / `restore_backup` (71). `tests/test_page_names.py` guards Settings page names in
+  engine messages. Docs: docs/phase-69..71.md.
+- Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)
   as ai-instruction / infrastructure / external with the Chat's agent; proposals are cards
