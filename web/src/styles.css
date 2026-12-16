@@ -3324,3 +3324,81 @@ button.ri-main:active:not(:disabled) {
 .start-fields .field.check {
   flex-direction: row;
 }
+
+/* Markdown (components/Markdown.tsx): Chat replies and run results */
+.md {
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.msg-text.msg-md {
+  white-space: normal;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre {
+  margin: 0 0 var(--space-2);
+}
+.md ul,
+.md ol {
+  padding-left: var(--space-5);
+}
+.md li + li {
+  margin-top: var(--space-0-5);
+}
+.md li.md-depth-1 {
+  margin-left: var(--space-4);
+}
+.md li.md-depth-2 {
+  margin-left: var(--space-8);
+}
+.md li.md-depth-3 {
+  margin-left: var(--space-12);
+}
+.md h4,
+.md h5 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+.md h4 {
+  font-size: var(--fs-md);
+}
+.md code {
+  background: var(--surface-page);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-chip);
+  padding: 0 var(--space-1);
+}
+.md pre.md-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: var(--size-pre-max);
+  overflow: auto;
+  background: var(--surface-page);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-1-5) var(--space-2);
+}
+.md pre.md-code code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.md blockquote {
+  border-left: 2px solid var(--border-strong);
+  padding-left: var(--space-2-5);
+  color: var(--text-secondary);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  margin: var(--space-3) 0;
+}
