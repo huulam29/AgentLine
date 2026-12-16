@@ -20,6 +20,7 @@ import {
   latestByNode,
   lineageFor,
   runSummary,
+  shownStatusOf,
   withRunState,
 } from "../lib/runs";
 import { Icon, Status, StatusIcon, groupIcon } from "./Icon";
@@ -83,7 +84,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
     };
   }, []);
   const numbers = useMemo(() => runNumbers(all), [all]);
-  const runs = all.filter((r) => !status || r.status === status);
+  const runs = all.filter((r) => !status || shownStatusOf(r) === status);
   return (
     <SidePanel name="runs" side="left" label="Runs" className="list">
       <div className="list-head">
@@ -106,14 +107,14 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
           className={`list-item ${r.id === selected ? "on" : ""}`}
           onClick={() => onSelect(r.id)}
         >
-          <StatusIcon s={r.status} />
+          <StatusIcon s={shownStatusOf(r)} />
           <span className="grow">
             <span className="run-name">{runName(pipelineTitle(r.flow), numbers.get(r.id))}</span>
             <span className="muted small">
               <span className="mono">{r.id}</span> · {formatTime(r.created_at)}
             </span>
           </span>
-          <span className="small muted">{statusWord(r.status)}</span>
+          <span className="small muted">{statusWord(shownStatusOf(r))}</span>
         </button>
       ))}
     </SidePanel>
@@ -398,7 +399,7 @@ function ExecTable({ detail, onPick }: { detail: RunDetail; onPick: (id: string)
             <tr key={x.id} onClick={() => onPick(x.node_id)} className="clickable">
               <td className="mono">{x.key}</td>
               <td>
-                <Status s={x.status} nodeType={nodeTypeOf(detail, x.node_id)} />
+                <Status s={shownStatusOf(x)} nodeType={nodeTypeOf(detail, x.node_id)} />
               </td>
               <td>{x.attempt}</td>
               <td>{formatCost(x.cost_usd)}</td>
@@ -468,7 +469,7 @@ function NodeRun({
     <div className="panel">
       <div className="node-run-head">
         <h3>{nodeId}</h3>
-        <Status s={state.latest.status} nodeType={nodeType} pill />
+        <Status s={shownStatusOf(state.latest)} nodeType={nodeType} pill />
         {canRetry(state.latest.status) && (
           <button
             type="button"
@@ -594,7 +595,7 @@ function ExecCard({ x, detail }: { x: Execution; detail: RunDetail }) {
     <section className="exec">
       <h4>
         <span className="mono">{x.key}</span>{" "}
-        <Status s={x.status} nodeType={nodeTypeOf(detail, x.node_id)} pill />
+        <Status s={shownStatusOf(x)} nodeType={nodeTypeOf(detail, x.node_id)} pill />
       </h4>
       <dl className="kv">
         <dt>attempt</dt>

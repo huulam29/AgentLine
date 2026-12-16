@@ -30,6 +30,14 @@ export function latestByNode(executions: Execution[]): Map<string, NodeRunState>
   return out;
 }
 
+const REJECTED = /\bgate \S+ rejected by\b/i;
+
+/** A status as shown: an execution or run that ended "dead" only because a person rejected a
+ * gate (recorded that way before the engine had a `rejected` status) shows as rejected. */
+export function shownStatusOf(x: { status: string; error?: string | null; reason?: string | null }): string {
+  return x.status === "dead" && REJECTED.test(`${x.error ?? ""} ${x.reason ?? ""}`) ? "rejected" : x.status;
+}
+
 export function withRunState(nodes: FlowNode[], detail: RunDetail): FlowNode[] {
   const state = latestByNode(detail.executions);
   return nodes.map((n) => {
@@ -39,7 +47,7 @@ export function withRunState(nodes: FlowNode[], detail: RunDetail): FlowNode[] {
       data: {
         ...n.data,
         issues: [],
-        status: s?.latest.status ?? "not-started",
+        status: s ? shownStatusOf(s.latest) : "not-started",
         iterations: s?.iterations ?? 0,
         tasks: detail.node_counts?.[n.id],
       },
@@ -100,7 +108,7 @@ export function runSummary(detail: RunDetail): {
   tasksFailed: number;
 } {
   const nodes: Record<ColorGroup, number> = { pass: 0, fail: 0, run: 0, attn: 0, wait: 0, skip: 0, stop: 0 };
-  for (const s of latestByNode(detail.executions).values()) nodes[colorGroup(s.latest.status)] += 1;
+  for (const s of latestByNode(detail.executions).values()) nodes[colorGroup(shownStatusOf(s.latest))] += 1;
   let tasksRunning = 0;
   let tasksTotal = 0;
   let tasksFailed = 0;

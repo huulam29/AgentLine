@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { pipelineTitle } from "../lib/approvals";
-import { formatTime } from "../lib/runs";
+import { formatTime, shownStatusOf } from "../lib/runs";
 import {
   lastRuns,
   nameProblem,
@@ -137,7 +137,7 @@ export function PipelinesHome({
                   {r ? (
                     <a className="home-last-run small" href={`#/runs/${r.id}`} title={formatTime(r.created_at)}>
                       <span className="muted">{lastRunLabel(numbers.get(r.id))}</span>{" "}
-                      <Status s={r.status} />
+                      <Status s={shownStatusOf(r)} />
                     </a>
                   ) : (
                     <span className="small muted">Not run yet</span>
