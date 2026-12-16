@@ -3314,3 +3314,13 @@ button.ri-main:active:not(:disabled) {
   word-break: break-all;
   user-select: all;
 }
+
+/* ------------------------------------------------- phase 56: start form, result, gates */
+.start-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.start-fields .field.check {
+  flex-direction: row;
+}

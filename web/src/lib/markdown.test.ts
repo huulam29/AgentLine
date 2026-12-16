@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inlineText, looksLikeMarkdown, parseInline, parseMarkdown, safeHref } from "./markdown";
+import { inlineText, looksLikeMarkdown, parseInline, parseMarkdown, safeHref, type Block } from "./markdown";
 
 describe("parseInline", () => {
   it("reads bold, italic and inline code", () => {
@@ -51,7 +51,7 @@ describe("parseMarkdown", () => {
     const b = parseMarkdown(md);
     expect(b.map((x) => x.t)).toEqual(["h", "p", "list", "list", "code"]);
     expect(b[2]).toMatchObject({ t: "list", ordered: false, items: [{ depth: 0 }, { depth: 0 }] });
-    expect(inlineText((b[2] as { items: { c: [] }[] }).items[1].c)).toBe("two\nmore");
+    expect(inlineText((b[2] as Extract<Block, { t: "list" }>).items[1].c)).toBe("two\nmore");
     expect(b[3]).toMatchObject({ t: "list", ordered: true, start: 1 });
     expect(b[4]).toEqual({ t: "code", lang: "ts", v: "const x = '<b>';" });
   });
