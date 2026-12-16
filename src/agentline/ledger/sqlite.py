@@ -836,6 +836,7 @@ class SqliteLedger:
         self._local = threading.local()
         self._conns: dict[threading.Thread, sqlite3.Connection] = {}
         self._conns_lock = threading.Lock()
+        self._busy: dict[int, int] = {}  # id(conn) -> blocks using it now
         self._shared_lock = threading.RLock()  # only for :memory:
         self._closed = False
         conn = self._conn()
@@ -869,7 +870,11 @@ class SqliteLedger:
             conn = self._open()
             self._local.conn = conn
             with self._conns_lock:
-                for thread in [t for t in self._conns if not t.is_alive()]:
+                for thread in [
+                    t
+                    for t in self._conns
+                    if not t.is_alive() and id(self._conns[t]) not in self._busy
+                ]:
                     with suppress(Exception):  # a finished thread's connection
                         self._conns.pop(thread).close()
                 self._conns[threading.current_thread()] = conn
@@ -931,9 +936,34 @@ class SqliteLedger:
 
     # -- protocol -------------------------------------------------------------------------
     @contextmanager
-    def tx(self) -> Iterator[SqliteTx]:
+    def _using(self) -> Iterator[sqlite3.Connection]:
+        """This thread's connection, marked busy while the block runs: `close()` from another
+        thread then leaves it open, and it is closed here when the block ends. Closing a
+        connection that another thread is executing on crashes the interpreter (SIGSEGV)."""
         with self._maybe_shared():
+            with self._conns_lock:
+                if self._closed:
+                    raise RuntimeError(f"SqliteLedger({self.path!r}) is closed")
             conn = self._conn()
+            with self._conns_lock:
+                if self._closed:
+                    raise RuntimeError(f"SqliteLedger({self.path!r}) is closed")
+                self._busy[id(conn)] = self._busy.get(id(conn), 0) + 1
+            try:
+                yield conn
+            finally:
+                with self._conns_lock:
+                    n = self._busy.pop(id(conn), 1) - 1
+                    if n:
+                        self._busy[id(conn)] = n
+                    close_now = self._closed and not n
+                if close_now:
+                    with suppress(Exception):
+                        conn.close()
+
+    @contextmanager
+    def tx(self) -> Iterator[SqliteTx]:
+        with self._using() as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
                 yield SqliteTx(conn)
@@ -949,8 +979,7 @@ class SqliteLedger:
 
     @contextmanager
     def read(self) -> Iterator[SqliteTx]:
-        with self._maybe_shared():
-            conn = self._conn()
+        with self._using() as conn:
             conn.execute("PRAGMA query_only = ON")
             try:
                 conn.execute("BEGIN")
@@ -962,9 +991,12 @@ class SqliteLedger:
                 conn.execute("PRAGMA query_only = OFF")
 
     def close(self) -> None:
-        self._closed = True
+        """Closes idle connections now; one in use by another thread closes when its
+        transaction ends (see `_using`)."""
         with self._conns_lock:
-            conns, self._conns = list(self._conns.values()), {}
+            self._closed = True
+            conns = [c for c in self._conns.values() if id(c) not in self._busy]
+            self._conns = {}
         for conn in conns:
             with suppress(Exception):  # best effort
                 conn.close()

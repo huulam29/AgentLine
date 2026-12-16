@@ -122,7 +122,6 @@ def test_shipped_templates_dry_run(template: str) -> None:
     assert r["status"] in ("done", "needs-review"), r
 
 
-@pytest.mark.builtin_only
 def test_dry_run_needs_no_harness_on_a_fresh_install(tmp_path: Path) -> None:
     """A fresh install has no claude-code harness and no model: a dry run still works (every
     agent is a stub), while a real build of the same pipeline refuses."""

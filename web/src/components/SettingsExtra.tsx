@@ -858,7 +858,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
               Show in Finder
             </button>
           </div>
-          <p className="small muted">An empty folder gets the ticket-to-eod template.</p>
+          <p className="small muted">An empty folder gets the summarize-and-approve starter pipeline.</p>
         </>
       )}
       <h3>Jira polling</h3>
@@ -890,7 +890,7 @@ function BrowserEngine({ info, onChanged }: { info: AppInfoApi; onChanged: () =>
   const save = async (p: string) => {
     try {
       const r = await api.setPipelinesDir(p);
-      setMsg([r.seeded ? "Saved; the empty folder got the ticket-to-eod template." : "Saved.", r.note].filter(Boolean).join(" "));
+      setMsg([r.seeded ? "Saved; the empty folder got the summarize-and-approve starter pipeline." : "Saved.", r.note].filter(Boolean).join(" "));
       await onChanged();
     } catch (e) {
       setMsg(errText(e));
@@ -925,7 +925,7 @@ function BrowserEngine({ info, onChanged }: { info: AppInfoApi; onChanged: () =>
           Use this folder
         </button>
       </form>
-      <p className="small muted">A folder on the engine's machine. An empty folder gets the ticket-to-eod template. No restart needed.</p>
+      <p className="small muted">A folder on the engine's machine. An empty folder gets the summarize-and-approve starter pipeline. No restart needed.</p>
       {msg && <p className="small muted">{msg}</p>}
       {picking && (
         <FolderPicker

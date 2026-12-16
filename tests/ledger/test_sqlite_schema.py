@@ -237,3 +237,34 @@ def test_memory_database_is_shared_by_threads() -> None:
     t.join()
     assert found == [True]
     ledger.close()
+
+
+def test_close_while_other_threads_are_mid_transaction(tmp_path: Path) -> None:
+    """close() from one thread must not close a connection another thread is executing on
+    (that crashed the interpreter with SIGSEGV); the busy one closes when its block ends."""
+    ledger = SqliteLedger(tmp_path / "busy.db")
+    inside = threading.Barrier(5)
+    release = threading.Event()
+    errors: list[BaseException] = []
+
+    def work(i: int) -> None:
+        try:
+            with ledger.read() if i % 2 else ledger.tx() as tx:
+                inside.wait(timeout=10)
+                release.wait(timeout=10)
+                tx.list_runs()
+        except BaseException as e:
+            errors.append(e)
+
+    # one writer (tx) and three readers (read), all inside their block when close() runs
+    threads = [threading.Thread(target=work, args=(i,)) for i in (0, 1, 3, 5)]
+    for t in threads:
+        t.start()
+    inside.wait(timeout=10)
+    ledger.close()  # while all four are inside a transaction
+    release.set()
+    for t in threads:
+        t.join(timeout=10)
+    assert not errors, errors
+    with pytest.raises(RuntimeError, match="closed"), ledger.read():
+        pass
