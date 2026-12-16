@@ -47,6 +47,7 @@ import type { NodeTypes } from "../types";
 import { ChatHistory } from "./ChatHistory";
 import { PanelHeader } from "./Chrome";
 import { DiffView } from "./DiffView";
+import { Markdown } from "./Markdown";
 
 function storage(): Storage | null {
   try {
@@ -525,7 +526,11 @@ export function Assistant({
             )}
             {messages.map((m, mi) => (
               <div key={mi} className={`msg msg-${m.role}`}>
-                <div className="msg-text">{m.content || (m.reply ? "" : "…")}</div>
+                {m.role === "assistant" && m.content ? (
+                  <Markdown className="msg-text msg-md" text={m.content} />
+                ) : (
+                  <div className="msg-text">{m.content || (m.reply ? "" : "…")}</div>
+                )}
                 {m.attachments && m.attachments.length > 0 && (
                   <div className="msg-images">
                     {m.attachments.map((id) => (

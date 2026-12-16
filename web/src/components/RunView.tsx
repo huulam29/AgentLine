@@ -42,13 +42,18 @@ import {
   panels,
   usePanelCollapsed,
 } from "./Chrome";
+import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { RunChat } from "./RunChat";
+import { GateDecision, RunResult } from "./RunResult";
 import { StartRunButton } from "./StartRun";
 import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { TriageChip, TriagePanel, useTriage } from "./Triage";
 import { latestReview } from "../lib/review";
 import { latestTriage } from "../lib/triage";
+import { runFailure, waitingGates } from "../lib/result";
+import { loadAllRuns, useRunNumber } from "../lib/runNames";
+import { runName, runNumbers, statusWord } from "../lib/words";
 
 const TRIAGED = new Set(["dead", "needs-review"]);
 
@@ -56,14 +61,14 @@ const STATUSES = ["", "running", "waiting", "needs-review", "failed", "done", "d
 
 export function RunList({ selected, onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const [status, setStatus] = useState("");
-  const [runs, setRuns] = useState<Run[]>([]);
+  const [all, setAll] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
+    // all runs (numbered per pipeline in lib/runNames), filtered here
     const tick = () =>
-      api
-        .runs(status)
-        .then((r) => live && (setRuns(r.runs), setError(null)))
+      loadAllRuns()
+        .then((r) => live && (setAll(r), setError(null)))
         .catch((e: Error) => live && setError(e.message));
     void tick();
     const t = setInterval(tick, 5000);
@@ -71,23 +76,25 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
       live = false;
       clearInterval(t);
     };
-  }, [status]);
+  }, []);
+  const numbers = useMemo(() => runNumbers(all), [all]);
+  const runs = all.filter((r) => !status || r.status === status);
   return (
     <SidePanel name="runs" side="left" label="Runs" className="list">
       <div className="list-head">
         <h4>Runs</h4>
         <StartRunButton onStarted={(id) => onSelect(id)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="status">
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Show runs that are">
           {STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s || "all"}
+              {s ? statusWord(s) : "All runs"}
             </option>
           ))}
         </select>
         <CollapseButton name="runs" side="left" label="Runs" />
       </div>
       {error && <p className="error">{error}</p>}
-      {!runs.length && !error && <p className="muted pad">No runs yet.</p>}
+      {!runs.length && !error && <p className="muted pad">{all.length ? "No runs like that." : "No runs yet."}</p>}
       {runs.map((r) => (
         <button
           key={r.id}
@@ -96,12 +103,12 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         >
           <StatusIcon s={r.status} />
           <span className="grow">
-            <span className="mono small">{r.id}</span>
+            <span className="run-name">{runName(r.flow, numbers.get(r.id))}</span>
             <span className="muted small">
-              {r.flow} · {formatTime(r.created_at)}
+              <span className="mono">{r.id}</span> · {formatTime(r.created_at)}
             </span>
           </span>
-          <span className="small muted">{r.status}</span>
+          <span className="small muted">{statusWord(r.status)}</span>
         </button>
       ))}
     </SidePanel>
@@ -113,6 +120,7 @@ export function RunView({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [node, setNode] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0); // bumped after a retry: poll again now
+  const runNumber = useRunNumber(id);
   const triage = useTriage(id, detail?.run.status, detail?.run.updated_at);
   const reviews = useReviews(id, detail?.run.status, detail?.run.updated_at);
   const detailCollapsed = usePanelCollapsed("run-detail");
@@ -174,13 +182,20 @@ export function RunView({ id }: { id: string }) {
   if (error && !detail) return <div className="error pad">{error}</div>;
   if (!detail) return <div className="muted pad">Loading…</div>;
   const r = detail.run;
+  const name = runName(r.flow, runNumber);
+  const gates = waitingGates(detail);
+  const failure = runFailure(detail);
   const gatekeeper = detail.pipeline?.model.nodes.find((n) => n.type === "chat")?.id;
   return (
     <div className="run">
       <div className="toolbar">
-        <strong className="mono run-id">{r.id}</strong>
-        <span className="run-flow">{r.flow}</span>
-        <Status s={r.status} pill />
+        <strong className="run-name">{name}</strong>
+        <span className="mono small muted run-id" title="run id">
+          {r.id}
+        </span>
+        <Status s={r.status} pill>
+          {gates.length ? "Waiting for approval" : undefined}
+        </Status>
         <span className="muted">
           cost {formatCost(r.cost_usd)}
           {r.budget_usd != null ? ` / ${formatCost(r.budget_usd)}` : ""}
@@ -212,8 +227,15 @@ export function RunView({ id }: { id: string }) {
         <span className="spacer" />
         {!r.terminal && <span className="muted small">refreshing every 2 s</span>}
       </div>
-      {r.error && <div className="banner banner-error">{r.error}</div>}
-      <Commands detail={detail} />
+      {failure && (
+        <div className="banner banner-error">
+          {failure.node ? `The run failed at step ${failure.node}. ` : "The run failed. "}
+          {failure.sentence}
+        </div>
+      )}
+      {gates.map((g) => (
+        <GateDecision key={g.execution.id} runId={r.id} gate={g} banner onDone={() => setRefresh((n) => n + 1)} />
+      ))}
       <div className="run-body">
         <div className="canvas">
           {graph ? (
@@ -232,15 +254,16 @@ export function RunView({ id }: { id: string }) {
                   panels.set("run-detail", false);
                 }}
                 onPaneClick={() => setNode(null)}
-                fitView
                 fitViewOptions={{ padding: 0.15, minZoom: 0.2, maxZoom: 1 }}
                 minZoom={0.2}
+                panOnScroll
                 proOptions={{ hideAttribution: true }}
               >
                 <Background variant={BackgroundVariant.Lines} gap={24} color="var(--canvas-grid)" />
                 <Controls showInteractive={false} />
                 <GrowingMiniMap />
                 <KeepCenterOnResize />
+                <FitReadable fitKey={r.id} />
               </ReactFlow>
             </ReactFlowProvider>
           ) : (
@@ -267,6 +290,16 @@ export function RunView({ id }: { id: string }) {
             <NodeRun detail={detail} nodeId={node} onRetried={() => setRefresh((n) => n + 1)} triage={triage} />
           ) : (
             <>
+              {r.terminal && (
+                <RunResult
+                  detail={detail}
+                  name={name}
+                  onPickNode={(n) => {
+                    setNode(n);
+                    panels.set("run-detail", false);
+                  }}
+                />
+              )}
               {(TRIAGED.has(r.status) || triage.records.length > 0) && (
                 <div className="panel">
                   <TriagePanel run={r.id} {...triage} status={r.status} onRunChanged={() => setRefresh((n) => n + 1)} />
@@ -290,40 +323,21 @@ export function RunView({ id }: { id: string }) {
   );
 }
 
-function Commands({ detail }: { detail: RunDetail }) {
-  const cmds = detail.next_commands.filter((c) => c.node !== null);
-  if (!cmds.length) return null;
-  return (
-    <div className="banner banner-info">
-      <strong>Next (CLI only):</strong>
-      {cmds.map((c) => (
-        <div key={c.command} className="cmd">
-          <code>{c.command}</code>
-          <button
-            className="link"
-            onClick={() => void navigator.clipboard?.writeText(c.command)}
-            title="copy"
-          >
-            copy
-          </button>
-          <span className="muted small">{c.description}</span>
-        </div>
-      ))}
-    </div>
-  );
+function nodeTypeOf(detail: RunDetail, nodeId: string): string | undefined {
+  return detail.pipeline?.model.nodes.find((n) => n.id === nodeId)?.type ?? undefined;
 }
 
 function ExecTable({ detail, onPick }: { detail: RunDetail; onPick: (id: string) => void }) {
   return (
     <div className="panel">
-      <h3>Executions</h3>
+      <h3>Steps</h3>
       <table className="table">
         <thead>
           <tr>
-            <th>node</th>
-            <th>status</th>
-            <th>try</th>
-            <th>cost</th>
+            <th>Step</th>
+            <th>Status</th>
+            <th>Try</th>
+            <th>Cost</th>
           </tr>
         </thead>
         <tbody>
@@ -331,7 +345,7 @@ function ExecTable({ detail, onPick }: { detail: RunDetail; onPick: (id: string)
             <tr key={x.id} onClick={() => onPick(x.node_id)} className="clickable">
               <td className="mono">{x.key}</td>
               <td>
-                <Status s={x.status} />
+                <Status s={x.status} nodeType={nodeTypeOf(detail, x.node_id)} />
               </td>
               <td>{x.attempt}</td>
               <td>{formatCost(x.cost_usd)}</td>
@@ -394,11 +408,13 @@ function NodeRun({
   const execs = [...state.all].sort((a, b) => b.iteration - a.iteration);
   const tasks = (detail.tasks ?? []).filter((t) => t.execution_id === state.latest.id);
   const counts = detail.node_counts?.[nodeId];
+  const nodeType = nodeTypeOf(detail, nodeId);
+  const gate = waitingGates(detail).find((g) => g.node === nodeId);
   return (
     <div className="panel">
       <div className="node-run-head">
         <h3>{nodeId}</h3>
-        <Status s={state.latest.status} pill />
+        <Status s={state.latest.status} nodeType={nodeType} pill />
         {canRetry(state.latest.status) && (
           <button
             type="button"
@@ -423,6 +439,7 @@ function NodeRun({
         )}
       </div>
       {msg && <p className="small muted">{msg}</p>}
+      {gate && <GateDecision runId={detail.run.id} gate={gate} onDone={onRetried} />}
       {state.latest.status === "done" && (
         <FeedbackBox runId={detail.run.id} node={nodeId} iteration={state.latest.iteration} />
       )}
@@ -522,7 +539,7 @@ function ExecCard({ x, detail }: { x: Execution; detail: RunDetail }) {
     <section className="exec">
       <h4>
         <span className="mono">{x.key}</span>{" "}
-        <Status s={x.status} pill />
+        <Status s={x.status} nodeType={nodeTypeOf(detail, x.node_id)} pill />
       </h4>
       <dl className="kv">
         <dt>attempt</dt>

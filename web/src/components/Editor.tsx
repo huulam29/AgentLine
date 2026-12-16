@@ -52,6 +52,7 @@ import { HistoryButton } from "./History";
 import { LessonsTab } from "./Review";
 import { ExportButton } from "./ImportExport";
 import { EdgePanel, NodePanel } from "./Panels";
+import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 
 const DND_TYPE = "application/x-agentline-node";
@@ -79,6 +80,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const flow = useReactFlow();
   const [base, setBase] = useState<string | null>(null); // the file on disk
   const [model, setModel] = useState<Model | null>(null);
+  const [loadedName, setLoadedName] = useState(""); // the pipeline whose model is shown
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [preview, setPreview] = useState<string>("");
@@ -119,6 +121,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setBase(p.source);
       setPreview(p.source);
       setModel(p.model);
+      setLoadedName(name);
       setIssues(p.model.issues);
       setDirty(false);
       setYaml(null);
@@ -437,15 +440,16 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   setSelection(null);
                 }}
                 deleteKeyCode={["Delete", "Backspace"]}
-                fitView
                 fitViewOptions={{ padding: 0.15, minZoom: 0.2, maxZoom: 1 }}
                 minZoom={0.2}
+                panOnScroll
                 proOptions={{ hideAttribution: true }}
               >
                 <Background variant={BackgroundVariant.Lines} gap={24} color="var(--canvas-grid)" />
                 <Controls showInteractive={false} />
                 <GrowingMiniMap />
                 <KeepCenterOnResize />
+                <FitReadable fitKey={loadedName} />
               </ReactFlow>
             </div>
             <SidePanel

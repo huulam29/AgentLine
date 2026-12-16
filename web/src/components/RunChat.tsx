@@ -7,6 +7,7 @@ import { ApiError, api } from "../api";
 import type { RunCard, RunMessage } from "../types";
 import { formatTime } from "../lib/runs";
 import { Icon } from "./Icon";
+import { Markdown } from "./Markdown";
 
 const POLL_MS = 1500;
 
@@ -137,6 +138,8 @@ export function RunChat({
               <div className="msg-note small">
                 <Icon name="alert" /> {m.text}
               </div>
+            ) : m.role === "agent" ? (
+              <Markdown className={`msg-text msg-md${m.detail.error ? " muted" : ""}`} text={m.text} />
             ) : (
               <div className={`msg-text${m.detail.error ? " muted" : ""}`}>{m.text}</div>
             )}

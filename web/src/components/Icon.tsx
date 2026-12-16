@@ -2,6 +2,7 @@
 // no icon font and no emoji. Status always shows as an icon plus its word (decision 59).
 import type { ReactElement } from "react";
 import { colorGroup, type ColorGroup } from "../lib/runs";
+import { statusWord } from "../lib/words";
 
 const PATHS: Record<string, ReactElement> = {
   check: <path d="M5 12.5 10 17l9-10" />,
@@ -78,7 +79,13 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
       <path d="M3 3v5h5M12 7v5l3 2" />
     </>
+  ),  copy: (
+    <>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </>
   ),
+  download: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
 };
 
 export type IconName = keyof typeof PATHS;
@@ -119,7 +126,7 @@ export function Status({ s, pill, nodeType, children }: { s?: string; pill?: boo
   return (
     <span className={`st st-${g}${pill ? " pill" : ""}`}>
       <Icon name={GROUP_ICON[g]} />
-      {children ?? s ?? "not started"}
+      {children ?? statusWord(s, nodeType)}
     </span>
   );
 }
@@ -129,7 +136,7 @@ export function StatusIcon({ s, nodeType }: { s?: string; nodeType?: string }) {
   const g = colorGroup(s, nodeType);
   return (
     <span className={`st st-${g}`}>
-      <Icon name={GROUP_ICON[g]} label={s ?? "not started"} />
+      <Icon name={GROUP_ICON[g]} label={statusWord(s, nodeType)} />
     </span>
   );
 }
