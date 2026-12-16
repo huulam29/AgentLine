@@ -212,7 +212,7 @@ async def transcribe(files: Any, att_id: str, *, refresh: bool = False) -> dict[
     if by is None:
         raise ValidationError(
             "the Chat's agent can't see images and no vision model is set up: pick one under"
-            " Settings > Harnesses > Chat uses > Images (Claude Code, or a model with a key)"
+            " Settings > AI tools > Chat uses > Images (Claude Code, or a model with a key)"
         )
     if by == CLAUDE_CODE:
         ws_dir = attachments_dir().parent / "vision"

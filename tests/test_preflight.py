@@ -85,7 +85,7 @@ def test_a_coding_pipeline_loads_lists_dry_runs_and_refuses_to_start(world: Any)
         "node": "implement",
         "kind": "harness",
         "message": "Step 'implement' uses Claude Code, which isn't added.",
-        "fix": "Settings → Harnesses → Add Claude Code (it runs the 'claude' program, which"
+        "fix": "Settings → AI tools → Add Claude Code (it runs the 'claude' program, which"
         " must be installed on this computer).",
     }
     assert listed["broken/pipeline"]["issues"] > 0  # still shown, with its error

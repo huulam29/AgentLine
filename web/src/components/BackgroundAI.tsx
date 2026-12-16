@@ -57,7 +57,7 @@ export function BackgroundAI() {
     <section className="background-ai" aria-labelledby="background-ai-title">
       <h3 id="background-ai-title">Background AI</h3>
       <p className="help">
-        Failure triage, run reviews, probes and the effect advisor call your Chat's model on their own. They run one at a
+        Failure triage (finding why a run failed), run reviews, probes and safety checks after a failed action call your Chat's model on their own, and that costs money. They run one at a
         time and stop for the day at this budget; a job that can't run is skipped and says why where its result would
         appear.
       </p>

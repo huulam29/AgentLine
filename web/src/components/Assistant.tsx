@@ -2,6 +2,7 @@
 // proposing cards the user applies; each applies through the same API as its GUI page
 // (lib/assistant.ts applyAction). Key values are typed into a password field here and go
 // straight to /api/secrets, never to the model.
+import { harnessTitle } from "../lib/words";
 import { Icon } from "./Icon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TokenDialog } from "./settings/PeoplePage";
@@ -59,10 +60,10 @@ function storage(): Storage | null {
 }
 
 const STARTERS = [
-  "Set up what I need to run pipelines",
-  "Build a full dev cycle pipeline: plan, implement, review, deploy",
-  "Import the MCP servers I already use",
+  "Make a pipeline that summarizes my notes each morning",
   "What needs my attention?",
+  "Set up what I need to run pipelines",
+  "Build a dev cycle pipeline: plan, implement, review",
 ];
 
 /** The API calls the cards use (the same ones the GUI pages use; triage cards elsewhere too). */
@@ -370,7 +371,7 @@ export function Assistant({
       ]);
     } catch (e) {
       if ((e as Error).name === "AbortError") {
-        setError("Cancelled. The harness was stopped; send another message when ready.");
+        setError("Cancelled. The AI tool was stopped; send another message when ready.");
       } else {
         setError(e instanceof ApiError ? e.message : String(e));
       }
@@ -437,17 +438,17 @@ export function Assistant({
       <div className="assistant-bar">
         <div className="assistant-pickers">
           <label className="small muted">
-            Harness{" "}
+            AI tool{" "}
             <select
               value={harness}
               onChange={(e) => (e.target.value === ADD_HARNESS ? setAdding(true) : pickHarness(e.target.value))}
-              aria-label="Chat harness"
+              aria-label="AI tool the Chat uses"
             >
-              <option value="">default: {saved?.harness ?? "…"}</option>
-              {harness && !harnesses.includes(harness) && <option value={harness}>{harness} (not set up)</option>}
+              <option value="">default: {saved?.harness ? harnessTitle(saved.harness) : "…"}</option>
+              {harness && !harnesses.includes(harness) && <option value={harness}>{harnessTitle(harness)} (not set up)</option>}
               {harnesses.map((n) => (
                 <option key={n} value={n}>
-                  {n}
+                  {harnessTitle(n)}
                 </option>
               ))}
               <AddHarnessOption presets={types?.ai?.presets} />
@@ -503,10 +504,9 @@ export function Assistant({
             {!messages.length && (
               <div className="assistant-empty">
                 <p className="muted">
-                  I can do what the app does: set up harnesses, models, keys, MCP
-                  servers, skills and chat apps; build, change, dry run, import or
-                  restore pipelines; start runs, retry them and answer gates; update
-                  problems and the budget. Changes show up as cards for you to apply.
+                  Ask me to build a pipeline, start a run, or fix a problem. I can also
+                  set things up for you, like AI models and chat apps. Anything I change
+                  shows up as a card for you to apply first.
                   {open ? (
                     <>
                       {" "}

@@ -52,7 +52,7 @@ ACTION_TYPES = (
     "model_visibility",  # hide a model from every picker or show it again (Models, the eye)
     "key",
     "delete_key",
-    "chat_uses",  # the Chat's harness + model (Settings > Harnesses > "Chat uses")
+    "chat_uses",  # the Chat's harness + model (Settings > AI tools > "Chat uses")
     "chat_vision",  # who reads images for harnesses that can't (Chat uses > Images)
     "chat_instructions",  # the Chat's general instructions (Settings > Chat apps)
     "fetch_skills",
