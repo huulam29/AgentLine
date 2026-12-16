@@ -61,7 +61,7 @@ export function StartRunButton({ onStarted }: { onStarted: (runId: string) => vo
 
 const INPUT_HELP: Record<StartInput, string> = {
   json: "Fill in what the pipeline needs to start.",
-  text: "Write what the run should do, in your own words.",
+  text: "Paste or type the text this pipeline works on.",
   chat: "Say what you need. The gatekeeper asks follow-ups here before the pipeline starts, then stays in the run's Conversation.",
 };
 
@@ -181,12 +181,12 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {info && setup && <PreflightIssues setup={setup} pipeline={pipeline} />}
         {info && !setup && input !== "json" && (
           <label className="field">
-            <span className="field-name">{input === "chat" ? "Message" : "What should this run do?"}</span>
+            <span className="field-name">{input === "chat" ? "Message" : "Input"}</span>
             <textarea
               rows={input === "text" ? 10 : 5}
               value={text}
               aria-label="message"
-              placeholder={input === "chat" ? "What do you need?" : "Describe the task in your own words."}
+              placeholder={input === "chat" ? "What do you need?" : "Type or paste what this pipeline should work on."}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={submitOnCmdEnter}
             />

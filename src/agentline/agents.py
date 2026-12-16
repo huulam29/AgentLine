@@ -546,7 +546,11 @@ def summary(
     provs = providers(config)
     ok = {n: (ready or {}).get(n, (True, "")) for n in provs}
     configured = set(config.providers) if config else set()
+    default_harness, default_model = effective(None, None, config, harnesses(config))
     return {
+        # what a step that names no harness and no model runs on (the setup pick, else builtin)
+        "default_harness": default_harness,
+        "default_model": default_model,
         "kinds": {
             k.name: {
                 "runner": k.runner,

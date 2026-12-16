@@ -56,7 +56,7 @@ describe("start body", () => {
   it("text and chat: the words, trimmed", () => {
     expect(initialText({ node: "a", input: "chat", template: null, fields: [] })).toBe("");
     expect(startBody("chat", "  fix it ")).toEqual({ text: "fix it" });
-    expect(startBody("text", " ")).toEqual({ error: "Write what the run should do." });
+    expect(startBody("text", " ")).toEqual({ error: "Type or paste the input first." });
   });
   it("lists template fields left empty", () => {
     expect(emptyFields({ task: "", repo: { name: "", owner: "me" } })).toEqual(["task", "repo.name"]);

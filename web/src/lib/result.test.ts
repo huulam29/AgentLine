@@ -79,6 +79,27 @@ describe("resultSources", () => {
     expect(s[0].items.map((i) => i.name)).toEqual(["doc"]);
   });
 
+  it("shows what was approved, not the approval record, when an approval step ends the run", () => {
+    const d = detail([ex("summarize", "done", 1), ex("approve", "done", 2)], {
+      summarize: ["summary"],
+      approve: ["approve"],
+    });
+    d.pipeline!.model!.nodes = [
+      { id: "summarize", type: "agent" },
+      { id: "approve", type: "gate" },
+    ] as never;
+    d.pipeline!.model!.edges = [{ src: "summarize", dst: "approve" }] as never;
+    expect(resultSources(d).map((s) => s.node)).toEqual(["summarize"]);
+  });
+
+  it("does not pick a step before an approval in the middle of the pipeline", () => {
+    const d = detail(
+      [ex("plan", "done", 1), ex("approve", "done", 2), ex("write", "done", 3), ex("notify", "done", 4)],
+      { plan: ["plan"], approve: ["approve"], write: ["doc"], notify: ["sent"] },
+    );
+    expect(resultSources(d).map((s) => s.node)).toEqual(["notify"]);
+  });
+
   it("is empty with no outputs", () => {
     expect(resultSources(detail([ex("plan", "done", 1)], {}))).toEqual([]);
   });

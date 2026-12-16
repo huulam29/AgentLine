@@ -19,18 +19,25 @@ function outputs(detail: RunDetail, x: Execution): LineageItem[] {
 }
 
 /** The outputs that make up a finished run's result: the last steps of the graph (no way on)
- * that wrote something; when none did, the step that finished last with an output. */
+ * that wrote something; when none did, the step that finished last with an output. Approval
+ * steps don't count while another step wrote something: a run that ends "summarize → approve"
+ * shows the summary that was approved, not the approval record. */
 export function resultSources(detail: RunDetail): ResultSource[] {
-  const latest = [...latestByNode(detail.executions).values()]
+  const model = detail.pipeline?.model;
+  const gates = new Set((model?.nodes ?? []).filter((n) => n.type === "gate").map((n) => n.id));
+  const done = [...latestByNode(detail.executions).values()]
     .map((s) => s.latest)
     .filter((x) => x.status === "done")
     .map((x) => ({ node: x.node_id, execution: x, items: outputs(detail, x) }))
     .filter((s) => s.items.length > 0);
+  const content = done.filter((s) => !gates.has(s.node));
+  const latest = content.length ? content : done;
   if (!latest.length) return [];
-  const model = detail.pipeline?.model;
   if (model) {
     const leaves = new Set(model.nodes.map((n) => n.id));
     for (const e of model.edges) if (e.max_loops == null) leaves.delete(e.src);
+    // an approval step that ends the run passes "last" back to the steps that lead into it
+    for (const e of model.edges) if (e.max_loops == null && gates.has(e.dst) && leaves.has(e.dst)) leaves.add(e.src);
     const ends = latest.filter((s) => leaves.has(s.node));
     if (ends.length) return ends.sort((a, b) => (a.execution.finished_at ?? 0) - (b.execution.finished_at ?? 0));
   }

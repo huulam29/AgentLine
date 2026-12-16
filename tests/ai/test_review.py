@@ -476,7 +476,7 @@ def test_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert rec["status"] == "done"
     listed = c.get(f"/api/reviews?run={run_id}").json()
     assert [r["id"] for r in listed["records"]] == [rec["id"]]
-    assert listed["config"]["auto"] == "signals"
+    assert listed["config"]["auto"] == "off"  # [background] reviews is off by default (phase 65)
     assert c.get(f"/api/reviews/{rec['id']}").json()["id"] == rec["id"]
     assert c.post("/api/reviews", json={"run": "nope"}).status_code == 404
     assert c.get("/api/lessons").json() == {"pipelines": []}  # nothing learned yet

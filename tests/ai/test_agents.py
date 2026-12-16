@@ -197,3 +197,12 @@ def test_preflight_uses_the_setup_choice_for_a_step_naming_no_harness() -> None:
     _pick_in_setup("claude-code")
     issues = preflight._agent_issues("summarize", None, None, c, None)
     assert not any("OPENROUTER" in i.message for i in issues), issues
+
+
+def test_summary_names_the_harness_a_step_with_no_choice_runs_on() -> None:
+    from agentline.agents import summary
+
+    c = cfg('\n[harnesses.claude-code]\nkind = "claude-code"\n')
+    assert summary(c)["default_harness"] == "builtin"
+    _pick_in_setup("claude-code")
+    assert summary(c)["default_harness"] == "claude-code"

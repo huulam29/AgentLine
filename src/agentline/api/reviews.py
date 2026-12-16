@@ -77,7 +77,12 @@ def create_reviews_router(
 
     @router.get("/reviews")
     def list_reviews(run: str | None = None, flow: str | None = None) -> dict[str, Any]:
-        return {"records": store.list(run, flow), "config": rv.config(files.config)}
+        conf = rv.config(files.config)
+        from agentline import jobs
+
+        if not jobs.reviews_on(files.config):  # [background] reviews (phase 65) decides first
+            conf = {**conf, "auto": "off"}
+        return {"records": store.list(run, flow), "config": conf}
 
     @router.get("/reviews/{rid}")
     def get_review(rid: str) -> dict[str, Any]:

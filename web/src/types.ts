@@ -211,6 +211,9 @@ export interface AiSummary {
   /** CLI harnesses that aren't set up yet ("+ Add a harness…") */
   presets?: HarnessPreset[];
   compatible_models: Record<string, string[]>; // usable models only (source ready)
+  /** What a step naming no harness and no model runs on: the AI tool picked in setup, else builtin. */
+  default_harness?: string;
+  default_model?: string | null;
   removed_builtins?: string[];
 }
 

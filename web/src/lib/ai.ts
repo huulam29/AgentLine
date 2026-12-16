@@ -42,8 +42,8 @@ export function choose(
 }
 
 /** The harness `resolve` would run for a chosen (harness, model). */
-export function harnessFor(harness: string | null, model: string | null): string {
-  return harness ?? (model ? BUILTIN_HARNESS : FALLBACK_HARNESS);
+export function harnessFor(harness: string | null, model: string | null, ai?: AiSummary | null): string {
+  return harness ?? (model ? BUILTIN_HARNESS : (ai?.default_harness ?? FALLBACK_HARNESS));
 }
 
 export type HarnessSource = "node" | "defaults" | "fallback";
@@ -66,8 +66,10 @@ export function effective(
   const nodeModel = str(fields.model);
   const dHarness = str(defaults?.harness);
   const dModel = str(defaults?.model);
-  const [a, m] = choose(nodeHarness, nodeModel, dHarness, dModel);
-  const harness = harnessFor(a, m);
+  const [a, m0] = choose(nodeHarness, nodeModel, dHarness, dModel);
+  const viaSetup = a === null && m0 === null && !!ai?.default_harness;
+  const m = viaSetup ? (ai?.default_model ?? null) : m0;
+  const harness = harnessFor(a, m0, ai);
   const harnessSource: HarnessSource = nodeHarness ? "node" : dHarness ? "defaults" : "fallback";
   if (m !== null) return { harness, model: m, harnessSource, modelSource: nodeModel ? "node" : "defaults" };
   const own = ai?.harnesses.find((x) => x.name === harness)?.model ?? null;
@@ -164,7 +166,7 @@ export function emptyLabels(
   ai?: AiSummary | null,
 ): { harness: string; model: string } {
   const dHarness = str(defaults?.harness);
-  const harness = `(pipeline default: ${dHarness ?? FALLBACK_HARNESS})`;
+  const harness = `(pipeline default: ${dHarness ?? ai?.default_harness ?? FALLBACK_HARNESS})`;
   const withoutModel = effective({ ...fields, model: undefined }, defaults, ai);
   const model =
     withoutModel.modelSource === "defaults"

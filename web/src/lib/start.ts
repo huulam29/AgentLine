@@ -46,7 +46,7 @@ export function startBody(
   text: string,
 ): { payload: Record<string, unknown> } | { text: string } | { error: string } {
   if (input !== "json") {
-    return text.trim() ? { text: text.trim() } : { error: "Write what the run should do." };
+    return text.trim() ? { text: text.trim() } : { error: "Type or paste the input first." };
   }
   if (!text.trim()) return { payload: {} };
   try {
