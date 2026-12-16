@@ -41,14 +41,20 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
     <div className="page">
       <div className="toolbar">
         <strong>Approvals</strong>
-        <span className="muted small">gates waiting for a person</span>
+        <span className="muted small">runs waiting for your OK</span>
       </div>
       <div className="page-body">
         {error && <p className="issue">{error}</p>}
         {items === null ? (
           <p className="muted">Loading…</p>
         ) : items.length === 0 ? (
-          <p className="muted">Nothing is waiting for approval.</p>
+          <div className="empty-state">
+            <h2>Nothing is waiting for you</h2>
+            <p className="muted">When a run reaches an approval step it stops here until you approve or reject it.</p>
+            <a className="button-link" href="#/runs/new">
+              Start a run
+            </a>
+          </div>
         ) : (
           items.map((a) => (
             <section key={a.execution_id} className={`card approval ${a.execution_id === rejecting ? "on" : ""}`}>
@@ -57,7 +63,7 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
                 <a className="mono small" href={`#/runs/${a.run_id}`}>
                   {a.run_id}
                 </a>
-                <span className="muted small">at {a.node_id}</span>
+                <span className="muted small">at step {a.node_id}</span>
                 <span className="spacer" />
                 <span className="muted small">waiting since {formatTime(a.waiting_since)}</span>
               </div>

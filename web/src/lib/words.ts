@@ -70,3 +70,33 @@ export function plainError(error: string | null | undefined): string {
   s = s.charAt(0).toUpperCase() + s.slice(1);
   return /[.!?…]$/.test(s) ? s : `${s}.`;
 }
+
+// Plain names for engine terms in labels, titles and buttons (phase 66). Internal names, API
+// fields, routes, config keys and test ids keep the engine's words.
+export const TERMS = {
+  harness: "AI tool",
+  harnesses: "AI tools",
+  gate: "Approval step",
+  payload: "Input",
+  defaults: "Default AI",
+} as const;
+
+const NODE_KIND_WORDS: Record<string, string> = {
+  agent: "Agent",
+  action: "Action",
+  router: "Router",
+  gate: TERMS.gate,
+  wait: "Wait",
+  chat: "Chat",
+};
+
+/** A node type as a person reads it: "gate" -> "Approval step". */
+export function nodeKindWord(type: string): string {
+  return NODE_KIND_WORDS[type] ?? fieldLabel(type);
+}
+
+/** "x" or "x and y" or "x, y and z". */
+export function listWords(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}

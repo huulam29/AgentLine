@@ -13,6 +13,7 @@ import {
   type FormValues,
 } from "../lib/startForm";
 import type { StartInfo, StartInput } from "../types";
+import { PreflightIssues, needsSetup } from "./Preflight";
 
 export function StartRunButton({ onStarted }: { onStarted: (runId: string) => void }) {
   const [open, setOpen] = useState(false);
@@ -96,6 +97,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
     };
   }, [pipeline]);
   const input: StartInput = info?.input ?? "json";
+  const setup = needsSetup(info?.setup) ? info?.setup : undefined; // what a start would refuse
   const toggleJson = () => {
     setError(null);
     if (!asJson) {
@@ -162,7 +164,8 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {pipelines.length === 0 && (
           <p className="small muted">No pipelines are loaded by the engine yet. Save one in the editor: the engine picks it up right away.</p>
         )}
-        {info && input !== "json" && (
+        {info && setup && <PreflightIssues setup={setup} pipeline={pipeline} />}
+        {info && !setup && input !== "json" && (
           <label className="field">
             <span className="field-name">{input === "chat" ? "Message" : "What should this run do?"}</span>
             <textarea
@@ -176,7 +179,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
             <span className="help">{INPUT_HELP[input]}</span>
           </label>
         )}
-        {info && input === "json" && (
+        {info && !setup && input === "json" && (
           <div className="start-fields">
             <div className="row">
               <span className="help grow">{asJson ? "The run's input as JSON." : fields.length ? INPUT_HELP.json : "This pipeline doesn't ask for any input."}</span>
@@ -216,7 +219,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="primary" disabled={busy || !pipeline || !info}>
+          <button type="submit" className="primary" disabled={busy || !pipeline || !info || !!setup}>
             {busy ? "Starting…" : input === "chat" ? "Send" : "Start"}
           </button>
         </div>

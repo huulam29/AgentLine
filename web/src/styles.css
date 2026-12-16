@@ -3502,3 +3502,197 @@ button.ri-main:active:not(:disabled) {
 .gate-decision .gate-comment {
   flex: 1;
 }
+
+/* ---- phase 66: Pipelines home, template gallery, More menu, empty states ----------------- */
+.home {
+  width: 100%;
+  max-width: var(--size-home);
+  margin: 0 auto;
+}
+.home-intro h1 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-xl);
+}
+.home-intro p {
+  margin: 0;
+  max-width: var(--size-form);
+}
+.home-grid,
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--size-home-card), 1fr));
+  gap: var(--space-3);
+}
+.home-card {
+  justify-content: space-between;
+}
+.home-card-title {
+  font-weight: 600;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.home-card-title:hover {
+  color: var(--accent-action);
+}
+.home-card-desc {
+  margin: 0;
+  flex: 1;
+}
+.home-card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.home-last-run {
+  color: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.home-last-run:hover .muted {
+  color: var(--text-primary);
+}
+.template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1-5);
+  white-space: normal;
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-hairline);
+  background: var(--decor-ticks), var(--surface-panel);
+  color: var(--text-primary);
+}
+.template-card:hover:not(:disabled) {
+  border-color: var(--accent-action);
+}
+.template-card.starter {
+  border-color: var(--accent-action);
+}
+.template-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.template-desc {
+  color: var(--text-secondary);
+  flex: 1;
+}
+.template-needs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--status-attention);
+}
+.template-needs.ok {
+  color: var(--status-done);
+}
+.template-name p {
+  margin: 0 0 var(--space-2);
+}
+.more-menu {
+  position: relative;
+  flex: none;
+  /* sits right after the nav links, at their spacing, not the top bar's */
+  margin-left: calc(var(--space-6) * -1 + var(--space-0-5));
+}
+.more-toggle {
+  border-color: transparent;
+  color: var(--text-secondary);
+  padding: var(--space-1-5) var(--space-2-5);
+}
+.more-toggle:hover:not(:disabled),
+.more-toggle[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--surface-panel);
+}
+.more-toggle.on {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  box-shadow: inset 0 calc(var(--border-width-strong) * -1) 0 var(--accent-action);
+}
+.more-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 40;
+  width: var(--size-add-menu);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+  padding: var(--space-1);
+}
+.more-list a {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.more-list a.on {
+  background: var(--surface-panel);
+}
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  max-width: var(--size-form);
+}
+.empty-state h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+.empty-state p {
+  margin: 0;
+}
+.setup-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+/* Preflight: what this computer still needs before a pipeline can run (components/Preflight.tsx) */
+.preflight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.preflight-lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.preflight-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.preflight-msg {
+  display: block;
+}
+.preflight-fix {
+  display: block;
+  color: var(--status-attention);
+  font-size: var(--fs-sm);
+}
+.preflight-badge {
+  position: relative;
+}
+.preflight-pop {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  width: var(--size-key-form);
+  padding: var(--space-3);
+  background: var(--surface-raised);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+}

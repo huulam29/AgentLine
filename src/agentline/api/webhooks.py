@@ -30,6 +30,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from agentline import preflight
 from agentline.actions.github import review_key, review_payload
 from agentline.app import App
 from agentline.deliveries import claim_delivery, deliver_once, ensure_table
@@ -262,15 +263,28 @@ def create_app(
             "assignee": a["assignee"],
             "event": "issue_assigned",
         }
-        runs = []
+        runs, needs_setup = [], []
         for p in matched:
             dedupe = base if len(jira_pipelines) == 1 else f"{base}:{p.name}"
-            sub = await app.submit(p.name, payload, dedupe_key=dedupe)
+            sub = await preflight.submit_automatic(
+                app, p.name, payload, dedupe, trigger="Jira webhook"
+            )
+            if sub is None:  # this computer isn't set up for it: no run, one Problem
+                needs_setup.append(p.name)
+                continue
             runs.append({"pipeline": p.name, "run_id": sub.run_id, "created": sub.created})
+        if needs_setup and not runs:
+            return JSONResponse({"status": "needs_setup", "pipelines": needs_setup}, 200)
         if not any(r["created"] for r in runs):
             return JSONResponse({"status": "duplicate", "runs": runs}, 200)
         return JSONResponse(
-            {"status": "accepted", "run_ids": [r["run_id"] for r in runs], "runs": runs}, 202
+            {
+                "status": "accepted",
+                "run_ids": [r["run_id"] for r in runs],
+                "runs": runs,
+                **({"needs_setup": needs_setup} if needs_setup else {}),
+            },
+            202,
         )
 
     return api

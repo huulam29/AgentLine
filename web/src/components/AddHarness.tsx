@@ -12,7 +12,7 @@ import type { HarnessPreset } from "../types";
 /** The picker's last entry. */
 export function AddHarnessOption({ presets }: { presets: HarnessPreset[] | undefined }) {
   if (!presets?.length) return null;
-  return <option value={ADD_HARNESS}>+ Add a harness…</option>;
+  return <option value={ADD_HARNESS}>+ Add an AI tool…</option>;
 }
 
 const TITLES: Record<string, string> = {
@@ -65,8 +65,8 @@ export function AddHarnessDialog({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-harness-title">
       <div className="modal">
-        <h2 id="add-harness-title">Add harness</h2>
-        <p className="muted">A harness is a program that drives the model: its loop, tools and context.</p>
+        <h2 id="add-harness-title">Add an AI tool</h2>
+        <p className="muted">An AI tool (harness) is a program that drives the model: its loop, tools and context.</p>
         {installed.length > 0 ? (
           <div className="add-harness-list" role="radiogroup" aria-label="installed harnesses">
             {installed.map((p) => (

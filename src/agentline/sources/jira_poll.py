@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from agentline import preflight
 from agentline.app import App
 from agentline.integrations.jira import JiraClient
 
@@ -111,7 +112,11 @@ async def poll_once(
         key = str(issue.get("key"))
         dedupe = f"jira:{key}:assigned:{account}:{history_id}"
         payload = {"issue_key": key, "assignee": account, "event": "issue_assigned"}
-        sub = await app.submit(pipeline.name, payload, dedupe_key=dedupe)
+        sub = await preflight.submit_automatic(
+            app, pipeline.name, payload, dedupe, trigger="Jira poll"
+        )
+        if sub is None:  # this computer isn't set up for it: no run (one Problem); the next
+            break  # poll finds the assignment again, since `since` doesn't move
         if sub.created:
             log.info("jira poll: %s assigned to you -> run %s (%s)", key, sub.run_id, pipeline.name)
             created.append(sub.run_id)

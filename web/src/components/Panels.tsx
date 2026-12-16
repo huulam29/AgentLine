@@ -261,7 +261,7 @@ function HarnessFields({
   return (
     <div className="ai-group">
       <label className="field">
-        <span className="field-name">Harness</span>
+        <span className="field-name">AI tool</span>
         <HarnessSelect
           value={harness}
           ai={types.ai}
@@ -270,7 +270,7 @@ function HarnessFields({
         />
         {runner && (
           <span className="help">
-            Uses the low-level runner <code>{runner}</code> (Advanced). Picking a harness removes it.
+            Uses the low-level runner <code>{runner}</code> (Advanced). Picking an AI tool removes it.
           </span>
         )}
       </label>
@@ -285,7 +285,7 @@ function HarnessFields({
         <span className="help">
           {harness || defaults?.harness
             ? `models that ${listFor} can use; or provider:model-id`
-            : `no harness: a model alone makes this a direct ${BUILTIN_HARNESS} call`}
+            : `no AI tool: a model alone makes this a direct ${BUILTIN_HARNESS} call`}
         </span>
       </label>
       <IssueLines issues={aiIssues} />

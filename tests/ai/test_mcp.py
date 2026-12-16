@@ -111,19 +111,28 @@ nodes:
 @pytest.mark.cli_harnesses
 def test_validation_names_and_kinds() -> None:
     cfg = Config.from_dict({"mcp": {"gh": {"command": "npx"}}})
-    ok = validate_spec(parse_spec(SPEC.format(agent="claude-code", servers="gh")), None, cfg)
-    assert ok == []
+    ok = validate_spec(
+        parse_spec(SPEC.format(agent="claude-code", servers="gh")), None, cfg, readiness=True
+    )
+    assert [i for i in ok if "MCP" in i.message] == []
     msgs = [
         i.message
         for i in validate_spec(
-            parse_spec(SPEC.format(agent="claude-code", servers="gh, ghost")), None, cfg
+            parse_spec(SPEC.format(agent="claude-code", servers="gh, ghost")),
+            None,
+            cfg,
+            readiness=True,
         )
     ]
     assert any("unknown MCP server(s) ghost" in m for m in msgs)
     msgs = [
         i.message
-        for i in validate_spec(parse_spec(SPEC.format(agent="llm", servers="gh")), None, cfg)
+        for i in validate_spec(
+            parse_spec(SPEC.format(agent="llm", servers="gh")), None, cfg, readiness=True
+        )
     ]
+    # whether this computer has the servers is setup, not validity (phase 64)
+    assert validate_spec(parse_spec(SPEC.format(agent="llm", servers="ghost")), None, cfg) == []
     assert any("can't use MCP servers" in m for m in msgs)
 
 

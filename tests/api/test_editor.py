@@ -51,7 +51,11 @@ def test_list_and_get(client: TestClient) -> None:
         "pipeline": "ticket-to-eod",
         "nodes": 9,
         "issues": 0,
+        "setup": p["setup"],
     }
+    # valid; Jira's settings aren't set on this computer: that is setup (phase 64)
+    assert p["setup"]["status"] == "needs_setup"
+    assert {i["kind"] for i in p["setup"]["issues"]} == {"integration"}
     r = client.get(f"/api/pipelines/{NAME}")
     body = r.json()
     assert body["source"] == (EXAMPLES / "ticket-to-eod" / "pipeline.yaml").read_text()
@@ -101,7 +105,10 @@ def test_put_model_edits_defaults(client: TestClient, pdir: Path) -> None:
     assert r.status_code == 200 and body["warnings"] == []
     assert body["model"]["defaults"] == {"harness": "nope", "max_turns": 5}
     assert "budget_usd: 5.0\ndefaults:\n  harness: nope\n  max_turns: 5\n\nnodes:" in body["source"]
-    assert any(i["path"] == "defaults" and "nope" in i["message"] for i in body["issues"])
+    assert not any(i["path"] == "defaults" for i in body["issues"])  # valid, but not set up
+    assert any(
+        i["node"] is None and "'nope'" in i["message"] for i in body["model"]["setup"]["issues"]
+    )
     model = body["model"]
     model["defaults"] = None
     r = client.put(

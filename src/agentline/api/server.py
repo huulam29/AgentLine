@@ -55,6 +55,7 @@ from agentline.api.runs import create_runs_router
 from agentline.api.settings import create_settings_router
 from agentline.api.setup import create_setup_router
 from agentline.api.skills import create_skills_router
+from agentline.api.templates import create_templates_router
 from agentline.api.triage import create_triage_router
 from agentline.api.webhooks import create_app
 from agentline.app import App
@@ -252,6 +253,7 @@ def create_server(
     )
     server.include_router(create_jobs_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_feedback_router(app, files), prefix="/api", dependencies=auth)
+    server.include_router(create_templates_router(files), prefix="/api", dependencies=auth)
 
     async def internal_error(request: Request, exc: Exception) -> JSONResponse:
         """Any unhandled error in a request becomes an incident; the client gets its id."""

@@ -366,6 +366,7 @@ def import_pipeline(
         "name": files.name_of(path),
         "pipeline": out["manifest"].get("pipeline"),
         "issues": model.get("issues", []),
+        "setup": model.get("setup"),  # what this computer still needs to run it (preflight)
         "missing": missing(requires, files.config),
         "settings": requires.get("settings") or {},
         "applied": applied,

@@ -624,7 +624,7 @@ export function ChatHarnessBar({
         {showInstructions ? "Hide instructions" : "Instructions"}
       </button>
       <span className="small muted">
-        {msg ?? "The Chat panel and chat apps use this unless you pick another harness in the panel."}
+        {msg ?? "The Chat panel and chat apps use this unless you pick another AI tool in the panel."}
       </span>
       <VisionSelect />
     </div>
@@ -666,7 +666,7 @@ function VisionSelect() {
         ))}
       </select>
       <span className="small muted">
-        {err ?? "Claude Code sees images itself; other harnesses get a transcript read by this."}
+        {err ?? "Claude Code sees images itself; other AI tools get a transcript read by this."}
       </span>
     </span>
   );

@@ -235,7 +235,11 @@ def agent_handler(
     `{{payload.text}}` gets the text as an `## Input` section."""
     assert n.prompt is not None
     defaults = defaults or DefaultsSpec()
-    runner_name, base_params, choice_notes = agent_choice(n, defaults, config)
+    try:
+        runner_name, base_params, choice_notes = agent_choice(n, defaults, config)
+        unset: str | None = None
+    except ValidationError as e:  # not set up on this computer: preflight refuses the start
+        runner_name, base_params, choice_notes, unset = "", {}, {}, str(e)
     max_turns = n.max_turns or defaults.max_turns
 
     async def handler(ctx: StepContext, inputs: dict[str, Any]) -> Any:
@@ -252,6 +256,8 @@ def agent_handler(
     async def one(
         ctx: StepContext, inputs: dict[str, Any], context: dict[str, Any], sfx: str
     ) -> Any:
+        if unset is not None:
+            raise PermanentError(unset)
         runner = registry.get_runner(runner_name)
         prompt = _render(n.prompt or "", context)
         if (
@@ -399,12 +405,17 @@ def llm_router_handler(
 ) -> Handler:
     """An LLM reads the prompt and picks one of the router's edge labels. An answer that
     matches none gets one repair attempt; then the `default` edge if there is one."""
-    res = resolve("builtin", n.model or defaults.model, config)
     choices = [x for x in labels if x != DEFAULT_WHEN]
     has_default = DEFAULT_WHEN in labels
-    assert res.model is not None
+    try:
+        res = resolve("builtin", n.model or defaults.model, config)
+        unset: str | None = None
+    except ValidationError as e:  # not set up on this computer: preflight refuses the start
+        res, unset = None, str(e)
 
     async def handler(ctx: StepContext, inputs: dict[str, Any]) -> Route:
+        if res is None or res.model is None:
+            raise PermanentError(unset or "the llm router has no model")
         runner = registry.get_runner(res.runner)
         prompt = _render(n.prompt or "", template_context(ctx, inputs))
         prompt += LLM_ROUTER_PROMPT.format(labels="\n".join(f"- {x}" for x in choices))
@@ -500,6 +511,8 @@ def wait_handler(n: NodeSpec, registry: Registry) -> Handler:
 def compile_pipeline(spec: PipelineSpec, registry: Registry, config: Config | None = None) -> Graph:
     g = Graph(spec.name, spec.budget_usd)
     g.meta["spec"] = spec
+    g.meta["config"] = config  # what agentline.preflight checks a start against
+    g.meta["registry"] = registry
     pipe = {"name": spec.name, "dir": str(Path(spec.base_dir).resolve())}
     from agentline.pipeline.start import input_kind, start_node
 

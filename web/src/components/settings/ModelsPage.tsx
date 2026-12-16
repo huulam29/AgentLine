@@ -191,7 +191,7 @@ function SourceGroup({
         </span>
         <span className="muted small">
           {models.length} model{models.length === 1 ? "" : "s"}
-          {subscription ? " · Claude Code harness only" : ""}
+          {subscription ? " · used through Claude Code only" : ""}
         </span>
         <div className="source-menu">
           <button
