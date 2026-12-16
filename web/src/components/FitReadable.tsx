@@ -12,7 +12,7 @@ export function FitReadable({ fitKey }: { fitKey: string }) {
   const height = useStore((s) => s.height);
   const done = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready || width <= 0 || height <= 0 || done.current === fitKey) return;
+    if (!fitKey || !ready || width <= 0 || height <= 0 || done.current === fitKey) return;
     const nodes = flow.getNodes();
     if (!nodes.length) return;
     done.current = fitKey;

@@ -80,6 +80,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const flow = useReactFlow();
   const [base, setBase] = useState<string | null>(null); // the file on disk
   const [model, setModel] = useState<Model | null>(null);
+  const [loadedName, setLoadedName] = useState(""); // the pipeline whose model is shown
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [preview, setPreview] = useState<string>("");
@@ -120,6 +121,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setBase(p.source);
       setPreview(p.source);
       setModel(p.model);
+      setLoadedName(name);
       setIssues(p.model.issues);
       setDirty(false);
       setYaml(null);
@@ -447,7 +449,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                 <Controls showInteractive={false} />
                 <GrowingMiniMap />
                 <KeepCenterOnResize />
-                <FitReadable fitKey={name} />
+                <FitReadable fitKey={loadedName} />
               </ReactFlow>
             </div>
             <SidePanel
