@@ -6,7 +6,9 @@ saves raw text. Both save even when the pipeline is invalid and report its issue
 
 Routes (all under `/api`):
 - `GET  /pipelines`                      list `*.yaml` (recursively): name, path, pipeline, issues
-- `GET  /pipelines/{name}`               `{name, path, source, model}`
+                                         (structural), setup (this computer's preflight)
+- `GET  /pipelines/{name}`               `{name, path, source, model, setup}`
+- `GET  /pipelines/{name}/preflight`     `{status: ready | needs_setup | invalid, issues}`
 - `PUT  /pipelines/{name}/source`        `{source}` -> `{name, source, model, issues}`
 - `PUT  /pipelines/{name}/model`         `{model, base_source}` -> `{source, model, warnings,
                                          issues}`; 409 when the file changed since `base_source`
@@ -302,9 +304,30 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                     "pipeline": m.get("name"),
                     "nodes": len(m["nodes"]),
                     "issues": len(m["issues"]),
+                    "setup": m.get("setup"),  # this computer's preflight (phase 64)
                 }
             )
         return {"dir": str(files.root), "pipelines": items}
+
+    # before GET /pipelines/{name:path}, which would match ".../preflight" too
+    @router.get("/pipelines/{name:path}/preflight")
+    def get_preflight(name: str) -> dict[str, Any]:
+        """What this computer still needs before the pipeline can run: `{name, pipeline,
+        valid, status: ready | needs_setup | invalid, issues: [{node, kind, message, fix}]}`."""
+        path = files.resolve(name)
+        if not path.is_file() and files.resolve(f"{name}/preflight").is_file():
+            return get_pipeline(f"{name}/preflight")  # a pipeline file named preflight.yaml
+        if not path.is_file():
+            raise HTTPException(404, f"no pipeline {name!r}")
+        m = files.model(_read(path), path)
+        setup = m.get("setup") or {"status": "invalid", "issues": []}
+        return {
+            "name": files.name_of(path),
+            "pipeline": m.get("name"),
+            "valid": not m["issues"],
+            "structure_issues": len(m["issues"]),
+            **setup,
+        }
 
     @router.get("/pipelines/{name:path}")
     def get_pipeline(name: str) -> dict[str, Any]:
@@ -316,7 +339,8 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
             "name": files.name_of(path),
             "path": path.relative_to(files.root).as_posix(),
             "source": source,
-            "model": files.model(source, path),
+            "model": (model := files.model(source, path)),
+            "setup": model.get("setup"),
         }
 
     @router.delete("/pipelines/{name:path}")

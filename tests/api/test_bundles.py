@@ -115,7 +115,9 @@ def test_import_reports_missing_then_adds_settings(
     body = r.json()
     assert body["name"] == "review/pipeline" and body["applied"] == []
     assert body["missing"]["models"] == ["small"] and body["missing"]["mcp"] == ["gh"]
-    assert body["issues"]  # unknown model / MCP server until the settings exist
+    assert body["issues"] == []  # valid: the missing settings are setup, not validity
+    needs = body["setup"]["issues"]  # unknown model / MCP server until the settings exist
+    assert body["setup"]["status"] == "needs_setup" and {i["kind"] for i in needs} >= {"mcp"}
     if not WINDOWS:  # no executable bit there
         assert (pipelines2 / "review/scripts/lint.sh").stat().st_mode & 0o111
     assert c2.post("/api/import", content=data).status_code == 409

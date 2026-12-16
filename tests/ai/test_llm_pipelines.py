@@ -168,16 +168,21 @@ def test_defaults_are_a_pair() -> None:
 
 
 @pytest.mark.cli_harnesses
-def test_claude_code_with_openrouter_model_is_a_validation_error(tmp_path: Path) -> None:
+def test_claude_code_with_openrouter_model_is_a_setup_problem(tmp_path: Path) -> None:
     cfg = config("https://or.test/v1")
     spec = parse_spec(PIPELINE.format(plan_model="model: cheap"))
-    issues = [str(i) for i in validate_spec(spec, default_registry(cfg), cfg)]
+    assert validate_spec(spec, default_registry(cfg), cfg) == []  # valid: a setup problem
+    issues = [str(i) for i in validate_spec(spec, default_registry(cfg), cfg, readiness=True)]
     assert any(
         "nodes.plan" in i and "Claude Code uses Anthropic models only" in i and ":12:" in i
         for i in issues
     ), issues
     ok = parse_spec(PIPELINE.format(plan_model="model: opus"))
-    assert validate_spec(ok, default_registry(cfg), cfg) == []
+    assert not [
+        i
+        for i in validate_spec(ok, default_registry(cfg), cfg, readiness=True)
+        if "Anthropic models only" in i.message
+    ]
 
 
 def test_spec_errors_for_agent_fields() -> None:

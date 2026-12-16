@@ -411,10 +411,18 @@ class ScheduleLoop:
         return due[-1:]
 
     def _submit(self, sp: ScheduledPipeline, t: datetime) -> None:
+        from agentline import preflight
+
         iso = fire_iso(t)
-        sub = self.app.submit_sync(
-            sp.name, {"scheduled_for": iso, "pipeline": sp.name}, dedupe_key(sp.name, t)
+        sub = preflight.submit_automatic_sync(
+            self.app,
+            sp.name,
+            {"scheduled_for": iso, "pipeline": sp.name},
+            dedupe_key(sp.name, t),
+            trigger="schedule",
         )
+        if sub is None:  # this computer isn't set up for it: this fire time is skipped and
+            return  # one Problem names what to set up (agentline.preflight)
         self.submitted.append((sp.name, iso, sub.created))
         if sub.created:
             log.info("schedule: submitted %s for %s (run %s)", sp.name, iso, sub.run_id)

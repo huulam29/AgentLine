@@ -265,13 +265,31 @@ def validate_text(
     registry: Any = None,
     config: Any = None,
 ) -> list[dict[str, Any]]:
-    """Issues from `parse_spec` + `validate_spec`, mapped to `node_id` / `edge_indexes`."""
+    """Issues from `parse_spec` + `validate_spec` (structure only), mapped to `node_id` /
+    `edge_indexes`."""
+    return _check_text(text, model, path=path, base_dir=base_dir, registry=registry, config=config)[
+        0
+    ]
+
+
+def _check_text(
+    text: str,
+    model: dict[str, Any],
+    *,
+    path: Path | None = None,
+    base_dir: Path | None = None,
+    registry: Any = None,
+    config: Any = None,
+    setup: bool = False,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """(structural issues, setup status or None when the text doesn't parse)."""
     from agentline.pipeline.validate import validate_spec
 
     if registry is None:
         from agentline.builtins import default_registry
 
         registry = default_registry(config)
+    status: dict[str, Any] | None = None
     try:
         spec = parse_spec(text, path=path, base_dir=base_dir)
     except SpecError as e:
@@ -280,7 +298,12 @@ def validate_text(
         issues = validate_spec(spec, registry, config)
         parse_phase = False
         line_nodes = {n.line: n.id for n in spec.nodes.values() if n.line}
-    return [_issue_dict(i, model, parse_phase=parse_phase, line_nodes=line_nodes) for i in issues]
+        if setup:
+            from agentline import preflight
+
+            status = preflight.status(preflight.check(spec, config, registry))
+    dicts = [_issue_dict(i, model, parse_phase=parse_phase, line_nodes=line_nodes) for i in issues]
+    return dicts, status
 
 
 def to_model(
@@ -294,17 +317,22 @@ def to_model(
 ) -> dict[str, Any]:
     """JSON graph model of a pipeline: `{name, version, description, trigger, budget_usd,
     nodes: [{id, type, fields}], edges: [{src, dst, when?, max_loops?, on_exhausted?,
-    chain_index}], issues: [...]}`. Never raises: broken YAML gives an empty graph plus issues."""
+    chain_index}], issues: [...], setup}`. Never raises: broken YAML gives an empty graph plus
+    issues. `issues` are structural (what makes the pipeline invalid); `setup` is what this
+    computer still needs to run it (agentline.preflight: `{status: ready | needs_setup,
+    issues: [{node, kind, message, fix}]}`), None when it isn't checked or doesn't parse."""
     try:
         doc = load_document(text)
     except YAMLError:
         doc = None
     migrate_doc(doc)
     model = _model_from_doc(doc)
-    model["issues"] = (
-        validate_text(text, model, path=path, base_dir=base_dir, registry=registry, config=config)
+    model["issues"], model["setup"] = (
+        _check_text(
+            text, model, path=path, base_dir=base_dir, registry=registry, config=config, setup=True
+        )
         if validate
-        else []
+        else ([], None)
     )
     return model
 

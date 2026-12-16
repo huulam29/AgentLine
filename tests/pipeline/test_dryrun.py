@@ -124,14 +124,16 @@ def test_shipped_templates_dry_run(template: str) -> None:
 
 def test_dry_run_needs_no_harness_on_a_fresh_install(tmp_path: Path) -> None:
     """A fresh install has no claude-code harness and no model: a dry run still works (every
-    agent is a stub), while a real build of the same pipeline refuses."""
+    agent is a stub). A real build loads too (phase 64); preflight names the harness."""
     import shutil
 
-    from agentline.pipeline import SpecError, build_pipeline
+    from agentline import preflight
+    from agentline.pipeline import build_pipeline
 
     src = FACTORY.parents[1] / "ticket-to-eod"
-    with pytest.raises(SpecError, match="isn't set up"):
-        build_pipeline(load_spec(src / "pipeline.yaml"), default_registry())
+    built = build_pipeline(load_spec(src / "pipeline.yaml"), default_registry())
+    needs = preflight.check(built.spec, None, default_registry())
+    assert any(i.kind == "harness" and "Claude Code" in i.message for i in needs)
     pipelines = tmp_path / "pipelines"
     shutil.copytree(src, pipelines / "eod")
     app = App(SqliteLedger(tmp_path / "l.db"))
