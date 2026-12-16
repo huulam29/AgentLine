@@ -142,6 +142,8 @@
   --size-field-min: 240px; /* a settings field column */
   --size-search: 320px;
   --size-cost-card: 200px;
+  --size-home-card: 300px; /* a pipeline or template card on the home page */
+  --size-home: 1080px; /* the home page's width */
   --size-cost-col: 260px;
   --size-problem-list-min: 280px;
   --size-problem-list-max: 380px;

@@ -1,24 +1,22 @@
-// First-run setup (api/setup.py), in two steps: 1. connect a model API: the same steps as
-// Settings > Models > Add models (AddModelsFlow), 2. pick the harness the Chat uses and its model. Shown on the first run and
-// whenever no harness can run, in the browser and in the Mac app; each step can be skipped,
-// and Settings > General opens it again (OPEN_SETUP_EVENT).
+// First-run setup (api/setup.py), one step since phase 66: "Connect an AI provider", the same
+// steps as Settings > Models > Add models (AddModelsFlow). The AI tool (harness) the Chat uses is
+// picked silently (lib/setup.ts defaultChoice: the built-in one when it can run) and stays
+// changeable in Settings > AI tools. Then it offers the starter pipeline's Start run. Shown on the
+// first run and whenever no AI tool can run, in the browser and in the Mac app; it can be
+// skipped, and Settings > General opens it again (OPEN_SETUP_EVENT).
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { modelGroups, sourceTitle } from "../lib/models";
-import {
-  OPEN_SETUP_EVENT,
-  firstStep,
-  harnessModelOptions,
-  sourcesNextLabel,
-  suggestedHarness,
-  type SetupStep,
-} from "../lib/setup";
-import type { Settings as SettingsData, SetupHarness, SetupStatus } from "../types";
+import { OPEN_SETUP_EVENT, connected, defaultChoice, needsChoice, type SetupStep } from "../lib/setup";
+import { findStarter, suggestName, takenNames } from "../lib/templates";
+import type { Settings as SettingsData, SetupStatus } from "../types";
 import { AddModelsFlow } from "./settings/AddModelsDialog";
+
+const STARTER = "summarize-and-approve";
 
 export function SetupDialog({ onDone }: { onDone: () => void }) {
   const [status, setStatus] = useState<SetupStatus | null>(null);
-  const [step, setStep] = useState<SetupStep>("sources");
+  const [step, setStep] = useState<SetupStep>("connect");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +33,7 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
       .then((s) => {
         setStatus(s);
         if (force || s.needs_setup) {
-          setStep(force ? "sources" : firstStep(s)); // asked for again: from the start
+          setStep("connect");
           setOpen(true);
         }
       })
@@ -47,25 +45,22 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
     return () => window.removeEventListener(OPEN_SETUP_EVENT, again);
   }, []);
 
-  // step 1 shows the Add models steps, which work on the settings
   const reloadSettings = () =>
     api
       .settings()
       .then(setSettings)
       .catch(() => setSettings(null));
   useEffect(() => {
-    if (open && step === "sources") void reloadSettings();
+    if (open && step === "connect") void reloadSettings();
   }, [open, step]);
 
   if (!open || !status) return null;
 
-  const run = async (id: string, op: () => Promise<SetupStatus>): Promise<SetupStatus | null> => {
+  const run = async <T,>(id: string, op: () => Promise<T>): Promise<T | null> => {
     setBusy(id);
     setError(null);
     try {
-      const s = await op();
-      setStatus(s);
-      return s;
+      return await op();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
       return null;
@@ -74,18 +69,26 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
     }
   };
 
-  /** A source connected or its models added: refresh what step 1 lists and what step 2 offers. */
-  const changed = () => {
-    void reloadSettings();
-    void run("sources", () => api.setup());
+  /** Save the AI tool the Chat uses without asking, then show "You're connected". */
+  const finish = async (s: SetupStatus) => {
+    if (needsChoice(s)) {
+      const d = defaultChoice(s);
+      if (!d) return;
+      const saved = await run("choice", () => api.setupChoice(d.harness.id, d.model || undefined));
+      if (!saved) return;
+      setStatus(saved);
+      onDone();
+    }
+    setStep("done");
   };
 
-  const use = async (h: SetupHarness, model: string) => {
-    const s = await run(h.id, () => api.setupChoice(h.id, model || undefined));
-    if (s) {
-      onDone();
-      setOpen(false);
-    }
+  /** A provider connected or its models added: refresh, and move on once an AI tool can run. */
+  const changed = async (advance: boolean) => {
+    void reloadSettings();
+    const s = await run("sources", () => api.setup());
+    if (!s) return;
+    setStatus(s);
+    if (advance && defaultChoice(s)) await finish(s);
   };
 
   const skipAll = async () => {
@@ -93,21 +96,30 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
     setOpen(false);
   };
 
+  const tryStarter = async () => {
+    const name = await run("starter", async () => {
+      const list = (await api.pipelines()).pipelines;
+      const have = findStarter(list, STARTER);
+      if (have) return have.name;
+      return (await api.createFromTemplate(STARTER, suggestName(STARTER, takenNames(list)))).name;
+    });
+    if (!name) return;
+    setOpen(false);
+    onDone();
+    window.location.hash = "/runs/new";
+  };
+
+  const choice = defaultChoice(status);
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="setup-title">
       <div className="modal" ref={modal}>
-        <p className="setup-steps small muted" aria-label="setup steps">
-          <span className={step === "sources" ? "on" : undefined}>1. Model API</span>
-          <span aria-hidden="true"> · </span>
-          <span className={step === "harness" ? "on" : undefined}>2. Harness</span>
-        </p>
-        {step === "sources" ? (
+        {step === "connect" ? (
           <>
-            <h2 id="setup-title">Connect a model API?</h2>
+            <h2 id="setup-title">Connect an AI provider</h2>
             <p className="muted">
-              Connect a model source (one is enough): an API key, your Claude login or a model running on this
-              computer, then pick its models. Keys go to this computer&apos;s secrets file and are never shown again.
-              You can skip this and add them later in Settings → Models.
+              Agentline needs an AI to do the work. Sign in with your Claude subscription, paste an API key from
+              OpenRouter, Anthropic or OpenAI, or use Ollama on this computer. One is enough. Keys stay on this
+              computer and are never shown again.
             </p>
             {settings ? (
               <>
@@ -120,9 +132,9 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
                     start={{}}
                     onApplied={(r) => {
                       setSettings(r);
-                      changed();
+                      void changed(true);
                     }}
-                    onReload={changed}
+                    onReload={() => void changed(false)}
                     onClose={() => setFlow((n) => n + 1)}
                   />
                 </div>
@@ -132,41 +144,43 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
             )}
           </>
         ) : (
-          <>
-            <h2 id="setup-title">Which harness should the Chat use?</h2>
+          <div className="setup-done">
+            <h2 id="setup-title">You&apos;re connected</h2>
             <p className="muted">
-              A harness drives the model: its loop, tools and context. <strong>Built-in</strong> needs only an API key
-              from step 1. Claude Code, Codex and Aider are programs you install. Agent nodes can pick their own
-              harness later.
+              {choice
+                ? `The Chat and new pipelines use ${choice.harness.title}${choice.model ? ` with ${choice.model}` : ""}. `
+                : ""}
+              You can change the AI tool and models in Settings.
             </p>
-            {status.harnesses.map((h) => (
-              <HarnessCard
-                key={h.id}
-                harness={h}
-                suggested={h.id === suggestedHarness(status)}
-                saved={status.choice?.harness === h.id ? status.choice.model : undefined}
-                busy={busy === h.id}
-                onUse={(m) => void use(h, m)}
-                onCheck={() => void run(h.id, () => api.setup())}
-                onBack={() => setStep("sources")}
-              />
-            ))}
-          </>
+            <p>
+              Try the starter pipeline: paste some text, an AI summarizes it, and you approve the summary.
+            </p>
+          </div>
         )}
         {error && <p className="issue">{error}</p>}
         <div className="modal-foot">
-          <button type="button" disabled={busy !== null} onClick={() => void skipAll()}>
-            {status.ready && !status.needs_setup ? "Close" : "Skip setup for now"}
-          </button>
-          <span className="grow" />
-          {step === "sources" ? (
-            <button type="button" className="primary" onClick={() => setStep("harness")}>
-              {sourcesNextLabel(status)}
-            </button>
+          {step === "connect" ? (
+            <>
+              <button type="button" disabled={busy !== null} onClick={() => void skipAll()}>
+                {status.ready && !status.needs_setup ? "Close" : "Skip for now"}
+              </button>
+              <span className="grow" />
+              {connected(status) && choice && (
+                <button type="button" className="primary" disabled={busy !== null} onClick={() => void finish(status)}>
+                  Continue
+                </button>
+              )}
+            </>
           ) : (
-            <button type="button" onClick={() => setStep("sources")}>
-              Back
-            </button>
+            <>
+              <button type="button" disabled={busy !== null} onClick={() => setOpen(false)}>
+                Close
+              </button>
+              <span className="grow" />
+              <button type="button" className="primary" disabled={busy !== null} onClick={() => void tryStarter()}>
+                {busy === "starter" ? "Opening…" : "Try the starter pipeline"}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -192,61 +206,5 @@ function ConnectedSources({ data }: { data: SettingsData }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function HarnessCard({
-  harness: h,
-  suggested,
-  saved,
-  busy,
-  onUse,
-  onCheck,
-  onBack,
-}: {
-  harness: SetupHarness;
-  suggested: boolean;
-  /** the model saved for this harness, when it is the Chat's current choice */
-  saved?: string | null;
-  busy: boolean;
-  onUse: (model: string) => void;
-  onCheck: () => void;
-  onBack: () => void;
-}) {
-  const options = harnessModelOptions(h);
-  const [model, setModel] = useState(saved ?? h.model ?? options[0]?.value ?? "");
-  return (
-    <div className={`setup-card ${h.available ? "ok" : ""}`}>
-      <div className="setup-head">
-        <strong>{h.title}</strong>
-        {h.available && <span className="badge">{suggested ? "suggested" : "ready"}</span>}
-      </div>
-      <p className="small muted">{h.description}</p>
-      <p className="small">{h.hint}</p>
-      {h.available ? (
-        <div className="setup-key">
-          {options.length > 0 && (
-            <select value={model} aria-label={`model for ${h.title}`} onChange={(e) => setModel(e.target.value)}>
-              {options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          )}
-          <button type="button" className={suggested ? "primary" : undefined} disabled={busy} onClick={() => onUse(model)}>
-            {h.configured === false ? "Add and use for the Chat" : "Use for the Chat"}
-          </button>
-        </div>
-      ) : h.cli ? (
-        <button type="button" disabled={busy} onClick={onCheck}>
-          Check again
-        </button>
-      ) : (
-        <button type="button" onClick={onBack}>
-          Back to step 1
-        </button>
-      )}
-    </div>
   );
 }
