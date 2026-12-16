@@ -6,6 +6,7 @@ import { formatTime } from "../lib/runs";
 import {
   lastRuns,
   nameProblem,
+  slugName,
   suggestName,
   takenNames,
   templateCards,
@@ -259,7 +260,10 @@ function NameForm({
   useEffect(() => {
     input.current?.select();
   }, []);
-  const problem = nameProblem(name, taken);
+  // spaces and other characters are fine to type: the pipeline gets the name as a slug
+  const slug = slugName(name);
+  const problem = name.trim() ? nameProblem(slug, taken) : nameProblem("", taken);
+  const shown = error ?? (name.trim() && problem ? problem : null);
   return (
     <form
       className="template-name"
@@ -269,7 +273,7 @@ function NameForm({
         setBusy(true);
         setError(null);
         try {
-          const r = await api.createFromTemplate(card.name, name.trim());
+          const r = await api.createFromTemplate(card.name, slug);
           onCreated(r.name);
         } catch (err) {
           setError(errText(err));
@@ -283,16 +287,39 @@ function NameForm({
       </p>
       <p className="muted">{card.description}</p>
       <label className="field">
-        <span className="field-name">Name your pipeline</span>
-        <input ref={input} value={name} onChange={(e) => setName(e.target.value)} aria-label="pipeline name" />
-        <span className="help">Letters, digits, '-', '_' or '.'</span>
+        <span className="field-name" id="pipeline-name-label">
+          Name your pipeline
+        </span>
+        <input
+          ref={input}
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(null);
+          }}
+          aria-labelledby="pipeline-name-label"
+          aria-describedby="pipeline-name-help"
+          aria-invalid={shown ? true : undefined}
+        />
+        <span className="help" id="pipeline-name-help">
+          {shown ? (
+            <span className="issue" role="alert">
+              {shown}
+            </span>
+          ) : slug && slug !== name.trim() ? (
+            <>
+              It will be saved as <code>{slug}</code>.
+            </>
+          ) : (
+            "Use letters, numbers and dashes, like my-summaries. Spaces become dashes."
+          )}
+        </span>
       </label>
-      {error && <p className="issue">{error}</p>}
       <div className="modal-foot">
         <button type="button" onClick={onBack} disabled={busy}>
           Back
         </button>
-        <button type="submit" className="primary" disabled={busy || !!problem}>
+        <button type="submit" className="primary" disabled={busy}>
           {busy ? "Creating…" : "Create"}
         </button>
       </div>

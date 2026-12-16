@@ -52,3 +52,23 @@ def test_create_refuses_bad_names_and_unknown_templates(tmp_path: Path) -> None:
     assert bad.status_code == 422
     assert c.post("/api/templates/nope/create", json={"name": "x"}).status_code == 404
     assert list(pipelines.iterdir()) == []
+
+
+def test_list_says_whether_each_template_can_run_here(tmp_path: Path, monkeypatch) -> None:
+    for k in ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "GITHUB_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    c, _ = client(tmp_path)
+    items = {t["name"]: t for t in c.get("/api/templates").json()}
+    for t in items.values():
+        assert t["ready"] in (True, False, None)
+        assert set(t["missing"]) <= set(t["needs"]) | {"an AI provider"}
+    nightly = items.get("nightly-tests")
+    if nightly is not None:  # Jira not set: the gallery says so, live
+        assert nightly["ready"] is False and "Jira" in nightly["missing"]
+
+    monkeypatch.setenv("JIRA_BASE_URL", "https://example.atlassian.net")
+    monkeypatch.setenv("JIRA_EMAIL", "a@example.com")
+    monkeypatch.setenv("JIRA_API_TOKEN", "x")
+    items = {t["name"]: t for t in c.get("/api/templates").json()}
+    if nightly is not None:
+        assert "Jira" not in items["nightly-tests"]["missing"]
