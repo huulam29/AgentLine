@@ -640,7 +640,7 @@ function PipelinePanel({
   );
 }
 
-/** `start:` — which node takes a run's input, and how (Start run popup, chat apps' /run). */
+/** `start:`: which node takes a run's input, and how (Start run popup, chat apps' /run). */
 function StartFields({
   model,
   issues,
