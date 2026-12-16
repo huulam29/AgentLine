@@ -28,6 +28,12 @@ at the start of `serve`, before the ledger opens. The current folder is kept as
 `<home>.before-restore-<time>` (the safety copy). The outcome is written to
 `<home>/restore-result.json`, which the GUI shows once. A restore that fails leaves the data
 folder as it was and drops the staged zip, so the next start doesn't try again.
+
+Restore never trusts the zip (phase 73): entries must be safe relative paths; parts of the data
+folder that belong to a running engine (`restore-pending/`, `restore-result.json`, locks, the
+run marker, mirrors and checkouts) are skipped, so a crafted backup can't stage a second
+restore; and the number of entries, each file's size and the total size are capped, by the
+sizes the zip declares and again by the bytes actually written (a zip-bomb guard).
 """
 
 from __future__ import annotations
@@ -59,6 +65,13 @@ _SKIP_TOP = {
     paths.RESTORE_PENDING,
     paths.RESTORE_RESULT,
 }
+
+
+# Zip-bomb guard: generous for a real data folder, small enough to stop a bomb filling a disk.
+MAX_ENTRIES = 200_000
+MAX_FILE_BYTES = 8 * 1024**3
+MAX_TOTAL_BYTES = 32 * 1024**3
+_CHUNK = 1024 * 1024
 
 
 class BackupError(RuntimeError):
@@ -208,14 +221,74 @@ def create(
     return {**manifest, "path": str(dest), "files": files}
 
 
+def _gib(n: int) -> str:
+    return f"{n / 1024**3:.1f} GiB" if n >= 1024**3 else f"{n / 1024**2:.1f} MiB"
+
+
 def _safe_members(z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
+    """Every entry, after the path and size checks. Sizes are the ones the zip declares; the
+    bytes actually written are counted again while unzipping (`_extract`)."""
+    infos = z.infolist()
+    if len(infos) > MAX_ENTRIES:
+        raise BackupError(f"the backup has too many files ({len(infos)}; at most {MAX_ENTRIES})")
     out = []
-    for info in z.infolist():
+    total = 0
+    for info in infos:
         p = PurePosixPath(info.filename)
-        if p.is_absolute() or ".." in p.parts or "\\" in info.filename or ":" in p.parts[0]:
+        if (
+            not p.parts
+            or p.is_absolute()
+            or ".." in p.parts
+            or "\\" in info.filename
+            or ":" in p.parts[0]
+        ):
             raise BackupError(f"unsafe path in the backup: {info.filename!r}")
+        if info.file_size > MAX_FILE_BYTES:
+            raise BackupError(
+                f"a file in the backup is too large: {info.filename!r} "
+                f"({_gib(info.file_size)}; at most {_gib(MAX_FILE_BYTES)})"
+            )
+        total += info.file_size
+        if total > MAX_TOTAL_BYTES:
+            raise BackupError(f"the backup is too large unpacked (over {_gib(MAX_TOTAL_BYTES)})")
         out.append(info)
     return out
+
+
+def _engine_owned(name: str) -> bool:
+    """A `home/` entry that belongs to a running engine, never to a backup: a staged restore,
+    the last restore's result, locks, the run marker, mirrors, checkouts and probe clones."""
+    parts = PurePosixPath(name).parts
+    return len(parts) >= 2 and parts[0] == "home" and parts[1] in _SKIP_TOP
+
+
+class _Budget:
+    """Counts the bytes actually written while unzipping, whatever the zip declared."""
+
+    def __init__(self) -> None:
+        self.total = 0
+
+    def copy(self, src: Any, dst: Any, name: str) -> None:
+        written = 0
+        while chunk := src.read(_CHUNK):
+            written += len(chunk)
+            self.total += len(chunk)
+            if written > MAX_FILE_BYTES:
+                raise BackupError(f"a file in the backup is too large unpacked: {name!r}")
+            if self.total > MAX_TOTAL_BYTES:
+                raise BackupError(
+                    f"the backup is too large unpacked (over {_gib(MAX_TOTAL_BYTES)})"
+                )
+            dst.write(chunk)
+
+
+def _unique(path: Path) -> Path:
+    if not path.exists():
+        return path
+    n = 2
+    while path.with_name(f"{path.name}-{n}").exists():
+        n += 1
+    return path.with_name(f"{path.name}-{n}")
 
 
 def read_manifest(zip_path: str | Path) -> dict[str, Any]:
@@ -244,16 +317,20 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
             raise BackupError(f"stop the engine first: {e}") from None
         lock.release()
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
-    staging = home.with_name(f"{home.name}.restoring-{stamp}")
-    shutil.rmtree(staging, ignore_errors=True)
+    staging = _unique(home.with_name(f"{home.name}.restoring-{stamp}"))
     staging.mkdir(parents=True)
     external: list[dict[str, str]] = []
     previous: Path | None = None
+    skipped = 0
+    budget = _Budget()
     try:
         with zipfile.ZipFile(zip_path) as z:
             for info in _safe_members(z):
                 name = info.filename
                 if name == MANIFEST or info.is_dir():
+                    continue
+                if _engine_owned(name):
+                    skipped += 1
                     continue
                 if name.startswith("home/"):
                     target = staging / name[len("home/") :]
@@ -263,7 +340,7 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(info) as src, open(target, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
+                    budget.copy(src, dst, name)
         for kind in ("ledger", "config", "pipelines"):
             part = manifest.get(kind) or {}
             entry = str(part.get("entry") or "")
@@ -284,7 +361,7 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
             with contextlib.suppress(OSError):
                 os.chmod(staging / paths.SECRETS, 0o600)
         if home.exists():
-            previous = home.with_name(f"{home.name}.before-restore-{stamp}")
+            previous = _unique(home.with_name(f"{home.name}.before-restore-{stamp}"))
             os.replace(home, previous)
         os.replace(staging, home)
     except BaseException:
@@ -295,6 +372,11 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
         shutil.rmtree(staging, ignore_errors=True)
         raise
     notes = list(manifest.get("notes") or [])
+    if skipped:
+        notes.append(
+            f"Skipped {skipped} file(s) that belong to a running engine "
+            "(a staged restore, locks or checkouts), not to a backup."
+        )
     return {
         "home": str(home),
         "previous": str(previous) if previous else None,
