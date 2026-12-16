@@ -28,6 +28,15 @@ each one gets an `infrastructure` record without a model call (`triage_incidents
 report from the incident and the same GitHub card / auto-report. They and the infrastructure
 verdicts on runs are listed on App reports (`app_reports`), not on Problems (decision 64).
 
+Known configuration failures are classified here without a model call (`classify_locally`):
+a missing env var / key (MissingCredentials), a harness, model or key that isn't set up, an
+unknown pipeline, a pipeline that doesn't validate, and HTTP 401/403 from an integration. They
+get a verdict, a plain summary and a `fix` naming the setting, at once and at no cost.
+
+A model triage has an overall timeout (`AGENTLINE_TRIAGE_TIMEOUT`, default 180 s): a record
+never stays "running"; it ends "failed" with the reason in `error`. A "running" record left by
+an engine that stopped mid-triage counts as failed after that time (`is_stale`).
+
 Records: `$AGENTLINE_HOME/triage/<id>.json` (and `state.json`: when automatic triage began).
 """
 
@@ -58,12 +67,155 @@ MAX_FILE = 12_000
 MAX_LESSON = 300
 DEFAULT_LABELS = ("agentline", "triage")
 LOOP_INTERVAL = 10.0
+TIMEOUT_ENV = "AGENTLINE_TRIAGE_TIMEOUT"
+DEFAULT_TIMEOUT = 180.0
 _GITHUB_MARK = "agentline-triage"
 
 
 def triage_dir() -> Path:
     home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
     return home / "triage"
+
+
+def triage_timeout() -> float:
+    try:
+        value = float(os.environ.get(TIMEOUT_ENV) or DEFAULT_TIMEOUT)
+    except ValueError:
+        value = DEFAULT_TIMEOUT
+    return value if value > 0 else DEFAULT_TIMEOUT
+
+
+def is_stale(rec: dict[str, Any]) -> bool:
+    """A "running" record nobody is working on any more (the engine stopped mid-triage)."""
+    if rec.get("status") != "running" or rec.get("key") in _inflight:
+        return False
+    return time.time() - float(rec.get("updated_at") or 0) > triage_timeout() + 60
+
+
+def _unstale(rec: dict[str, Any]) -> dict[str, Any]:
+    if is_stale(rec):
+        rec = {
+            **rec,
+            "status": "failed",
+            "error": "triage was interrupted (the engine stopped); click Triage to try again",
+        }
+    return rec
+
+
+# -- deterministic failures: no model call ----------------------------------------------------
+_ENV_NAME = r"[A-Z][A-Z0-9]*_[A-Z0-9_]+"
+_SERVICES = (  # (url/text hint, shown name, key to check)
+    ("github", "GitHub", "GITHUB_TOKEN"),
+    ("atlassian", "Jira", "JIRA_API_TOKEN"),
+    ("jira", "Jira", "JIRA_API_TOKEN"),
+    ("slack", "Slack", "SLACK_BOT_TOKEN"),
+    ("telegram", "Telegram", "TELEGRAM_BOT_TOKEN"),
+    ("discord", "Discord", "DISCORD_BOT_TOKEN"),
+)
+
+
+def _key_place(name: str) -> str:
+    if name == "GITHUB_TOKEN":
+        return "Settings → General → GitHub (or GITHUB_TOKEN under Settings → General → Other keys)"
+    return f"{name} under Settings → General → Other keys"
+
+
+def classify_locally(error: str) -> dict[str, str] | None:
+    """{verdict, summary, reasoning, fix} for a failure whose cause is plain from its error
+    text (a setting to set or fix), else None (the Chat's model triages it)."""
+    text = " ".join((error or "").split())
+    if not text:
+        return None
+    low = text.lower()
+
+    def out(verdict: str, summary: str, fix: str) -> dict[str, str]:
+        return {
+            "verdict": verdict,
+            "summary": summary,
+            "reasoning": f"How to fix: {fix}\n\nRecognised without a model call from the"
+            f" error: {text[:300]}",
+            "fix": fix,
+        }
+
+    if m := re.search(r"(?:model|anthropic) API (401|403)\b", text):
+        return out(
+            "external",
+            f"The model provider refused the key (HTTP {m.group(1)}).",
+            "Check the key under Settings → Models (the source's menu, Change key): it may be"
+            " wrong, expired or out of credit. Then retry the step.",
+        )
+    if m := re.search(rf"runner: ({_ENV_NAME}) is not set", text):
+        return out(
+            "external",
+            f"The model's key {m.group(1)} isn't set.",
+            f"Add {m.group(1)} under Settings → Models (the source's menu, Change key),"
+            " then retry the step.",
+        )
+    if m := re.search(
+        rf"((?:{_ENV_NAME})(?:(?:,| and| or) {_ENV_NAME})*) (?:is|are) not set"
+        rf"|((?:{_ENV_NAME})(?:(?:,| and| or) {_ENV_NAME})*) must be set",
+        text,
+    ):
+        names = re.findall(_ENV_NAME, m.group(1) or m.group(2))
+        shown = " and ".join(names)
+        places = "; ".join(_key_place(n) for n in names)
+        return out(
+            "external",
+            f"The run stopped because {shown} {'is' if len(names) == 1 else 'are'} not set.",
+            f"Set {places}, then retry the step.",
+        )
+    if m := re.search(r"harness '([^']+)' isn't set up", text):
+        return out(
+            "external",
+            f"The harness {m.group(1)} isn't set up on this computer.",
+            f"Add {m.group(1)} under Settings → Harnesses, or pick a harness that is set up for"
+            " this step in the editor. Then retry the step.",
+        )
+    if m := re.search(r"unknown harness '([^']+)'", text):
+        return out(
+            "external",
+            f"The pipeline names a harness that doesn't exist ({m.group(1)}).",
+            "Pick a harness from Settings → Harnesses for this step in the editor, then start"
+            " a new run.",
+        )
+    if re.search(
+        r"needs a model|unknown model|uses unknown provider|can't use model|no model \(set",
+        low,
+    ):
+        return out(
+            "external",
+            "The step has no usable model.",
+            "Add or connect a model under Settings → Models and pick it for this step (or as the"
+            " pipeline default) in the editor. Then retry the step.",
+        )
+    if m := re.search(r"unknown (?:flow|pipeline) '([^']+)'", text):
+        return out(
+            "external",
+            f"The pipeline {m.group(1)} isn't loaded.",
+            f"Check that {m.group(1)} is in the pipelines folder and validates in the editor,"
+            " then start a new run.",
+        )
+    if re.match(r"(?:SpecError|ValidationError): ", text) or "doesn't validate" in low:
+        return out(
+            "ai-instruction",
+            "The pipeline doesn't validate, so the run couldn't go on.",
+            "Open the pipeline in the editor, fix the problems Validate lists, then start a"
+            " new run.",
+        )
+    if m := re.search(r"-> HTTP (401|403)\b", text):
+        service, key = "The service", ""
+        for hint, name, env in _SERVICES:
+            if hint in low:
+                service, key = name, env
+                break
+        check = _key_place(key) if key else "its key under Settings → General → Other keys"
+        return out(
+            "external",
+            f"{service} refused the credentials (HTTP {m.group(1)}).",
+            f"Check {check}: it may be wrong, expired or missing a permission. Then retry the"
+            " step.",
+        )
+    return None
 
 
 # -- GitHub reporting config ------------------------------------------------------------------
@@ -136,7 +288,7 @@ class TriageStore:
 
     def get(self, tid: str) -> dict[str, Any] | None:
         try:
-            return dict(json.loads(self._path(tid).read_text(encoding="utf-8")))
+            return _unstale(dict(json.loads(self._path(tid).read_text(encoding="utf-8"))))
         except (KeyError, OSError, ValueError):
             return None
 
@@ -165,7 +317,7 @@ class TriageStore:
             with contextlib.suppress(OSError, ValueError):
                 rec = json.loads(p.read_text(encoding="utf-8"))
                 if isinstance(rec, dict) and (run is None or rec.get("run") == run):
-                    out.append(rec)
+                    out.append(_unstale(rec))
         out.sort(key=lambda r: r.get("created_at", 0), reverse=True)
         return out[:limit]
 
@@ -485,6 +637,8 @@ def _record(f: Failure, manual: bool) -> dict[str, Any]:
         "model": None,
         "cost_usd": 0.0,
         "error": None,
+        "fix": None,  # how to fix it, for a failure classified without a model call
+        "local": False,
         "created_at": now,
         "updated_at": now,
     }
@@ -578,22 +732,44 @@ async def triage(
         if old is not None:
             rec["created_at"] = old.get("created_at", rec["created_at"])
             rec["github"] = old.get("github")
+        first = await asyncio.to_thread(_first_error, app, f)
+        local = classify_locally(first)
+        if local is not None:  # a setting to fix: no model call, no cost
+            ev = await asyncio.to_thread(evidence, app, files, f)
+            rec["pipeline"] = ev["pipeline"]
+            rec["fingerprint"] = fingerprint(f, first)
+            rec.update(local, lesson="", local=True)
+            rec["node"] = f.node
+            got = {"actions": [], "report": {"title": "", "body": ""}}
+            return await _finish(app, files, f, rec, got, store, issues, live, ev["text"])
         ok, why = await asyncio.to_thread(_budget_left, app, f.run_id)
         if not ok:
             rec.update(status="skipped", error=why)
             return store.save(rec)
-        store.save(rec)
         harness, model = _chat_harness()
         rec.update(harness=harness, model=model)
+        store.save(rec)
         ev = await asyncio.to_thread(evidence, app, files, f)
         rec["pipeline"] = ev["pipeline"]
         error_text = ev["text"]
-        rec["fingerprint"] = fingerprint(f, _first_error(app, f) or error_text)
+        rec["fingerprint"] = fingerprint(f, first or error_text)
         prompt = build_prompt(f, ev, chat_instructions.read())
+        limit = triage_timeout()
         try:
-            output, cost = await assistant._ask(files, harness, model, prompt)
+            output, cost = await asyncio.wait_for(
+                assistant._ask(files, harness, model, prompt), limit
+            )
         except assistant.AssistantError as e:
             rec.update(status="failed", error=str(e))
+            return store.save(rec)
+        except TimeoutError:
+            rec.update(
+                status="failed",
+                error=f"triage didn't finish within {limit:g} s ({harness}"
+                + (f" with {model}" if model else "")
+                + " didn't answer); click Triage to try again, or pick another model in"
+                " Chat uses",
+            )
             return store.save(rec)
         rec["cost_usd"] = float(cost or 0.0)
         await asyncio.to_thread(_charge, app, f, rec["cost_usd"])
@@ -604,43 +780,58 @@ async def triage(
             return store.save(rec)
         rec.update({k: got[k] for k in ("verdict", "summary", "reasoning", "lesson")})
         rec["node"] = f.node or got["node"]
-        if rec["verdict"] == "infrastructure":
-            rec["report"] = {
-                "title": got["report"]["title"] or rec["summary"],
-                "body": got["report"]["body"],
-            }
-            rec["report"]["markdown"] = app.redactor.redact(report_markdown(rec, error_text))
-        actions = _with_cards(app, f, rec, got)
-        if files is not None:
-            if live is None:
-                live = assistant.gather_live(files, app, issues)
-            actions = assistant.check_actions(
-                actions, files.root, files.registry, files.config, live
-            )
-        else:
-            actions = [{**a, "issues": []} for a in actions]
-        rec["actions"] = actions
-        rec["status"] = "done"
-        store.save(rec)
-        _link_issue(app, f, rec, issues)
-        cfg = getattr(files, "config", None)
-        if rec["verdict"] == "infrastructure":
-            gh = github_status(cfg)
-            if gh["ready"]:
-                rec["actions"].append(
-                    {
-                        "type": "report_issue",
-                        "triage": rec["id"],
-                        "issues": [],
-                        "why": f"report it on {gh['repo']}",
-                    }
-                )
-                if gh["auto"] and not rec.get("github"):
-                    with contextlib.suppress(Exception):
-                        rec = await asyncio.to_thread(report_github, rec, cfg, store, issues)
-        return store.save(rec)
+        return await _finish(app, files, f, rec, got, store, issues, live, error_text)
     finally:
         _inflight.discard(f.key)
+
+
+async def _finish(
+    app: Any,
+    files: Any,
+    f: Failure,
+    rec: dict[str, Any],
+    got: dict[str, Any],
+    store: TriageStore,
+    issues: Any,
+    live: Any,
+    error_text: str,
+) -> dict[str, Any]:
+    """Cards, checks, the Problems link and GitHub for a record with its verdict."""
+    from agentline import assistant
+
+    if rec["verdict"] == "infrastructure":
+        rec["report"] = {
+            "title": got["report"]["title"] or rec["summary"],
+            "body": got["report"]["body"],
+        }
+        rec["report"]["markdown"] = app.redactor.redact(report_markdown(rec, error_text))
+    actions = _with_cards(app, f, rec, got)
+    if files is not None:
+        if live is None:
+            live = assistant.gather_live(files, app, issues)
+        actions = assistant.check_actions(actions, files.root, files.registry, files.config, live)
+    else:
+        actions = [{**a, "issues": []} for a in actions]
+    rec["actions"] = actions
+    rec["status"] = "done"
+    store.save(rec)
+    _link_issue(app, f, rec, issues)
+    cfg = getattr(files, "config", None)
+    if rec["verdict"] == "infrastructure":
+        gh = github_status(cfg)
+        if gh["ready"]:
+            rec["actions"].append(
+                {
+                    "type": "report_issue",
+                    "triage": rec["id"],
+                    "issues": [],
+                    "why": f"report it on {gh['repo']}",
+                }
+            )
+            if gh["auto"] and not rec.get("github"):
+                with contextlib.suppress(Exception):
+                    rec = await asyncio.to_thread(report_github, rec, cfg, store, issues)
+    return store.save(rec)
 
 
 def _first_error(app: Any, f: Failure) -> str:

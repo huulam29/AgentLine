@@ -529,3 +529,88 @@ def test_live_state_lists_app_reports() -> None:
     assert "APP REPORTS (agentline's own problems; not on Problems):" in text
     assert "t0123456789ab: crash report abc: Crash: SIGTRAP (not reported yet)" in text
     assert "t0123456789ac: run r1 node b: ai-instruction no steps" in text
+
+
+@pytest.mark.parametrize(
+    ("error", "verdict", "in_summary", "in_fix"),
+    [
+        ("MissingCredentials: JIRA_BASE_URL is not set", "external", "JIRA_BASE_URL",
+         "Settings → General → Other keys"),
+        ("MissingCredentials: JIRA_EMAIL and JIRA_API_TOKEN must be set to call Jira", "external",
+         "JIRA_EMAIL and JIRA_API_TOKEN", "JIRA_API_TOKEN under"),
+        ("MissingCredentials: GITHUB_TOKEN must be set to call GitHub", "external", "GITHUB_TOKEN",
+         "Settings → General → GitHub"),
+        ("PermanentError: llm runner: OPENROUTER_API_KEY is not set (add it in Settings)",
+         "external", "OPENROUTER_API_KEY", "Settings → Models"),
+        ("ValidationError: harness 'claude-code' isn't set up: add it under Settings > Harnesses",
+         "external", "claude-code", "Settings → Harnesses"),
+        ("ValidationError: harness 'builtin' (builtin) needs a model", "external", "model",
+         "Settings → Models"),
+        ("ValidationError: unknown flow 'ghost'", "external", "ghost", "pipelines folder"),
+        ("SpecError: p.yaml:3:1: nodes.x: unknown node 'y'", "ai-instruction", "validate",
+         "editor"),
+        ("PermanentApiError: GET https://acme.atlassian.net/rest/api/3/issue/X-1 -> HTTP 401: no",
+         "external", "Jira", "JIRA_API_TOKEN"),
+        ("PermanentError: model API 403 at https://openrouter.ai/api/v1: denied", "external",
+         "refused the key", "Settings → Models"),
+    ],
+)  # fmt: skip
+def test_known_errors_are_classified_without_a_model(
+    error: str, verdict: str, in_summary: str, in_fix: str
+) -> None:
+    got = triage.classify_locally(error)
+    assert got is not None
+    assert got["verdict"] == verdict
+    assert in_summary in got["summary"], got
+    assert in_fix in got["fix"], got
+
+
+def test_unknown_errors_go_to_the_model() -> None:
+    assert triage.classify_locally("RuntimeError: the plan has no steps") is None
+    assert triage.classify_locally("") is None
+
+
+def test_missing_setting_is_triaged_at_once_with_no_model_call(tmp_path: Path) -> None:
+    w = World(tmp_path, error="JIRA_BASE_URL is not set")
+    run_id = w.run()
+    rec = w.triage(run_id)
+    assert w.seen == []  # no model call
+    assert rec["status"] == "done" and rec["verdict"] == "external" and rec["local"] is True
+    assert "JIRA_BASE_URL" in rec["summary"] and "Other keys" in rec["fix"]
+    assert rec["cost_usd"] == 0.0 and rec["harness"] is None
+    assert [a["type"] for a in rec["actions"]] == ["retry"]
+
+
+def test_model_triage_has_an_overall_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import assistant
+
+    async def never(*a: Any, **k: Any) -> Any:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(assistant, "_ask", never)
+    monkeypatch.setenv("AGENTLINE_TRIAGE_TIMEOUT", "0.2")
+    w = World(tmp_path)
+    rec = w.triage(w.run())
+    assert rec["status"] == "failed" and "didn't finish within 0.2 s" in rec["error"]
+    assert w.store.get(rec["id"])["status"] == "failed"
+
+
+def test_a_running_record_left_behind_counts_as_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    monkeypatch.setenv("AGENTLINE_TRIAGE_TIMEOUT", "1")
+    store = triage.TriageStore(tmp_path / "t")
+    rec = {"id": "t0123456789ab", "key": "k", "status": "running", "created_at": 0}
+    store.save(rec)
+    assert store.get("t0123456789ab")["status"] == "running"
+    path = tmp_path / "t" / "t0123456789ab.json"
+    data = json.loads(path.read_text())
+    data["updated_at"] = time.time() - 120
+    path.write_text(json.dumps(data))
+    got = store.get("t0123456789ab")
+    assert got["status"] == "failed" and "interrupted" in got["error"]
+    assert store.list()[0]["status"] == "failed"

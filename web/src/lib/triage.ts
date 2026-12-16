@@ -16,6 +16,10 @@ export interface TriageRecord {
   verdict: Verdict | null;
   summary: string;
   reasoning: string;
+  /** how to fix it, for a failure recognised without a model call (a setting to set) */
+  fix?: string | null;
+  /** classified locally from the error text (no model call, no cost) */
+  local?: boolean;
   lesson: string;
   report: { title: string; body: string; markdown: string } | null;
   actions: AssistantAction[];
