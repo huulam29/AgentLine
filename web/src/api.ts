@@ -21,6 +21,7 @@ import type {
   PipelineSummary,
   ProviderTest,
   SetupStatus,
+  PreflightStatus,
   Run,
   RunCard,
   RunDetail,
@@ -194,6 +195,34 @@ async function raw(method: string, path: string, body?: Blob): Promise<Response>
     throw new ApiError(res.status, detail, text);
   }
   return res;
+}
+
+export interface RestoreSummary {
+  created: string | null;
+  version: string | null;
+  from_home: string | null;
+  secrets: boolean;
+  notes: string[];
+}
+
+export interface RestoreStaged {
+  staged: RestoreSummary;
+  /** restarting: serve restarts itself; app: ask the Mac app; manual: restart by hand */
+  restart: "restarting" | "app" | "manual";
+}
+
+export interface RestoreResult {
+  ok: boolean;
+  finished: string;
+  error?: string;
+  previous?: string | null;
+  notes?: string[];
+  backup?: RestoreSummary;
+}
+
+export interface RestoreStatus {
+  pending: RestoreSummary | null;
+  last: RestoreResult | null;
 }
 
 export interface McpTest {
@@ -600,6 +629,20 @@ export const api = {
       notes: res.headers.get("x-agentline-notes") ?? "",
     };
   },
+  /** Stage a backup .zip; the engine restarts and restores it before it opens the data. */
+  restoreBackup: async (file: Blob): Promise<RestoreStaged> => {
+    const res = await raw("POST", "/app/restore", file);
+    return (await res.json()) as RestoreStaged;
+  },
+  restoreStatus: () => call<RestoreStatus>("GET", "/app/restore"),
+  restoreCancel: () => call<{ cancelled: boolean }>("DELETE", "/app/restore"),
+  restoreSeen: () => call<{ ok: boolean }>("DELETE", "/app/restore/result"),
+  /** What this computer still needs before the pipeline file `name` can run. */
+  preflight: (name: string) =>
+    call<PreflightStatus & { valid: boolean }>("GET", `/pipelines/${name.split("/").map(encodeURIComponent).join("/")}/preflight`),
+  /** Test a Jira / GitHub connection; typed `values` are used for this test only. */
+  connectionTest: (kind: "jira" | "github", values: Record<string, string>) =>
+    call<{ ok: boolean; message?: string; error?: string }>("POST", `/connections/${kind}/test`, { values }),
   /** Every report as one .zip (the Mac app's Export report layout). */
   exportReports: async (): Promise<{ blob: Blob; filename: string }> => {
     const res = await raw("GET", "/incidents/export");

@@ -29,7 +29,28 @@ export interface PreflightIssue {
   kind: "harness" | "program" | "model" | "key" | "mcp" | "integration" | string;
   message: string;
   fix: string;
+  /** the machine-readable fix behind the Fix button (preflight.py's module docstring) */
+  action?: SetupAction | null;
 }
+
+/** One value a Fix form asks for (preflight.field): a plain label first, the name second. */
+export interface SetupField {
+  name: string;
+  label: string;
+  secret: boolean;
+  placeholder?: string;
+  help?: string;
+  link?: string;
+}
+
+export type SetupAction =
+  | { kind: "secret"; title: string; fields: SetupField[]; test?: "jira" | "github" }
+  | { kind: "ai_tool"; harness: string; label: string }
+  | { kind: "sign_in"; provider: string; label: string; command: string }
+  | { kind: "install"; harness: string; label: string }
+  | { kind: "settings"; tab: string; label: string }
+  | { kind: "editor"; node: string | null; label: string }
+  | { kind: "check"; label: string };
 
 export interface PreflightStatus {
   status: "ready" | "needs_setup";

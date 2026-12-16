@@ -21,6 +21,7 @@ import { AppReports } from "./components/AppReports";
 import { LessonsPage } from "./components/Review";
 import { CommandPalette } from "./components/CommandPalette";
 import { EngineBanner } from "./components/EngineBanner";
+import { RestoreBanner } from "./components/RestoreBackup";
 import { SignIn } from "./components/SignIn";
 import { setBadge } from "./lib/badge";
 import { PRIMARY_NAV, badgeCount } from "./lib/nav";
@@ -305,6 +306,7 @@ function Studio() {
         </button>
       </header>
       <EngineBanner state={engine} />
+      <RestoreBanner />
       {error && engine === "up" && <div className="banner banner-error">{error}</div>}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />

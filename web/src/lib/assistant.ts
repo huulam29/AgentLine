@@ -61,6 +61,8 @@ export type MoreAction = (
   | { type: "chat_notify"; gates?: boolean; failures?: boolean; done?: boolean; questions?: boolean; reviews?: boolean }
   | { type: "engine"; op: "restart" | "choose_folder" | "reveal" | "export_reports"; path?: string; target?: "data" | "pipelines" | "config" }
   | { type: "backup" }
+  | { type: "restore_backup" }
+  | { type: "setup_fix"; pipeline: string; name: string; label?: string; secret?: boolean; value?: string; placeholder?: string; help?: string; link?: string }
   | { type: "export"; pipeline: string }
   | { type: "import"; folder?: string; overwrite?: boolean; apply_settings?: boolean }
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
@@ -198,6 +200,10 @@ export function actionTitle(a: AssistantAction): string {
               : "Choose the pipelines folder";
     case "backup":
       return "Back up the data folder";
+    case "restore_backup":
+      return "Restore the data folder from a backup";
+    case "setup_fix":
+      return `Set the ${a.label ?? a.name} for ${a.pipeline}`;
     case "pipeline":
       return `${a.exists ? "Update" : "Create"} pipeline ${a.path}`;
     case "export":
@@ -271,6 +277,17 @@ export function actionDetails(a: AssistantAction): string[] {
       return settingLines(a.body);
     case "source_models":
       return a.models;
+    case "restore_backup":
+      return [
+        "replaces everything in the data folder with the backup",
+        "your current data is kept as a safety copy next to the data folder",
+        "the engine restarts; runs going now stop and stay in the safety copy",
+      ];
+    case "setup_fix":
+      return [
+        ...(a.secret === false && a.value ? [`${a.label ?? a.name}: ${a.value}`] : []),
+        "saved on this computer in the secrets file",
+      ];
     case "chat_instructions":
       return a.text.trimEnd().split("\n");
     case "chat_notify":
@@ -359,6 +376,8 @@ const OWN_CLICK = new Set([
   "export",
   "engine",
   "backup",
+  "restore_backup",
+  "setup_fix",
   "gate",
   "delete_setting",
   "claude_logout",
@@ -385,8 +404,10 @@ export function needsOwnClick(a: AssistantAction): boolean {
 }
 
 /** What applying needs from the user on the card: a key's value, or a .zip to import. */
-export function cardInput(a: AssistantAction): "secret" | "file" | "path" | null {
+export function cardInput(a: AssistantAction): "secret" | "file" | "path" | "text" | null {
   if (a.type === "engine" && a.op === "choose_folder" && !a.path && !isMacApp()) return "path";
+  if (a.type === "restore_backup") return "file";
+  if (a.type === "setup_fix") return a.secret === false ? (a.value ? null : "text") : "secret";
   return a.type === "key" ? "secret" : a.type === "import" ? "file" : null;
 }
 
@@ -420,6 +441,10 @@ export interface ApplyDeps {
   exportReports(): Promise<unknown>;
   /** Settings > General > Back up now: the data folder as a .zip, saved like any download */
   backup(): Promise<{ filename: string; notes?: string }>;
+  /** Restore from backup: stage the .zip, the engine restarts and restores it */
+  restoreBackup?(file: Blob): Promise<{ result: string }>;
+  /** what a loaded pipeline still needs (GET /runs/start-info), after a setup_fix */
+  startInfo?(pipeline: string): Promise<{ setup?: { status: string; issues: unknown[] } }>;
   incidentSeen(id: string): Promise<unknown>;
   assistantApply(path: string, yaml: string, files: Record<string, string>): Promise<{ name: string }>;
   exportPipeline(name: string): Promise<{ filename: string }>;
@@ -577,6 +602,24 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       if (!path) throw new Error("give the folder's full path");
       const r = await deps.setPipelinesDir(path);
       return { changed: "pipelines", result: [`Pipelines folder: ${r.pipelines_dir}`, r.note].filter(Boolean).join(". ") };
+    }
+    case "restore_backup": {
+      if (!input.file) throw new Error("choose the backup .zip first");
+      if (!deps.restoreBackup) throw new Error("restore isn't available here");
+      const r = await deps.restoreBackup(input.file);
+      return { result: r.result };
+    }
+    case "setup_fix": {
+      const value = (a.secret === false && a.value ? a.value : input.value ?? "").trim();
+      if (!value) throw new Error(`type the ${a.label ?? a.name} first`);
+      await deps.putSecret(a.name, value);
+      let left: number | null = null;
+      if (deps.startInfo) {
+        const info = await deps.startInfo(a.pipeline).catch(() => null);
+        left = info?.setup?.status === "needs_setup" ? info.setup.issues.length : info ? 0 : null;
+      }
+      const tail = left === null ? "" : left === 0 ? ` ${a.pipeline} is ready to run.` : ` ${a.pipeline} still needs ${left} thing${left === 1 ? "" : "s"}.`;
+      return { changed: "settings", result: `Saved the ${a.label ?? a.name}.${tail}` };
     }
     case "backup": {
       const r = await deps.backup();

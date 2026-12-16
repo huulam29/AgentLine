@@ -23,6 +23,7 @@ import { ChatSection, GeneralSection, SkillsSection } from "./SettingsExtra";
 import { ModelsPage } from "./settings/ModelsPage";
 import { AddHarnessDialog } from "./AddHarness";
 import { harnessStatus } from "../lib/models";
+import { tabFromHash } from "../lib/setupFix";
 import { OtherKeys } from "./settings/parts";
 import { McpSection } from "./Mcp";
 import { PeoplePage } from "./settings/PeoplePage";
@@ -38,6 +39,11 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "general", label: "General" },
 ];
 
+function hashTab(): Tab | null {
+  const t = tabFromHash(window.location.hash);
+  return TABS.some((x) => x.id === t) ? (t as Tab) : null;
+}
+
 type Selected = { name: string } | { new: Record<string, unknown> } | null;
 type Form = Record<string, unknown>;
 
@@ -47,7 +53,16 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(TABS[0].id);
+  const [tab, setTab] = useState<Tab>(() => hashTab() ?? TABS[0].id);
+  useEffect(() => {
+    // a "Needs setup" fix links to a tab: #/settings?tab=mcp
+    const on = () => {
+      const t = hashTab();
+      if (t) setTab(t);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   const [selected, setSelected] = useState<Selected>(null);
 
   useEffect(() => {
