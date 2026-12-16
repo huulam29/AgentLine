@@ -148,7 +148,7 @@ def next_commands(run: Run, execs: list[Execution]) -> list[dict[str, Any]]:
 
 def artifact_payload(app: App, digest: str, cap: int = ARTIFACT_CAP) -> dict[str, Any] | None:
     store = app.scheduler.artifacts
-    with app.ledger.tx() as tx:
+    with app.ledger.read() as tx:
         meta = store.meta(tx, digest)
         if meta is None:
             data = tx.get_blob(digest)  # a pre-Phase-5 result blob
@@ -272,13 +272,13 @@ def create_runs_router(
     @router.get("/runs")
     def list_runs(status: str | None = None, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(limit, 500))
-        with app.ledger.tx() as tx:
+        with app.ledger.read() as tx:
             runs = tx.list_runs(status or None, limit)
         return {"runs": [run_dict(r) for r in runs]}
 
     @router.get("/runs/{run_id}")
     def get_run(run_id: str) -> dict[str, Any]:
-        with app.ledger.tx() as tx:
+        with app.ledger.read() as tx:
             run = tx.get_run(run_id)
             if run is None:
                 raise HTTPException(404, f"no run {run_id}")
@@ -303,7 +303,7 @@ def create_runs_router(
 
     @router.get("/runs/{run_id}/journal")
     def journal(run_id: str, node: str | None = None, limit: int = 2000) -> dict[str, Any]:
-        with app.ledger.tx() as tx:
+        with app.ledger.read() as tx:
             if tx.get_run(run_id) is None:
                 raise HTTPException(404, f"no run {run_id}")
             entries = tx.list_journal(run_id, node_id=node or None, limit=max(1, min(limit, 5000)))
@@ -337,7 +337,7 @@ def create_runs_router(
     def approvals() -> list[dict[str, Any]]:
         """Every gate waiting for a human, across runs (what the Mac app notifies about)."""
         out = []
-        with app.ledger.tx() as tx:
+        with app.ledger.read() as tx:
             for run in tx.list_runs("waiting", 1000):
                 for x in tx.list_executions(run.id):
                     if x.status == "waiting" and x.detail.get("kind") == "gate":

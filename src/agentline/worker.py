@@ -93,7 +93,7 @@ class Worker:
 
     def _idle(self) -> bool:
         """Nothing ready, running (anywhere) or backing off: no work can appear by itself."""
-        with self.app.ledger.tx() as tx:
+        with self.app.ledger.read() as tx:
             return tx.count_active() == 0
 
     def _reclaim(self) -> None:
