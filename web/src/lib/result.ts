@@ -50,16 +50,73 @@ export interface Failure {
   technical: string;
 }
 
-/** Why a failed (dead) run stopped, in a sentence, and at which step. */
+export interface Rejection {
+  node: string | null;
+  /** who rejected it, when the engine recorded it */
+  by: string | null;
+  /** the reason they gave, "" for none */
+  comment: string;
+}
+
+const REJECTED_BY = /\brejected by ([^:]+?)(?::\s*([\s\S]*))?$/i;
+
+/** Who rejected a gate and why, from the decision the engine recorded: the gate's
+ * `detail.rejected_by` / `detail.comment` when present, else its message
+ * ("gate approve rejected by ann: too long"). */
+export function rejectionOf(x: Pick<Execution, "node_id" | "detail" | "error" | "reason">): Rejection {
+  const d = x.detail ?? {};
+  const by = typeof d.rejected_by === "string" ? d.rejected_by : typeof d.by === "string" ? d.by : null;
+  const comment = typeof d.comment === "string" ? d.comment : null;
+  const m = REJECTED_BY.exec(`${x.error ?? x.reason ?? ""}`.trim());
+  return { node: x.node_id, by: by ?? m?.[1]?.trim() ?? null, comment: (comment ?? m?.[2] ?? "").trim() };
+}
+
+function looksRejected(x: Execution): boolean {
+  return x.status === "rejected" || (x.status === "dead" && /\breject/i.test(`${x.reason ?? ""} ${x.error ?? ""}`));
+}
+
+/** A run that stopped because a person rejected it (status `rejected`, or an older run that
+ * recorded the rejection as a failure): the gate, who and why. Null for any other run. */
+export function runRejection(detail: RunDetail): Rejection | null {
+  const st = detail.run.status;
+  if (st !== "rejected" && st !== "dead") return null;
+  const gate = [...latestByNode(detail.executions).values()]
+    .map((s) => s.latest)
+    .filter(looksRejected)
+    .sort((a, b) => (b.finished_at ?? 0) - (a.finished_at ?? 0))[0];
+  if (gate) return rejectionOf(gate);
+  if (st === "rejected") {
+    const m = REJECTED_BY.exec(detail.run.error ?? "");
+    return { node: null, by: m?.[1]?.trim() ?? null, comment: (m?.[2] ?? "").trim() };
+  }
+  return null;
+}
+
+/** The run's status as shown: an older run that ended "dead" only because a person rejected it
+ * shows as rejected too. */
+export function shownStatus(detail: RunDetail): string {
+  return detail.run.status === "dead" && runRejection(detail) ? "rejected" : detail.run.status;
+}
+
+/** "Rejected by ann at step approve. The run stopped here. Reason: too long." */
+export function rejectionSentence(r: Rejection): string {
+  const by = r.by ? ` by ${r.by}` : "";
+  const at = r.node ? ` at step ${r.node}` : "";
+  const why = r.comment ? ` Reason: ${r.comment}${/[.!?]$/.test(r.comment) ? "" : "."}` : "";
+  return `Rejected${by}${at}. The run stopped here.${why}`;
+}
+
+/** Why a failed (dead) run stopped, in a sentence, and at which step. A rejection is not a
+ * failure: see runRejection. */
 export function runFailure(detail: RunDetail): Failure | null {
   if (detail.run.status !== "dead") return null;
+  if (runRejection(detail)) return null;
   const dead = [...latestByNode(detail.executions).values()]
     .map((s) => s.latest)
     .filter((x) => x.status === "dead")
     .sort((a, b) => (b.finished_at ?? 0) - (a.finished_at ?? 0))[0];
   const technical = dead?.error || detail.run.error || "";
-  const rejected = dead && /reject/i.test(`${dead.reason ?? ""} ${dead.error ?? ""}`);
-  const sentence = rejected ? "It was rejected at this step." : plainError(technical);
+  const sentence = plainError(technical);
   return { node: dead?.node_id ?? null, sentence, technical };
 }
 
@@ -80,6 +137,22 @@ export function waitingGates(detail: RunDetail): WaitingGate[] {
       execution: x,
       prompt: typeof x.detail.prompt === "string" && x.detail.prompt.trim() ? x.detail.prompt : "Approve to continue?",
     }));
+}
+
+/** What a waiting gate asks about: the outputs of the steps that lead into it (their latest
+ * finished run). Without a graph, the step that finished last with an output. */
+export function gateInputs(detail: RunDetail, gate: string): ResultSource[] {
+  const latest = [...latestByNode(detail.executions).values()]
+    .map((s) => s.latest)
+    .filter((x) => x.status === "done" && x.node_id !== gate)
+    .map((x) => ({ node: x.node_id, execution: x, items: outputs(detail, x) }))
+    .filter((s) => s.items.length > 0);
+  const edges = detail.pipeline?.model?.edges ?? [];
+  const into = new Set(edges.filter((e) => e.dst === gate).map((e) => e.src));
+  const feeding = latest.filter((s) => into.has(s.node));
+  if (feeding.length) return feeding;
+  if (!latest.length) return [];
+  return [latest.reduce((a, b) => ((b.execution.finished_at ?? 0) >= (a.execution.finished_at ?? 0) ? b : a))];
 }
 
 /** A value as readable text (Markdown): strings as they are, fields as labelled sections,

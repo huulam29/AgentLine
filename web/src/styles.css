@@ -341,6 +341,9 @@ a.button-link:hover {
 .st-skip {
   color: var(--status-skipped);
 }
+.st-stop {
+  color: var(--status-stopped);
+}
 .st-run .icon {
   animation: spin calc(var(--dur-sweep) / 2) linear infinite; /* only while running */
 }
@@ -1221,6 +1224,9 @@ textarea.yaml {
 }
 .pnode.run-skip {
   opacity: 0.4;
+}
+.pnode.run-stop {
+  border-color: var(--border-strong);
 }
 .pnode.status-not-started .pnode-status .st {
   color: var(--text-disabled);
@@ -3696,4 +3702,158 @@ button.ri-main:active:not(:disabled) {
   border: var(--border-width) solid var(--border-strong);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-float);
+}
+
+/* ---- phase 70 ------------------------------------------------------------------------------ */
+/* a rejected run: a person's decision, told neutrally (icon + words, no failure colors) */
+.banner-neutral {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.banner-neutral .icon,
+.result-rejected h3 .icon {
+  color: var(--status-stopped);
+}
+.result-rejected h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* the output a waiting gate asks about, in full; long output folds to a few lines */
+.gate-output {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-panel);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  max-width: var(--size-form-wide);
+}
+.gate-output-body {
+  width: 100%;
+}
+.gate-output.folded .gate-output-body {
+  max-height: var(--size-gate-fold);
+  overflow: hidden;
+  -webkit-mask: linear-gradient(var(--mask-solid) 60%, transparent);
+  mask: linear-gradient(var(--mask-solid) 60%, transparent);
+}
+
+/* confirmations after an action (components/Toasts.tsx) */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-4);
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(var(--size-toast), calc(100% - var(--space-8)));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+}
+.toast-done .icon {
+  color: var(--status-done);
+}
+.toast-neutral .icon {
+  color: var(--status-stopped);
+}
+.toast-error .icon {
+  color: var(--status-failed);
+}
+
+/* Approvals: the pipeline and what is asked lead; the run id is a detail */
+.approvals .card.approval {
+  max-width: var(--size-form-wide);
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.approval-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.approval-head .icon {
+  color: var(--status-attention);
+}
+.approval-summary {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.approval-meta {
+  margin: 0;
+}
+.approval-meta a {
+  color: var(--text-secondary);
+}
+.approval-history {
+  max-width: var(--size-form-wide);
+}
+.approval-history h3 {
+  font-size: var(--fs-base);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.approval-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.approval-history li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1-5) 0;
+  border-bottom: var(--border-width) solid var(--border-hairline);
+}
+
+/* editor: plain labels, the engine's own field names only under Advanced */
+.field-key {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+  margin-left: var(--space-1-5);
+}
+
+/* the top bar at narrow widths: one Menu button with every page instead of the links */
+.nav-compact {
+  display: none;
+}
+.top .more-menu.nav-compact {
+  margin-left: 0;
+}
+@media (max-width: 640px) {
+  .top nav,
+  .top .nav-more {
+    display: none;
+  }
+  .nav-compact {
+    display: block;
+  }
+  .top .logo {
+    font-size: 0;
+    gap: 0;
+  }
+  .palette-toggle kbd {
+    display: none;
+  }
 }

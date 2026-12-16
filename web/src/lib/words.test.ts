@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldLabel, plainError, runName, runNumbers, statusWord } from "./words";
+import { fieldLabel, harnessTitle, plainError, runName, runNumbers, statusWord } from "./words";
 
 describe("statusWord", () => {
   it("uses plain words", () => {
@@ -10,6 +10,8 @@ describe("statusWord", () => {
     expect(statusWord("done")).toBe("Done");
     expect(statusWord(undefined)).toBe("Not started");
     expect(statusWord("some-new_state")).toBe("Some new state");
+    expect(statusWord("rejected")).toBe("Rejected");
+    expect(statusWord("")).toBe("Not started");
   });
 });
 
@@ -56,5 +58,14 @@ describe("plain terms", () => {
     expect(listWords([])).toBe("");
     expect(listWords(["a"])).toBe("a");
     expect(listWords(["a", "b", "c"])).toBe("a, b and c");
+  });
+});
+
+describe("harnessTitle", () => {
+  it("names AI tools as people know them", () => {
+    expect(harnessTitle("claude-code")).toBe("Claude Code");
+    expect(harnessTitle("builtin")).toBe("Built-in");
+    expect(harnessTitle("my-tool")).toBe("my-tool");
+    expect(harnessTitle(undefined)).toBe("");
   });
 });

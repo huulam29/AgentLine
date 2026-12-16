@@ -52,6 +52,7 @@
   --status-on-failed: var(--red-950);
   --status-idle: var(--steel-400);
   --status-skipped: var(--steel-600);
+  --status-stopped: var(--ice-100); /* a person said no (rejected): neutral, not a failure */
 
   /* -- type -------------------------------------------------------------------------------- */
   --font-ui: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
@@ -138,6 +139,8 @@
   --size-palette-list: 360px;
   --size-folder-list: 280px; /* the folder picker's list */
   --size-signin: 440px;
+  --size-toast: 420px; /* a confirmation after an action */
+  --size-gate-fold: 160px; /* a long approval output, folded */
   --size-choice-card: 180px;
   --size-field-min: 240px; /* a settings field column */
   --size-search: 320px;
@@ -193,5 +196,6 @@
   --status-on-failed: #ffffff;
   --status-idle: #4a5a6c;
   --status-skipped: #8a97a6;
+  --status-stopped: #0f1a26;
   color-scheme: light;
 }

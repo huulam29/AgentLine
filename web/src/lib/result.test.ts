@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
-import { orderFields, resultFile, resultSources, runFailure, valueToText, waitingGates } from "./result";
+import {
+  gateInputs,
+  orderFields,
+  rejectionOf,
+  rejectionSentence,
+  resultFile,
+  resultSources,
+  runFailure,
+  runRejection,
+  shownStatus,
+  valueToText,
+  waitingGates,
+} from "./result";
 
 const ex = (node_id: string, status: string, finished_at: number, more: Partial<Execution> = {}): Execution => ({
   id: `${node_id}-x`,
@@ -112,9 +124,47 @@ describe("runFailure and waitingGates", () => {
     expect(runFailure(detail([], {}, "done"))).toBeNull();
   });
 
-  it("explains a rejection", () => {
-    const d = detail([ex("approve", "dead", 2, { reason: "rejected by ann" })], {}, "dead");
-    expect(runFailure(d)?.sentence).toBe("It was rejected at this step.");
+  it("treats an older dead-by-rejection run as rejected, not failed", () => {
+    const d = detail([ex("approve", "dead", 2, { error: "gate approve rejected by ann: too long" })], {}, "dead");
+    expect(runFailure(d)).toBeNull();
+    expect(shownStatus(d)).toBe("rejected");
+    expect(runRejection(d)).toEqual({ node: "approve", by: "ann", comment: "too long" });
+  });
+
+  it("reads a rejected run: who and why", () => {
+    const d = detail([ex("plan", "done", 1), ex("approve", "rejected", 2, { error: "gate approve rejected by ann" })], {}, "rejected");
+    const r = runRejection(d)!;
+    expect(r).toEqual({ node: "approve", by: "ann", comment: "" });
+    expect(rejectionSentence(r)).toBe("Rejected by ann at step approve. The run stopped here.");
+    expect(rejectionSentence({ node: "approve", by: null, comment: "Too long" })).toBe(
+      "Rejected at step approve. The run stopped here. Reason: Too long.",
+    );
+    expect(runFailure(d)).toBeNull();
+    expect(shownStatus(d)).toBe("rejected");
+  });
+
+  it("prefers the recorded decision fields", () => {
+    expect(rejectionOf({ node_id: "g", detail: { rejected_by: "bo", comment: "no" }, error: null, reason: null })).toEqual({
+      node: "g",
+      by: "bo",
+      comment: "no",
+    });
+  });
+
+  it("keeps a real failure a failure", () => {
+    const d = detail([ex("write", "dead", 2, { error: "boom" })], {}, "dead");
+    expect(runRejection(d)).toBeNull();
+    expect(shownStatus(d)).toBe("dead");
+  });
+
+  it("finds what a gate asks about: the step leading into it", () => {
+    const d = detail(
+      [ex("plan", "done", 1), ex("write", "done", 3), ex("approve", "waiting", 0)],
+      { plan: ["plan"], write: ["draft"] },
+      "waiting",
+    );
+    expect(gateInputs(d, "approve").map((s) => s.node)).toEqual(["plan"]);
+    expect(gateInputs(detail([ex("approve", "waiting", 0)], {}, "waiting"), "approve")).toEqual([]);
   });
 
   it("lists gates waiting with their prompt", () => {

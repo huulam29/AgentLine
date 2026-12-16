@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCommands } from "./commands";
-import { MORE_NAV, PRIMARY_NAV, badgeCount, inMore, moreCount } from "./nav";
+import { MORE_NAV, PRIMARY_NAV, badgeCount, inMore, menuCount, moreCount } from "./nav";
 
 describe("navigation for 1.0", () => {
   it("shows four pages in the top bar", () => {
@@ -20,6 +20,7 @@ describe("navigation for 1.0", () => {
     expect(badgeCount(PRIMARY_NAV[2], counts)).toBe(2);
     expect(badgeCount(PRIMARY_NAV[0], counts)).toBe(0);
     expect(moreCount(counts)).toBe(3);
+    expect(menuCount(counts)).toBe(5); // the narrow-window Menu holds every page
   });
   it("every page still has a command palette entry", () => {
     const cmds = buildCommands({ go: () => {}, refresh: () => {}, restartEngine: () => {}, toggleChat: () => {}, chatKey: "⌘J" });

@@ -4,7 +4,19 @@ import { useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { copyText } from "../lib/clipboard";
 import { saveBlob } from "../lib/download";
-import { orderFields, resultFile, resultSources, runFailure, schemaOrder, valueToText, type WaitingGate } from "../lib/result";
+import {
+  gateInputs,
+  orderFields,
+  rejectionSentence,
+  resultFile,
+  resultSources,
+  runFailure,
+  runRejection,
+  schemaOrder,
+  valueToText,
+  type WaitingGate,
+} from "../lib/result";
+import { decisionToast, runsChanged, toast } from "../lib/live";
 import { fieldLabel } from "../lib/words";
 import type { ArtifactValue, RunDetail } from "../types";
 import { Icon } from "./Icon";
@@ -87,8 +99,28 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
     };
   }, [hashes]); // the sources follow from the hashes
 
+  const rejection = runRejection(detail);
+  if (rejection) {
+    return (
+      <section className="panel result result-rejected" aria-label="Result">
+        <h3>
+          <Icon name="ban" /> Rejected
+        </h3>
+        <p>{rejectionSentence(rejection)}</p>
+        {rejection.node && (
+          <p className="small muted">
+            See what was rejected:{" "}
+            <button type="button" className="link mono" onClick={() => onPickNode(rejection.node!)}>
+              {rejection.node}
+            </button>
+          </p>
+        )}
+      </section>
+    );
+  }
   if (r.status === "dead") {
-    const f = runFailure(detail)!;
+    const f = runFailure(detail);
+    if (!f) return null;
     return (
       <section className="panel result result-failed" aria-label="Result">
         <h3>
@@ -169,34 +201,46 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
   );
 }
 
-/** A waiting gate's question with Approve / Reject and an optional comment. */
+/** A waiting gate's question with Approve / Reject and an optional comment. With `output`, the
+ * step output being approved shows in full (collapsible when long). After a decision the box
+ * goes at once, a confirmation shows, and every view of the runs reloads. */
 export function GateDecision({
   runId,
+  runLabel,
   gate,
+  output,
   onDone,
   banner,
 }: {
   runId: string;
+  /** "summarize #2", for the confirmation */
+  runLabel?: string;
   gate: WaitingGate;
+  output?: GateOutput[] | null;
   onDone: () => void;
   banner?: boolean;
 }) {
   const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [decided, setDecided] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const decide = async (approve: boolean) => {
-    setBusy(true);
+    setBusy(approve ? "approve" : "reject");
     setError(null);
     try {
       await (approve ? api.approve : api.reject)(runId, gate.node, comment.trim());
       setComment("");
+      setDecided(true);
+      toast(decisionToast(approve, runLabel ?? "the run", gate.node), approve ? "done" : "neutral");
+      runsChanged();
       onDone();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
+  if (decided) return null;
   return (
     <div className={banner ? "banner banner-warn gate-decision" : "gate-decision"} role="group" aria-label={`Approval for ${gate.node}`}>
       <div className="gate-head">
@@ -205,22 +249,92 @@ export function GateDecision({
         <span className="muted small">at step {gate.node}</span>
       </div>
       <Markdown className="gate-prompt" text={gate.prompt} />
+      {output && output.length > 0 && <GateOutputView parts={output} />}
       <div className="row">
         <input
           className="gate-comment"
           value={comment}
-          placeholder="Comment (optional)"
-          aria-label="comment"
+          placeholder="Reason or note (optional)"
+          aria-label="Reason or note (optional)"
           onChange={(e) => setComment(e.target.value)}
         />
-        <button type="button" className="danger" disabled={busy} onClick={() => void decide(false)}>
-          Reject
+        <button type="button" className="danger" disabled={busy !== null} onClick={() => void decide(false)}>
+          {busy === "reject" ? "Rejecting…" : "Reject"}
         </button>
-        <button type="button" className="primary" disabled={busy} onClick={() => void decide(true)}>
-          Approve
+        <button type="button" className="primary" disabled={busy !== null} onClick={() => void decide(true)}>
+          {busy === "approve" ? "Approving…" : "Approve"}
         </button>
       </div>
-      {error && <p className="issue">{error}</p>}
+      {error && (
+        <p className="issue" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
+}
+
+export interface GateOutput {
+  title: string;
+  value: unknown;
+}
+
+/** The output a gate asks about, every field in the order its step declared. Long output starts
+ * folded to a few lines, with "Show all". */
+function GateOutputView({ parts }: { parts: GateOutput[] }) {
+  const text = parts.map((p) => valueToText(p.value)).join("\n\n");
+  const long = gateOutputIsLong(text);
+  const [open, setOpen] = useState(!long);
+  return (
+    <div className={`gate-output ${open ? "" : "folded"}`}>
+      <div className="gate-output-body" id="gate-output">
+        {parts.map((p, i) => (
+          <div key={i} className="result-part">
+            {p.title && <h4 className="mono small muted">{p.title}</h4>}
+            <ValueView value={p.value} />
+          </div>
+        ))}
+      </div>
+      {long && (
+        <button type="button" className="link" aria-expanded={open} aria-controls="gate-output" onClick={() => setOpen((o) => !o)}>
+          {open ? "Show less" : "Show all"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Output long enough to fold: more than 12 lines or 900 characters. */
+export function gateOutputIsLong(text: string): boolean {
+  return text.length > 900 || text.split("\n").length > 12;
+}
+
+/** The outputs of the steps that feed a waiting gate (what the person is approving), loaded
+ * and ordered as the steps declared them. */
+export function useGateOutput(detail: RunDetail, gate: WaitingGate | undefined): GateOutput[] | null {
+  const sources = gate ? gateInputs(detail, gate.node) : [];
+  const hashes = sources.flatMap((s) => s.items.map((i) => i.hash)).join(",");
+  const [loaded, setLoaded] = useState<GateOutput[] | null>(null);
+  useEffect(() => {
+    if (!hashes) {
+      setLoaded(null);
+      return;
+    }
+    let live = true;
+    const many = sources.length > 1 || sources.some((s) => s.items.length > 1);
+    Promise.all(
+      sources.flatMap((s) =>
+        s.items.map(async (it) => {
+          const a = await api.artifact(it.hash);
+          return { title: many ? `${s.node} · ${it.name}` : "", value: orderFields(readable(a), schemaOrder(detail, s.node)) };
+        }),
+      ),
+    )
+      .then((xs) => live && setLoaded(xs))
+      .catch(() => live && setLoaded(null));
+    return () => {
+      live = false;
+    };
+  }, [hashes]); // the sources follow from the hashes
+  return loaded;
 }

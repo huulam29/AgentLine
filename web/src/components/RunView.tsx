@@ -46,19 +46,20 @@ import {
 import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { RunChat } from "./RunChat";
-import { GateDecision, RunResult } from "./RunResult";
+import { GateDecision, RunResult, useGateOutput } from "./RunResult";
 import { StartRunButton } from "./StartRun";
 import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { TriageChip, TriagePanel, useTriage } from "./Triage";
 import { latestReview } from "../lib/review";
 import { latestTriage } from "../lib/triage";
-import { runFailure, waitingGates } from "../lib/result";
+import { rejectionSentence, runFailure, runRejection, shownStatus, waitingGates } from "../lib/result";
+import { onRunsChanged, runStamp, runsChanged } from "../lib/live";
 import { loadAllRuns, useRunNumber } from "../lib/runNames";
 import { runName, runNumbers, statusWord } from "../lib/words";
 
 const TRIAGED = new Set(["dead", "needs-review"]);
 
-const STATUSES = ["", "running", "waiting", "needs-review", "failed", "done", "dead", "cancelled"];
+const STATUSES = ["", "running", "waiting", "needs-review", "failed", "done", "rejected", "dead", "cancelled"];
 
 export function RunList({ selected, onSelect }: { selected?: string; onSelect: (id: string) => void }) {
   const [status, setStatus] = useState("");
@@ -73,9 +74,11 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         .catch((e: Error) => live && setError(e.message));
     void tick();
     const t = setInterval(tick, 5000);
+    const off = onRunsChanged(() => void tick()); // an action or the open run moved on: now
     return () => {
       live = false;
       clearInterval(t);
+      off();
     };
   }, []);
   const numbers = useMemo(() => runNumbers(all), [all]);
@@ -121,6 +124,15 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   const [error, setError] = useState<string | null>(null);
   const [node, setNode] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0); // bumped after a retry: poll again now
+  const stamp = useRef(""); // the run's status@updated_at last seen: a change tells the list
+  const telling = useRef(false);
+  useEffect(
+    () =>
+      onRunsChanged(() => {
+        if (!telling.current) setRefresh((n) => n + 1);
+      }),
+    [],
+  );
   const runNumber = useRunNumber(id);
   const triage = useTriage(id, detail?.run.status, detail?.run.updated_at);
   const reviews = useReviews(id, detail?.run.status, detail?.run.updated_at);
@@ -143,6 +155,13 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         if (!live) return;
         setDetail(d);
         setError(null);
+        const now = runStamp(d.run);
+        if (stamp.current && stamp.current !== now) {
+          telling.current = true; // our own news: don't reload for it
+          runsChanged();
+          telling.current = false;
+        }
+        stamp.current = now;
         if (!TERMINAL.has(d.run.status)) timer = setTimeout(tick, 2000); // poll while live
       } catch (e) {
         if (live) setError((e as Error).message);
@@ -186,6 +205,8 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   const name = runName(r.flow, runNumber);
   const gates = waitingGates(detail);
   const failure = runFailure(detail);
+  const rejection = runRejection(detail);
+  const status = shownStatus(detail);
   const gatekeeper = detail.pipeline?.model.nodes.find((n) => n.type === "chat")?.id;
   return (
     <div className="run">
@@ -194,7 +215,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         <span className="mono small muted run-id" title="run id">
           {r.id}
         </span>
-        <Status s={r.status} pill>
+        <Status s={status} pill>
           {gates.length ? "Waiting for approval" : undefined}
         </Status>
         <span className="muted">
@@ -202,7 +223,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           {r.budget_usd != null ? ` / ${formatCost(r.budget_usd)}` : ""}
         </span>
         <RunSummary detail={detail} />
-        {(r.status === "dead" || r.status === "needs-review") && (
+        {!rejection && (r.status === "dead" || r.status === "needs-review") && (
           <a className="button-link" href={`#/fix/run/${r.id}`} title="Ask the Chat to find the cause and propose a fix">
             Fix with Chat
           </a>
@@ -234,9 +255,15 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           {failure.sentence}
         </div>
       )}
-      {gates.map((g) => (
-        <GateDecision key={g.execution.id} runId={r.id} gate={g} banner onDone={() => setRefresh((n) => n + 1)} />
-      ))}
+      {rejection && (
+        <div className="banner banner-neutral" role="status">
+          <Icon name="ban" />
+          {rejectionSentence(rejection)}
+        </div>
+      )}
+      {gates.length > 0 && (
+        <GateBanners detail={detail} name={name} onDone={() => setRefresh((n) => n + 1)} />
+      )}
       <div className="run-body">
         <div className="canvas">
           {graph ? (
@@ -301,7 +328,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
                   }}
                 />
               )}
-              {(TRIAGED.has(r.status) || triage.records.length > 0) && (
+              {((TRIAGED.has(status) && !rejection) || triage.records.length > 0) && (
                 <div className="panel">
                   <TriagePanel run={r.id} {...triage} status={r.status} onRunChanged={() => setRefresh((n) => n + 1)} />
                 </div>
@@ -321,6 +348,27 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         </SidePanel>
       </div>
     </div>
+  );
+}
+
+/** The run view's approval banner(s): each waiting gate with the full output it asks about. */
+function GateBanners({ detail, name, onDone }: { detail: RunDetail; name: string; onDone: () => void }) {
+  const gates = waitingGates(detail);
+  const output = useGateOutput(detail, gates.length === 1 ? gates[0] : undefined);
+  return (
+    <>
+      {gates.map((g) => (
+        <GateDecision
+          key={g.execution.id}
+          runId={detail.run.id}
+          runLabel={name}
+          gate={g}
+          output={gates.length === 1 ? output : null}
+          banner
+          onDone={onDone}
+        />
+      ))}
+    </>
   );
 }
 
@@ -368,6 +416,7 @@ function RunSummary({ detail }: { detail: RunDetail }) {
     ["fail", s.nodes.fail, "failed"],
     ["wait", s.nodes.wait, "pending"],
     ["skip", s.nodes.skip, "skipped"],
+    ["stop", s.nodes.stop, "rejected"],
   ];
   return (
     <span className="run-summary" aria-label="nodes by status">
@@ -440,7 +489,7 @@ function NodeRun({
         )}
       </div>
       {msg && <p className="small muted">{msg}</p>}
-      {gate && <GateDecision runId={detail.run.id} gate={gate} onDone={onRetried} />}
+      {gate && <GateDecision runId={detail.run.id} runLabel={detail.run.flow} gate={gate} onDone={onRetried} />}
       {state.latest.status === "done" && (
         <FeedbackBox runId={detail.run.id} node={nodeId} iteration={state.latest.iteration} />
       )}
