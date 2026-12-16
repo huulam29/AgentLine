@@ -171,15 +171,15 @@ def classify_locally(error: str) -> dict[str, str] | None:
     if m := re.search(r"harness '([^']+)' isn't set up", text):
         return out(
             "external",
-            f"The harness {m.group(1)} isn't set up on this computer.",
-            f"Add {m.group(1)} under Settings → Harnesses, or pick a harness that is set up for"
+            f"The AI tool {m.group(1)} isn't set up on this computer.",
+            f"Add {m.group(1)} under Settings → AI tools, or pick an AI tool that is set up for"
             " this step in the editor. Then retry the step.",
         )
     if m := re.search(r"unknown harness '([^']+)'", text):
         return out(
             "external",
-            f"The pipeline names a harness that doesn't exist ({m.group(1)}).",
-            "Pick a harness from Settings → Harnesses for this step in the editor, then start"
+            f"The pipeline names an AI tool that doesn't exist ({m.group(1)}).",
+            "Pick an AI tool from Settings → AI tools for this step in the editor, then start"
             " a new run.",
         )
     if re.search(
@@ -1099,18 +1099,27 @@ async def run_triage_loop(
         own.append(asyncio.create_task(runner.run(stop)))
     since = store.since()
     checked: set[str] = set()
+    passed: set[str] = set()  # failures left alone while `[background] triage` was off
     try:
         while not stop.is_set():
             try:
                 cfg = getattr(files, "config", None)
                 if incidents is not None:  # crash reports: App reports, no model call
                     await asyncio.to_thread(triage_incidents, incidents, store, cfg, app.redactor)
-                if jobs.settings(cfg)["triage"]:  # AGENTLINE_TRIAGE=off: serve doesn't start it
-                    found = await asyncio.to_thread(find_failures, app, store, since, checked)
-                    for f in found:
-                        if stop.is_set():
-                            break
-                        await enqueue(app, files, f, runner, store=store, issues=issues)
+                # configuration failures are always classified (free); a model triage only
+                # with `[background] triage` on (AGENTLINE_TRIAGE=off: serve doesn't start it)
+                model = bool(jobs.settings(cfg)["triage"])
+                found = await asyncio.to_thread(find_failures, app, store, since, checked)
+                for f in found:
+                    if stop.is_set():
+                        break
+                    if f.id in passed:
+                        continue
+                    rec = await enqueue(
+                        app, files, f, runner, store=store, issues=issues, model=model
+                    )
+                    if rec is None and not model:
+                        passed.add(f.id)
             except Exception as e:  # never let triage take the server down
                 log.warning("triage loop: %s", e)
             with contextlib.suppress(TimeoutError):
@@ -1121,16 +1130,26 @@ async def run_triage_loop(
 
 
 async def enqueue(
-    app: Any, files: Any, f: Failure, runner: Any, *, store: TriageStore, issues: Any = None
+    app: Any,
+    files: Any,
+    f: Failure,
+    runner: Any,
+    *,
+    store: TriageStore,
+    issues: Any = None,
+    model: bool = True,
 ) -> dict[str, Any] | None:
     """A configuration failure is triaged now (no model, no cost); any other failure becomes a
-    queued `triage` job, with a "running" record marked `queued` so the run view shows it is
-    coming. Returns the record, or None when the job was queued before."""
+    queued `triage` job (only with `model`), with a "running" record marked `queued` so the run
+    view shows it is coming. Returns the record, or None when the job was queued before or
+    `model` is false."""
     first = await asyncio.to_thread(_first_error, app, f)
     if classify_locally(first) is not None:
         rec = await triage(app, files, f, store=store, issues=issues)
         log.info("triage %s of run %s: %s (local)", rec["id"], f.run_id, rec.get("verdict"))
         return rec
+    if not model:
+        return None
     job = await asyncio.to_thread(
         runner.enqueue, "triage", f.id, {"failure": asdict(f)}, f"triage:{f.key}"
     )

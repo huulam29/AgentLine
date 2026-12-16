@@ -21,9 +21,15 @@ spending cap. Now:
 - **Spending**: background jobs (not interactive ones) stop for the day once their costs reach
   `[background] daily_budget_usd` (default $1; 0 turns paid background AI off). A job that
   can't run is `skipped` and its reason is written where its result would appear (the triage
-  or review record, the probe, the advisor's answer).
-- **Consent**: `[background] triage` (default on) and `reviews` (default off: a review runs when
-  someone asks, or after negative feedback) turn the automatic loops on and off.
+  or review record, the probe, the advisor's answer). Every model call a job makes
+  (`assistant._ask`, a probe's replay) reports to the job's `Meter`: a call that never returns
+  (a timeout, a cancel, an error without a reported cost) is recorded at an estimate
+  (`estimate_call_usd`, result `cost_estimated: true`), and the calls open right now count
+  against the budget before a new job starts (phase 69). Default timeout: 180 s.
+- **Consent**: `[background] triage` and `reviews` (both default off since phase 69: a review
+  runs when someone asks, or after negative feedback; a failure is triaged when someone clicks
+  Triage) turn the automatic model calls on and off. Configuration failures are still classified
+  locally, with no model call, whatever the switch says.
   `AGENTLINE_TRIAGE=off`, `AGENTLINE_REVIEW=off` and `AGENTLINE_ADVISOR=off` still win.
 """
 
@@ -38,7 +44,8 @@ import time
 import tomllib
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from contextvars import ContextVar
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
@@ -52,10 +59,10 @@ STATUSES = ("queued", "running", "done", "failed", "cancelled", "skipped")
 FINAL = ("done", "failed", "cancelled", "skipped")
 DEFAULTS: dict[str, Any] = {
     "daily_budget_usd": 1.0,
-    "triage": True,
+    "triage": False,  # opt-in since phase 69: paid AI runs only when the user turned it on
     "reviews": False,
     "concurrency": 1,
-    "job_timeout_s": 600.0,
+    "job_timeout_s": 180.0,
 }
 ENV_SWITCHES = {
     "triage": "AGENTLINE_TRIAGE",
@@ -66,6 +73,8 @@ LEASE_TTL = 30.0
 POLL = 1.0
 KEEP_DAYS = 30
 PROBE_TIMEOUT_FACTOR = 3  # a probe replays a whole agent node
+FALLBACK_CALL_USD = 0.30  # a model call whose price isn't known and that never reported a cost
+ESTIMATE_OUTPUT_TOKENS = 4_000
 
 T = TypeVar("T")
 
@@ -161,8 +170,75 @@ def status(app: Any, cfg: Any) -> dict[str, Any]:
     }
 
 
-def skip_reason(app: Any, cfg: Any) -> str | None:
-    """Why a background job may not spend money now, or None."""
+# -- what a job spends -------------------------------------------------------------------------
+@dataclass
+class Meter:
+    """The model calls one job made: what the finished ones reported (`known`) and an estimate
+    for each one still open. A call that never returns (the job timed out, was cancelled or
+    failed mid-call) may still be billed, so its estimate is recorded as the job's cost."""
+
+    known: float = 0.0
+    open: dict[int, float] = field(default_factory=dict)
+    _next: int = 0
+
+    def start(self, estimate: float) -> int:
+        self._next += 1
+        self.open[self._next] = max(0.0, float(estimate))
+        return self._next
+
+    def end(self, token: int, cost: float) -> None:
+        self.open.pop(token, None)
+        self.known += max(0.0, float(cost or 0.0))
+
+    @property
+    def pending(self) -> float:
+        return sum(self.open.values())
+
+
+_METER: ContextVar[Meter | None] = ContextVar("agentline_job_meter", default=None)
+
+
+def estimate_call_usd(
+    prompt_chars: int, params: dict[str, Any], pricing: dict[str, Any], *, turns: int = 1
+) -> float:
+    """A conservative guess at one model call's cost: the prompt (3 characters a token) and
+    ESTIMATE_OUTPUT_TOKENS out per turn at the model's price; FALLBACK_CALL_USD when no price is
+    known (a free model: 0)."""
+    from agentline.runners.anthropic import price_for
+
+    model = str(params.get("model") or "")
+    price = price_for(model, params, pricing or {})
+    if price is None:
+        if model.endswith(":free") or params.get("price_unknown_ok"):
+            return 0.0
+        return FALLBACK_CALL_USD
+    per_turn = (prompt_chars / 3 * price[0] + ESTIMATE_OUTPUT_TOKENS * price[1]) / 1_000_000
+    return per_turn * max(1, turns)
+
+
+def call_started(estimate: float) -> tuple[Meter, int] | None:
+    """A model call made by the running job (if any) begins; pass the result to call_ended."""
+    m = _METER.get()
+    return None if m is None else (m, m.start(estimate))
+
+
+def call_ended(handle: tuple[Meter, int] | None, cost: float) -> None:
+    """The call returned and reported `cost` (its estimate no longer counts)."""
+    if handle is not None:
+        handle[0].end(handle[1], cost)
+
+
+def spent(ctx: JobCtx) -> tuple[float, bool]:
+    """(cost, estimated): what the job reported, or what its calls reported, plus estimates for
+    the calls that never returned."""
+    m = ctx.meter
+    cost = max(ctx.cost, m.known) + m.pending
+    return cost, bool(m.open)
+
+
+def skip_reason(app: Any, cfg: Any, in_flight: float = 0.0) -> str | None:
+    """Why a background job may not spend money now, or None. `in_flight`: estimates for the
+    model calls background jobs have open right now (counted against the budget too)."""
     from agentline import costs
 
     budget = settings(cfg)["daily_budget_usd"]
@@ -171,10 +247,10 @@ def skip_reason(app: Any, cfg: Any) -> str | None:
             "Background AI is off ([background] daily_budget_usd = 0): turn it on in Settings →"
             " General, or start it yourself."
         )
-    spent = costs.background_spent(app)
-    if spent >= budget - 1e-9:
+    used = costs.background_spent(app) + max(0.0, in_flight)
+    if used >= budget - 1e-9:
         return (
-            f"Today's background AI budget is used up (${spent:.2f} of ${budget:.2f}). It"
+            f"Today's background AI budget is used up (${used:.2f} of ${budget:.2f}). It"
             " starts again at midnight UTC; raise it in Settings → General, or start it"
             " yourself."
         )
@@ -186,6 +262,7 @@ def job_dict(j: Job) -> dict[str, Any]:
     d = asdict(j)
     d.pop("payload", None)
     d["reason"] = j.error
+    d["cost_estimated"] = bool((j.result or {}).get("cost_estimated"))
     return d
 
 
@@ -214,6 +291,7 @@ class JobCtx:
     deps: Deps
     runner: JobRunner
     cost: float = 0.0  # what the job spent; set by the handler
+    meter: Meter = field(default_factory=Meter)  # its model calls, as they start and end
 
 
 class JobError(Exception):
@@ -377,6 +455,7 @@ class JobRunner:
         self.lease_ttl = lease_ttl
         self.poll = poll
         self.tasks: dict[str, asyncio.Task[Any]] = {}  # job id -> the task running it
+        self.ctxs: dict[str, JobCtx] = {}  # job id -> its context (open model calls)
         self._cancelled: set[str] = set()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._cond: asyncio.Condition | None = None
@@ -409,6 +488,10 @@ class JobRunner:
             return
         with contextlib.suppress(RuntimeError):
             loop.call_soon_threadsafe(ev.set)
+
+    def in_flight(self) -> float:
+        """Estimates for the model calls running background jobs have open now."""
+        return sum(c.meter.pending for c in list(self.ctxs.values()) if not c.job.interactive)
 
     def timeout_for(self, kind: str) -> float:
         t = float(self.settings()["job_timeout_s"])
@@ -456,11 +539,16 @@ class JobRunner:
         job_id: str,
         status: str,
         *,
-        cost: float = 0.0,
+        ctx: JobCtx | None = None,
         error: str | None = None,
         result: dict[str, Any] | None = None,
     ) -> bool:
         now = time.time()
+        cost, estimated = spent(ctx) if ctx is not None else (0.0, False)
+        result = dict(result or {})
+        if estimated:  # a call never returned: its estimate counts against the budget
+            result["cost_estimated"] = True
+            log.info("job %s: cost $%.4f includes an estimate (a call didn't return)", job_id, cost)
         return self._tx(
             lambda tx: tx.update_job(
                 job_id,
@@ -468,7 +556,7 @@ class JobRunner:
                 status=status,
                 cost_usd=cost,
                 error=error,
-                result=result or {},
+                result=result,
                 finished_at=now,
                 lease_expires=None,
             )
@@ -527,6 +615,9 @@ class JobRunner:
         if job is None or job.status in FINAL:
             return job
         now = time.time()
+        ctx = self.ctxs.get(job_id)  # a running one: what it spent so far (estimated if open)
+        cost, estimated = spent(ctx) if ctx is not None else (float(job.cost_usd or 0.0), False)
+        result = {**(job.result or {}), "cost_estimated": True} if estimated else job.result
         ok = self._tx(
             lambda tx: tx.update_job(
                 job_id,
@@ -535,6 +626,8 @@ class JobRunner:
                 error=reason,
                 finished_at=now,
                 lease_expires=None,
+                cost_usd=cost,
+                result=result or {},
             )
         )
         if not ok:
@@ -627,12 +720,16 @@ class JobRunner:
         ctx = JobCtx(job, self.deps, self)
         handler = self.handlers[job.kind]
         try:
-            reason = await asyncio.to_thread(skip_reason, self.app, self.deps.config)
+            reason = await asyncio.to_thread(
+                skip_reason, self.app, self.deps.config, self.in_flight()
+            )
             if reason is not None:
                 if await asyncio.to_thread(self._end, job.id, "skipped", error=reason):
                     await asyncio.to_thread(self._finish, job, "skipped", reason)
                 return
             limit = self.timeout_for(job.kind)
+            self.ctxs[job.id] = ctx
+            _METER.set(ctx.meter)  # this task's own context: the handler's calls report here
             try:
                 got = await asyncio.wait_for(handler.run(ctx), limit)
             except TimeoutError:
@@ -640,9 +737,7 @@ class JobRunner:
                     f"Stopped after {limit:g} s ([background] job_timeout_s): the model didn't"
                     " finish in time. Start it again yourself, or pick another model in Chat uses."
                 )
-                if await asyncio.to_thread(
-                    self._end, job.id, "failed", cost=ctx.cost, error=reason
-                ):
+                if await asyncio.to_thread(self._end, job.id, "failed", ctx=ctx, error=reason):
                     await asyncio.to_thread(self._finish, job, "failed", reason)
                 return
             except asyncio.CancelledError:
@@ -657,33 +752,28 @@ class JobRunner:
                         owner=None,
                         lease_expires=None,
                         attempts=max(0, job.attempts - 1),
-                        cost_usd=ctx.cost,
+                        cost_usd=spent(ctx)[0],
                     ),
                 )
                 raise
             except JobError as e:
-                if await asyncio.to_thread(
-                    self._end, job.id, e.status, cost=ctx.cost, error=e.reason
-                ):
+                if await asyncio.to_thread(self._end, job.id, e.status, ctx=ctx, error=e.reason):
                     await asyncio.to_thread(self._finish, job, e.status, e.reason)
                 return
             except Exception as e:
                 reason = f"{type(e).__name__}: {e}"
                 log.warning("job %s (%s %s) failed: %s", job.id, job.kind, job.subject, reason)
-                if await asyncio.to_thread(
-                    self._end, job.id, "failed", cost=ctx.cost, error=reason
-                ):
+                if await asyncio.to_thread(self._end, job.id, "failed", ctx=ctx, error=reason):
                     await asyncio.to_thread(self._finish, job, "failed", reason)
                 return
             got = dict(got or {})
             status = str(got.pop("status", None) or "done")
             error = got.pop("error", None)
-            await asyncio.to_thread(
-                self._end, job.id, status, cost=ctx.cost, error=error, result=got
-            )
+            await asyncio.to_thread(self._end, job.id, status, ctx=ctx, error=error, result=got)
             log.info("job %s (%s %s): %s", job.id, job.kind, job.subject, status)
         finally:
             self.tasks.pop(job.id, None)
+            self.ctxs.pop(job.id, None)
             self._cancelled.discard(job.id)
             await self._release()
 
@@ -718,14 +808,21 @@ class JobRunner:
         )
         await self._db(lambda tx: tx.insert_job(job))
         if not interactive:
-            reason = await asyncio.to_thread(skip_reason, self.app, self.deps.config)
+            reason = await asyncio.to_thread(
+                skip_reason, self.app, self.deps.config, self.in_flight()
+            )
             if reason is not None:
                 await asyncio.to_thread(self._end, job.id, "skipped", error=reason)
                 raise JobError("skipped", reason)
         ctx = JobCtx(job, self.deps, self)
         await self._acquire(priority=True)
-        task: asyncio.Task[T] = asyncio.ensure_future(fn(ctx))
+        token = _METER.set(ctx.meter)  # copied into the task's context, then reset here
+        try:
+            task: asyncio.Task[T] = asyncio.ensure_future(fn(ctx))
+        finally:
+            _METER.reset(token)
         self.tasks[job.id] = task
+        self.ctxs[job.id] = ctx
         limit = self.timeout_for(kind)
         try:
             try:
@@ -735,7 +832,7 @@ class JobRunner:
                 with contextlib.suppress(BaseException):
                     await task
                 reason = f"Stopped after {limit:g} s ([background] job_timeout_s)."
-                await asyncio.to_thread(self._end, job.id, "failed", cost=ctx.cost, error=reason)
+                await asyncio.to_thread(self._end, job.id, "failed", ctx=ctx, error=reason)
                 raise JobError("failed", reason) from None
             except asyncio.CancelledError:
                 if job.id in self._cancelled:
@@ -745,22 +842,23 @@ class JobRunner:
                     self._end,
                     job.id,
                     "cancelled",
-                    cost=ctx.cost,
+                    ctx=ctx,
                     error="the caller stopped waiting",
                 )
                 raise
             except JobError as e:
-                await asyncio.to_thread(self._end, job.id, e.status, cost=ctx.cost, error=e.reason)
+                await asyncio.to_thread(self._end, job.id, e.status, ctx=ctx, error=e.reason)
                 raise
             except Exception as e:
                 await asyncio.to_thread(
-                    self._end, job.id, "failed", cost=ctx.cost, error=f"{type(e).__name__}: {e}"
+                    self._end, job.id, "failed", ctx=ctx, error=f"{type(e).__name__}: {e}"
                 )
                 raise
-            await asyncio.to_thread(self._end, job.id, "done", cost=ctx.cost)
+            await asyncio.to_thread(self._end, job.id, "done", ctx=ctx)
             return result
         finally:
             self.tasks.pop(job.id, None)
+            self.ctxs.pop(job.id, None)
             self._cancelled.discard(job.id)
             await self._release()
 

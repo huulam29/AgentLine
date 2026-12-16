@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from agentline import App, SqliteLedger, triage
+from agentline import App, SqliteLedger, jobs, triage
 from agentline.api.editor import PipelineFiles
 from agentline.api.server import create_server
 from agentline.assistant import Live, check_actions, title
@@ -90,6 +90,9 @@ class World:
     def __init__(self, tmp_path: Path, toml: str = "", error: str = "the plan has no steps"):
         self.tmp = tmp_path
         cfg_path = tmp_path / "agentline.toml"
+        if "triage =" not in toml:  # automatic triage is opt-in (phase 69): these tests opt in
+            toml = toml.replace("[background]\n", "") if "[background]" in toml else toml
+            toml = "[background]\ntriage = true\n" + toml
         cfg_path.write_text(toml)
         self.cfg = Config.load(cfg_path)
         self.reg = default_registry(self.cfg)
@@ -548,7 +551,7 @@ def test_live_state_lists_app_reports() -> None:
         ("PermanentError: llm runner: OPENROUTER_API_KEY is not set (add it in Settings)",
          "external", "OPENROUTER_API_KEY", "Settings → Models"),
         ("ValidationError: harness 'claude-code' isn't set up: add it under Settings > Harnesses",
-         "external", "claude-code", "Settings → Harnesses"),
+         "external", "claude-code", "Settings → AI tools"),
         ("ValidationError: harness 'builtin' (builtin) needs a model", "external", "model",
          "Settings → Models"),
         ("ValidationError: unknown flow 'ghost'", "external", "ghost", "pipelines folder"),
@@ -697,6 +700,28 @@ def test_triage_switched_off_queues_nothing(tmp_path: Path) -> None:
     _fresh_failure(w)
     _loop_until(w, lambda: False, timeout=0.4)
     assert w.store.list() == [] and _jobs(w) == [] and w.seen == []
+
+
+def test_configuration_failures_are_classified_even_with_triage_off(tmp_path: Path) -> None:
+    """Off by default (phase 69): no model triage, but a configuration failure still gets its
+    free, local verdict."""
+    cfg = tmp_path / "agentline.toml"
+    cfg.write_text("")
+    assert jobs.settings(Config.load(cfg))["triage"] is False
+    w = World(
+        tmp_path,
+        "[background]\ntriage = false\n",
+        error="MissingCredentials: JIRA_BASE_URL is not set",
+    )
+    run_id = _fresh_failure(w)
+    _loop_until(w, lambda: bool(w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "done" and rec["local"] and _jobs(w) == [] and w.seen == []
+    (tmp_path / "b").mkdir()
+    other = World(tmp_path / "b", "[background]\ntriage = false\n")
+    _fresh_failure(other)
+    _loop_until(other, lambda: False, timeout=0.4)
+    assert other.store.list() == [] and _jobs(other) == [] and other.seen == []
 
 
 def test_configuration_failures_are_triaged_at_once_without_a_job(tmp_path: Path) -> None:

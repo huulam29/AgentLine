@@ -48,11 +48,11 @@ ACTION_TYPES = (
     "setting",  # add or change providers / models / harnesses / mcp (mcp: enabled = false)
     "delete_setting",  # providers: with_models = true also deletes the source's models
     "claude_logout",  # sign Claude Code out of a subscription source (Settings > Models)
-    "source_models",  # a model source's chosen models (Settings > Models checklist)
+    "source_models",  # a model source's chosen models (Settings > Models)
     "model_visibility",  # hide a model from every picker or show it again (Models, the eye)
     "key",
     "delete_key",
-    "chat_uses",  # the Chat's harness + model (Settings > Harnesses > "Chat uses")
+    "chat_uses",  # the Chat's harness + model (Settings > AI tools > "Chat uses")
     "chat_vision",  # who reads images for harnesses that can't (Chat uses > Images)
     "chat_instructions",  # the Chat's general instructions (Settings > Chat apps)
     "fetch_skills",
@@ -60,7 +60,7 @@ ACTION_TYPES = (
     "delete_skill",  # your own skill, or one installed from a source
     "install_skills",  # from a GitHub repo / skills.sh (Settings > Skills > Add skills)
     "mcp_import",  # MCP servers found on this machine (Settings > MCP > Detect)
-    "chat_app",  # pair | test | unlink a chat app (Settings > Chat)
+    "chat_app",  # pair | test | unlink a chat app (Settings > Chat apps)
     "chat_notify",
     "engine",  # restart | choose_folder | reveal | export_reports (Settings > General, App reports)
     "backup",  # the data folder as a .zip download, never secrets.env (Settings > General)
@@ -182,14 +182,16 @@ gate, delete or restart unless they asked.
 
 RUNS: a failed run (dead / needs-review) can be retried as a whole or one node at a time with
 a `retry` action; a for_each node then reruns only its failed tasks. Fix the cause first
-(propose the pipeline / setting change) when the failure shows one. Failed runs are triaged
-automatically (TRIAGE in LIVE STATE: ai-instruction, infrastructure or external, with its
-proposals); a `triage` action triages one again.
+(propose the pipeline / setting change) when the failure shows one. A `rejected` run is not a
+failure: a person said no at an approval step (its error says who and why); retrying it asks
+again. When automatic triage is on, failed runs are triaged (TRIAGE in LIVE STATE:
+ai-instruction, infrastructure or external, with its proposals); a `triage` action triages one.
 
 BACKGROUND AI: automatic triage, reviews, probes and the effect advisor run one at a time in a
 queue (BACKGROUND AI in LIVE STATE) with a daily budget (`background` action; 0 turns paid
-background AI off). A job that can't run is skipped with its reason. Automatic reviews are off
-unless turned on; a run is still reviewed when someone asks or gives it negative feedback.
+background AI off). A job that can't run is skipped with its reason. Automatic triage and
+reviews are off unless turned on; a run is still reviewed when someone asks or gives it
+negative feedback.
 
 REVIEWS: finished runs that went the hard way (review loops, gate rejections, retries, stops
 for review, cost spikes) are reviewed (REVIEWS in LIVE STATE): per-node findings,
@@ -1592,14 +1594,25 @@ async def _ask(
         params=dict(res.params),
         node_id="assistant",
     )
+    from agentline import jobs
     from agentline.runners.common import ModelTimeout
 
+    # a background job counts this call against its budget, estimated until it reports a cost
+    pricing = dict(getattr(runner, "pricing", None) or {})
+    est = jobs.estimate_call_usd(len(prompt), dict(res.params), pricing, turns=1 if direct else 4)
+    meter = jobs.call_started(est)
     try:
         result = await runner.run(request)
     except ModelTimeout as e:
         raise AssistantError(504, str(e)) from None
-    except (AgentlineError, RunnerError, OSError) as e:
+    except RunnerError as e:  # no cost reported: the estimate stands (it may have been billed)
+        if e.cost_usd:
+            jobs.call_ended(meter, float(e.cost_usd))
         raise AssistantError(502, f"{harness} failed: {e}") from None
+    except (AgentlineError, OSError) as e:  # it never got to a model: nothing was spent
+        jobs.call_ended(meter, 0.0)
+        raise AssistantError(502, f"{harness} failed: {e}") from None
+    jobs.call_ended(meter, float(result.cost_usd or 0.0))
     return result.output, result.cost_usd
 
 

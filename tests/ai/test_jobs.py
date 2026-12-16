@@ -263,15 +263,23 @@ def test_advisor_runs_through_the_runner_and_is_skipped_by_the_budget(tmp_path: 
 
 def test_settings_defaults_old_keys_and_save(tmp_path: Path) -> None:
     s = jobs.settings(None)
-    want = (1.0, True, False, 1)
-    assert (s["daily_budget_usd"], s["triage"], s["reviews"], s["concurrency"]) == want
+    want = (1.0, False, False, 1, 180.0)  # paid background AI is opt-in (phase 69)
+    got = (s["daily_budget_usd"], s["triage"], s["reviews"], s["concurrency"], s["job_timeout_s"])
+    assert got == want
+    assert (
+        jobs.settings(Config.from_dict({"background": {"daily_budget_usd": 3}}))["triage"] is False
+    )
+    assert (
+        jobs.settings(Config.from_dict({"background": {"job_timeout_s": 60}}))["job_timeout_s"]
+        == 60
+    )
     assert jobs.settings(Config.from_dict({"review": {"auto": "signals"}}))["reviews"] is True
     both = {"review": {"auto": "all"}, "background": {"reviews": False}}
     assert jobs.settings(Config.from_dict(both))["reviews"] is False  # the new key wins
     path = tmp_path / "agentline.toml"
     path.write_text('# mine\n[report]\nrepo = "o/r"\n', encoding="utf-8")
     got = jobs.save(path, {"daily_budget_usd": 2, "reviews": True})
-    assert (got["daily_budget_usd"], got["triage"], got["reviews"]) == (2.0, True, True)
+    assert (got["daily_budget_usd"], got["triage"], got["reviews"]) == (2.0, False, True)
     text = path.read_text(encoding="utf-8")
     assert "# mine" in text and "[background]" in text and "daily_budget_usd = 2.0" in text
     with pytest.raises(Exception, match="daily_budget_usd"):
@@ -313,3 +321,137 @@ def test_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "[background]" in cfg_path.read_text(encoding="utf-8")
     assert client.get("/api/background").json()["triage"] is False
     assert client.put("/api/background", json={"daily_budget_usd": -2}).status_code == 400
+
+
+# -- honest spending (phase 69) -------------------------------------------------------------
+class Caller(Fake):
+    """A handler that makes one "model call": it starts (estimate), maybe reports a cost, then
+    waits `delay` and maybe raises."""
+
+    def __init__(self, estimate: float, cost: float | None, delay: float, error: bool) -> None:
+        super().__init__(delay=delay)
+        self.estimate, self.reported, self.error = estimate, cost, error
+
+    async def run(self, ctx: jobs.JobCtx) -> dict[str, Any]:
+        handle = jobs.call_started(self.estimate)
+        assert handle is not None  # the runner meters this task
+        if self.reported is not None:
+            jobs.call_ended(handle, self.reported)
+            handle = jobs.call_started(0.0) if self.delay else None  # a second, free call
+        await asyncio.sleep(self.delay)
+        if self.error:
+            raise RuntimeError("model said no")
+        return {}
+
+
+def _one(tmp_path: Path, handler: Fake, background: dict[str, Any]) -> Job:
+    w = World(tmp_path, background)
+    w.runner.handlers["triage"] = handler
+    job = w.runner.enqueue("triage", "t", {}, None)
+    assert job is not None
+    w.drain(lambda: w.all_final(job.id))
+    return w.job(job.id)
+
+
+def test_a_timed_out_job_records_an_estimate(tmp_path: Path) -> None:
+    from agentline import costs
+
+    got = _one(tmp_path, Caller(0.25, None, 5.0, False), {"job_timeout_s": 0.1})
+    assert got.status == "failed" and "Stopped after 0.1 s" in (got.error or "")
+    assert got.cost_usd == 0.25 and got.result == {"cost_estimated": True}
+    assert jobs.job_dict(got)["cost_estimated"] is True
+    app = App(SqliteLedger(tmp_path / "l.db"))
+    assert costs.background_spent(app) == pytest.approx(0.25)  # the budget sees it
+
+
+def test_a_failed_job_records_what_its_calls_reported(tmp_path: Path) -> None:
+    got = _one(tmp_path, Caller(0.25, 0.07, 0.0, True), {})
+    assert got.status == "failed" and got.error == "RuntimeError: model said no"
+    assert got.cost_usd == pytest.approx(0.07) and not got.result.get("cost_estimated")
+
+
+def test_a_job_that_finishes_records_its_own_cost(tmp_path: Path) -> None:
+    got = _one(tmp_path, Caller(0.25, 0.04, 0.0, False), {})
+    assert got.status == "done" and got.cost_usd == pytest.approx(0.04)
+    assert not got.result.get("cost_estimated")
+
+
+def test_open_calls_count_against_the_budget(tmp_path: Path) -> None:
+    w = World(tmp_path, {"daily_budget_usd": 0.5, "concurrency": 2})
+    slow = Caller(0.6, None, 0.5, False)
+    w.runner.handlers["triage"] = slow
+    a = w.runner.enqueue("triage", "a", {}, None)
+    assert a is not None
+
+    async def go() -> Job:
+        stop = asyncio.Event()
+        task = asyncio.create_task(w.runner.run(stop))
+        while not w.runner.in_flight():
+            await asyncio.sleep(0.01)
+        b = w.runner.enqueue("triage", "b", {}, None)
+        assert b is not None
+        while not w.all_final(a.id, b.id):
+            await asyncio.sleep(0.02)
+        stop.set()
+        await task
+        return w.job(b.id)
+
+    b = asyncio.run(go())
+    assert b.status == "skipped" and "budget is used up ($0.60 of $0.50)" in (b.error or "")
+
+
+def test_estimates() -> None:
+    priced = {"model": "m", "input_usd_per_mtok": 3.0, "output_usd_per_mtok": 15.0}
+    one = jobs.estimate_call_usd(30_000, priced, {})
+    assert one == pytest.approx((10_000 * 3 + jobs.ESTIMATE_OUTPUT_TOKENS * 15) / 1e6)
+    assert jobs.estimate_call_usd(30_000, priced, {}, turns=4) == pytest.approx(4 * one)
+    table = {"m2": {"input": 1.0, "output": 2.0}}
+    assert jobs.estimate_call_usd(0, {"model": "m2"}, table) > 0
+    assert jobs.estimate_call_usd(10, {"model": "x"}, {}) == jobs.FALLBACK_CALL_USD
+    assert jobs.estimate_call_usd(10, {"model": "x:free"}, {}) == 0.0
+    assert jobs.call_started(1.0) is None  # outside a job nothing is metered
+
+
+def test_assistant_calls_are_metered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """assistant._ask (triage, reviews, the advisor) reports to the job running it: a call that
+    never returns stays estimated, a call that returns counts what it reported."""
+    from agentline import assistant
+    from agentline.registry import RunResult
+
+    class Slow:
+        name = "slow"
+
+        def __init__(self, delay: float, cost: float) -> None:
+            self.delay, self.cost = delay, cost
+            self.pricing: dict[str, Any] = {}
+
+        async def run(self, request: Any) -> RunResult:
+            await asyncio.sleep(self.delay)
+            return RunResult(output="ok", cost_usd=self.cost)
+
+    w = World(tmp_path, {"job_timeout_s": 0.2})
+    res = SimpleNamespace(runner="slow", params={"model": "x"}, kind=None)
+
+    def files_for(runner: Slow) -> Any:
+        reg = SimpleNamespace(get_runner=lambda name: runner)
+        return SimpleNamespace(config=None, registry=reg)
+
+    monkeypatch.setattr(assistant.ai, "resolve", lambda *a, **k: res)
+
+    async def ask(runner: Slow) -> Any:
+        return await assistant._ask(files_for(runner), "h", None, "prompt")
+
+    async def fast(ctx: jobs.JobCtx) -> Any:
+        return await ask(Slow(0.0, 0.03))
+
+    async def stuck(ctx: jobs.JobCtx) -> Any:
+        return await ask(Slow(5.0, 0.03))
+
+    asyncio.run(w.runner.call("advisor", "a1", fast, interactive=False))
+    with pytest.raises(jobs.JobError):
+        asyncio.run(w.runner.call("advisor", "a2", stuck, interactive=False))
+    with w.app.ledger.read() as tx:
+        got = {j.subject: j for j in tx.list_jobs()}
+    assert got["a1"].cost_usd == pytest.approx(0.03) and not got["a1"].result
+    assert got["a2"].cost_usd == pytest.approx(jobs.FALLBACK_CALL_USD)  # no price known
+    assert got["a2"].result == {"cost_estimated": True}
