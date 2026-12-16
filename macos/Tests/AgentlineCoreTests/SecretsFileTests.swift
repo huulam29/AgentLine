@@ -21,6 +21,57 @@ final class SecretsFileTests: XCTestCase {
         XCTAssertEqual(try KeyMigration.merge(["TELEGRAM_BOT_TOKEN": "tg-1"], into: file), [])
     }
 
+    private func scratchHome() -> URL {
+        FileManager.default.temporaryDirectory.appending(path: "home-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
+
+    private func touch(_ name: String, in home: URL) throws {
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try Data().write(to: home.appending(path: name))
+    }
+
+    func testAFreshDataFolderNeverReadsTheKeychain() throws {
+        let home = scratchHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        // the folder doesn't exist yet
+        XCTAssertFalse(KeyMigration.shouldRun(home: home, alreadyDone: false))
+        // it exists, with only what the app writes before the engine starts
+        try touch("running.marker", in: home)
+        try touch("app.lock", in: home)
+        XCTAssertFalse(KeyMigration.shouldRun(home: home, alreadyDone: false))
+    }
+
+    func testAFolderStartedFreshIsNotMigratedOnALaterLaunch() throws {
+        let home = scratchHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        // first launch: nothing there, so no Keychain read; the caller sets the flag anyway
+        XCTAssertFalse(KeyMigration.shouldRun(home: home, alreadyDone: false))
+        // the engine then made its settings and ledger; the second launch sees the flag
+        try touch("agentline.toml", in: home)
+        try touch("agentline.db", in: home)
+        XCTAssertFalse(KeyMigration.shouldRun(home: home, alreadyDone: true))
+    }
+
+    func testAnOldInstallIsMigratedOnce() throws {
+        for earlier in ["agentline.toml", "agentline.db"] {
+            let home = scratchHome()
+            defer { try? FileManager.default.removeItem(at: home) }
+            try touch(earlier, in: home)
+            XCTAssertTrue(KeyMigration.hasPreSecretsFileInstall(home: home), earlier)
+            XCTAssertTrue(KeyMigration.shouldRun(home: home, alreadyDone: false), earlier)
+            XCTAssertFalse(KeyMigration.shouldRun(home: home, alreadyDone: true), earlier)
+        }
+    }
+
+    func testAFolderWithASecretsFileIsNotMigrated() throws {
+        let home = scratchHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try touch("agentline.toml", in: home)
+        try touch("agentline.db", in: home)
+        try SecretsFile(home: home).set("sk-1", for: "OPENROUTER_API_KEY")
+        XCTAssertFalse(KeyMigration.shouldRun(home: home, alreadyDone: false))
+    }
+
     func testRoundTripPermissionsAndEngineFormat() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "secrets-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dir) }
