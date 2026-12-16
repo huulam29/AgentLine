@@ -86,6 +86,7 @@ def edit(text: str, fn: Any) -> tuple[str, list[str], dict[str, Any]]:
 
 
 # -- model ----------------------------------------------------------------------------------
+@pytest.mark.cli_harnesses
 def test_model_of_the_example() -> None:
     m = model_of(SOURCE)
     assert m["name"] == "ticket-to-eod" and m["version"] == 1 and m["budget_usd"] == 5.0
@@ -109,6 +110,7 @@ def test_model_of_the_example() -> None:
     assert m["issues"] == []
 
 
+@pytest.mark.cli_harnesses
 def test_issues_map_to_nodes_and_edges() -> None:
     text = SOURCE.replace(
         "harness: claude-code\n    prompt: prompts/plan.md",

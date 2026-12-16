@@ -120,6 +120,7 @@ def build(base: str, tmp_path: Path, plan_model: str = "") -> tuple[App, Any]:
     return app, spec
 
 
+@pytest.mark.cli_harnesses
 def test_defaults_and_llm_router_on_openrouter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -144,6 +145,7 @@ def test_defaults_and_llm_router_on_openrouter(
     assert summarize.detail["model"]["name"] == "cheap"
 
 
+@pytest.mark.cli_harnesses
 def test_llm_router_repairs_then_falls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -165,6 +167,7 @@ def test_defaults_are_a_pair() -> None:
     assert choose(None, "fast", "llm", "cheap") == ("llm", "fast")
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_with_openrouter_model_is_a_validation_error(tmp_path: Path) -> None:
     cfg = config("https://or.test/v1")
     spec = parse_spec(PIPELINE.format(plan_model="model: cheap"))

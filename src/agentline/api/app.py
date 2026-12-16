@@ -177,9 +177,9 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         from agentline.pipeline.files import pipeline_files
 
         if not pipeline_files(p):
-            from agentline.templates import copy_template
+            from agentline.templates import STARTER_TEMPLATE, copy_template
 
-            copy_template("ticket-to-eod", p)
+            copy_template(STARTER_TEMPLATE, p)
             seeded = True
         cfg.parent.mkdir(parents=True, exist_ok=True)
         tomlwrite.write_file(cfg, new)

@@ -7,6 +7,8 @@ import json
 import logging
 from pathlib import Path
 
+import pytest
+
 from agentline.logs import setup_logging
 from agentline.redact import Redactor
 from tests.cli.helpers import Cli
@@ -32,6 +34,7 @@ edges:
 """
 
 
+@pytest.mark.cli_harnesses
 def test_validate_ok_and_example(cli: Cli) -> None:
     out = cli.ok("validate", str(cli.pipelines / "gated.yaml"), str(EXAMPLE))
     assert "gated.yaml: ok (gated, 3 nodes)" in out and "ticket-to-eod, 9 nodes" in out

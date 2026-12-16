@@ -102,6 +102,7 @@ def test_export_has_files_and_manifest_without_secrets(source: tuple[TestClient,
     assert c.get("/api/export/nope").status_code == 404
 
 
+@pytest.mark.cli_harnesses
 def test_import_reports_missing_then_adds_settings(
     source: tuple[TestClient, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

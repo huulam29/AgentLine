@@ -30,6 +30,7 @@ def c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(create_server(app, [], pipelines_dir=tmp_path / "pipelines", config=cfg))
 
 
+@pytest.mark.cli_harnesses(chat=False)
 def test_nothing_works_then_a_key_makes_it_ready(
     c: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -18,6 +18,8 @@ from agentline.errors import ValidationError
 
 from .test_review import World, reviewer_reply
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 FAKE_SECRET = "sk-fake-FEEDBACK-0123456789"
 
 

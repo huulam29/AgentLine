@@ -33,6 +33,7 @@ def issues(source: str, registry: bool = True) -> list[str]:
     return [str(i) for i in validate_spec(spec, reg)]
 
 
+@pytest.mark.cli_harnesses
 def test_example_pipeline_is_valid() -> None:
     spec = load_spec(EXAMPLE)
     assert validate_spec(spec, make_registry(World())) == []
@@ -253,6 +254,7 @@ def test_spec_error_lists_all_issues_at_once() -> None:
     assert len(exc.value.issues) >= 3
 
 
+@pytest.mark.cli_harnesses
 def test_extra_unconditional_edge_into_a_node_keeps_its_inputs_guaranteed() -> None:
     # read_ticket -> implement next to read_ticket -> plan -> implement: implement waits for both,
     # and plan always runs, so 'plan' is still guaranteed (a user hit a false error here).

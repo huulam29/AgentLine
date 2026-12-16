@@ -14,6 +14,8 @@ from agentline.pipeline import build_pipeline, load_pipeline, parse_spec
 from .fakes import World, make_registry
 from .test_spec import EXAMPLE
 
+pytestmark = pytest.mark.cli_harnesses  # examples/ticket-to-eod runs on claude-code
+
 
 @pytest.fixture
 def world() -> World:

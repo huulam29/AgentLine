@@ -1,0 +1,35 @@
+# Paste any text (an email, notes, an article); an AI writes a short summary and you approve it.
+#   Start run > summarize-and-approve, then paste the text.
+# Needs only a model: the summarize step names no harness, so it uses the built-in one with
+# your default model (Settings > Models). Nothing outside agentline is read or changed.
+version: 1
+name: summarize-and-approve
+description: Paste some text; an AI summarizes it and you approve the summary
+trigger: { type: manual }
+start: { input: text }
+budget_usd: 0.5
+
+nodes:
+  summarize:
+    type: agent
+    description: Writes a short summary with the key points and any actions to take
+    prompt: prompts/summarize.md
+    out: summary
+    output_schema:
+      type: object
+      required: [title, summary, key_points]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        key_points: { type: array, items: { type: string } }
+        actions: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You read the summary and approve or reject it
+    in: [summary]
+    prompt: "Approve this summary? {{summary.title}}: {{summary.summary}}"
+
+edges:
+  - summarize -> approve

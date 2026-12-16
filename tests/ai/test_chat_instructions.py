@@ -18,6 +18,8 @@ from agentline.registry import RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 from agentline.skills import SkillLibrary
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 
 def test_defaults_written_on_first_use(isolated_home: Path) -> None:
     assert not chat_instructions.path().exists()

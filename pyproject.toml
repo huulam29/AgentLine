@@ -48,7 +48,7 @@ pythonpath = [".", "src"]
 addopts = "-q"
 markers = [
     "slow: multi-second chaos runs",
-    "builtin_only: only the builtin harness is built in (no CLI harnesses set up)",
+    "cli_harnesses: the CLI harness presets (claude-code, codex, aider, ...) are set up",
 ]
 
 [tool.ruff]

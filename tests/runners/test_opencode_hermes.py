@@ -199,7 +199,6 @@ def test_params_per_source() -> None:
     )
 
 
-@pytest.mark.builtin_only
 def test_presets_offered_and_subscription_refused() -> None:
     names = {p["name"]: p for p in agents.summary(Config())["presets"]}
     assert names["opencode"]["kind"] == "opencode" and names["hermes-agent"]["kind"] == "hermes"

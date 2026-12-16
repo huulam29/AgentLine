@@ -301,9 +301,11 @@ def resolve(
     name = harness_name(harness_ref, config) or ("builtin" if model_ref else FALLBACK_HARNESS)
     if name not in profiles:
         if name in HARNESS_PRESETS:
+            program = KINDS[kind_name(HARNESS_PRESETS[name].kind)].default_bin
             raise ValidationError(
                 f"harness {name!r} isn't set up: add it under Settings > Harnesses"
-                " (or pick a configured one)"
+                f" (it runs the {program!r} program, which must be installed on this computer),"
+                " or pick a harness you have set up for this step"
             )
         known = ", ".join(sorted(profiles))
         raise ValidationError(f"unknown harness {name!r} (known: {known})")

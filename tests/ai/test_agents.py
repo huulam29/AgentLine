@@ -51,16 +51,19 @@ def test_bad_config_is_rejected(toml: str, error: str) -> None:
         Config.from_dict(tomllib.loads(toml))
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_default_uses_its_own_model() -> None:
     r = resolve("claude-code", None, None)
     assert r.runner == "claude-code" and r.model is None and r.params == {}
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_with_subscription_model_passes_no_api_key() -> None:
     r = resolve("claude-code", "opus", cfg())
     assert r.params == {"env": [], "model": "claude-opus-5-5"}
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_with_api_key_provider_maps_the_key() -> None:
     c = cfg('\n[providers.work]\ntype = "anthropic"\napi_key_env = "WORK_ANTHROPIC_KEY"\n')
     r = resolve("claude-code", "work:claude-sonnet-5-5", c)
@@ -68,6 +71,7 @@ def test_claude_code_with_api_key_provider_maps_the_key() -> None:
     assert r.params["model"] == "claude-sonnet-5-5"
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_respects_configured_subscription_without_a_model() -> None:
     c = Config.from_dict(
         tomllib.loads('[providers.anthropic]\ntype = "anthropic"\nauth = "subscription"\n')
@@ -75,6 +79,7 @@ def test_claude_code_respects_configured_subscription_without_a_model() -> None:
     assert resolve("claude-code", None, c).params == {"env": []}
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_rejects_openrouter_models() -> None:
     with pytest.raises(ValidationError, match="Claude Code uses Anthropic models only"):
         resolve("claude-code", "cheap", cfg())
@@ -98,6 +103,7 @@ def test_subscription_provider_only_for_claude_code() -> None:
         resolve("builtin", "opus", cfg())
 
 
+@pytest.mark.cli_harnesses
 def test_builtin_defaults_need_only_keys() -> None:
     llm = resolve("builtin", None, None)  # no config at all
     assert (
@@ -125,6 +131,7 @@ def test_llm_unknown_names() -> None:
         resolve("builtin", "nope", cfg())
 
 
+@pytest.mark.cli_harnesses
 def test_aider_and_codex_with_openrouter() -> None:
     a = resolve("aider", "cheap", cfg())
     assert a.params["model"] == "openai/meta-llama/llama-3.3-70b-instruct:free"
@@ -144,6 +151,7 @@ def test_agent_profile_default_model_and_bin() -> None:
     assert resolve("cc", None, c).params["bin"] == "/opt/claude"
 
 
+@pytest.mark.cli_harnesses
 def test_summary_lists_compatible_models_per_agent() -> None:
     s = summary(cfg())
     assert set(s["kinds"]) == set(KINDS)

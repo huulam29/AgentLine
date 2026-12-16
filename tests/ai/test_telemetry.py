@@ -24,6 +24,8 @@ from agentline.secrets import set_secret
 from .fakes import _Server
 from .test_review import World
 
+pytestmark = pytest.mark.cli_harnesses  # the review World runs on claude-code
+
 FAKE_SECRET = "sk-fake-TELEMETRY-0123456789"
 HEADER_VALUE = "Bearer fake-otlp-token-987654321"
 
