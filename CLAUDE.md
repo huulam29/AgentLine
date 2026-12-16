@@ -276,7 +276,22 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 59 (chat-link identity, spec 011, decision 94): chat links name who acted in audit rows
   (`chatlink.service.link_actor`): the person who made the pairing code (`pair.person` in
   `chatlink.json`) while in `people.json`, else `<platform>:@<user>`; `approvers:` lists are
-  checked against it. `GET /api/chat` `acts_as`. `docs/phase-59.md`. Tested with fake chat APIs.- Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
+  checked against it. `GET /api/chat` `acts_as`. `docs/phase-59.md`. Tested with fake chat APIs.
+- Phases 60-68 (1.0 release candidate, `1.0.0rc1`; user: make it usable by non-developers,
+  work without waiting for approval): tests run on the real defaults (`@pytest.mark.cli_harnesses`
+  opts in; `builtin_only` is gone), `summarize-and-approve` starter seeded on first run, clean-
+  install + layering tests (60); versioned ledger migrations with a backup before upgrading,
+  per-thread SQLite connections that `close()` never pulls from under a busy thread, `read()`
+  transactions, `synchronous=FULL` (61); dry run without harnesses, 60 s model timeout
+  (`AGENTLINE_MODEL_TIMEOUT`), config failures triaged with no model call, localhost `serve`
+  always has a token (`/#token=` sign-in) plus Host/Origin checks (62); run view Approve/Reject,
+  Result, start form, Markdown, plain words (`lib/words.ts`) (63); `preflight.py`: validity
+  depends only on the files, setup problems refuse a start with a plain fix (64); background AI
+  job queue (`jobs.py`, ledger migration 2, `[background]` budget/triage/reviews; reviews off by
+  default) (65); Pipelines home, template gallery, 1.0 top bar + More, one-step setup (66); Mac
+  Keychain fix, `sign_and_notarize.sh`, user guide, CHANGELOG (67); `paths.py` is the only reader
+  of `AGENTLINE_HOME`, backup/restore (68). A step naming no harness and no model runs on the AI
+  tool picked in setup (`agents.effective`; summary `default_harness`). Notes: docs/phase-60..68.md.- Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)
   as ai-instruction / infrastructure / external with the Chat's agent; proposals are cards
@@ -294,7 +309,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 ## Commands
 ```bash
 uv sync                                    # .venv + dev deps (pytest, ruff)
-uv run pytest                              # all tests (~15 s; chaos ones are marked slow)
+uv run pytest                              # all tests (~3 min; addopts has -q, don't add another)
 uv run pytest -m "not slow"                # fast subset
 uv run ruff check . && uv run ruff format --check .
 git config core.hooksPath .githooks         # once per clone: pre-commit refuses secrets, formats staged files + ruff check

@@ -92,6 +92,12 @@ app to reading a result in a few minutes, without a terminal, JSON or YAML.
 - New pipelines made on a fresh install were wrongly switched to Claude Code by a one-time
   settings upgrade, which made them invalid.
 - A pipeline card's Run button opens Start run for that pipeline.
+- With only a Claude subscription connected, the starter pipeline asked for an OpenRouter
+  key. Steps that don't name an AI tool now use the one picked in setup, and the graph shows
+  it.
+- A run that ends with an approval shows what was approved (for example the summary) as its
+  Result, with its fields in the order the step declares, not the approval record.
+- The Review panel said runs are reviewed automatically while automatic reviews are off.
 - Automatic triage could stay "running" for minutes. It now has a time limit, and a triage
   interrupted by a restart is shown as failed and can be redone.
 - The Chat could hang for minutes when a model didn't answer.
