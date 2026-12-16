@@ -3499,3 +3499,6 @@ button.ri-main:active:not(:disabled) {
 .gate-decision .row input {
   min-width: 0;
 }
+.gate-decision .gate-comment {
+  flex: 1;
+}

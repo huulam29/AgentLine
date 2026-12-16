@@ -131,7 +131,8 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
   return (
     <section className="panel result" aria-label="Result">
       <div className="row">
-        <h3 className="grow">Result</h3>
+        <h3>Result</h3>
+        <span className="spacer" />
         {loaded && text && (
           <>
             {note && <span className="small muted" role="status">{note}</span>}
@@ -202,7 +203,7 @@ export function GateDecision({
       <Markdown className="gate-prompt" text={gate.prompt} />
       <div className="row">
         <input
-          className="grow"
+          className="gate-comment"
           value={comment}
           placeholder="Comment (optional)"
           aria-label="comment"
