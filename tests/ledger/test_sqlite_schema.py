@@ -168,8 +168,8 @@ def test_newer_database_is_refused_untouched(tmp_path: Path) -> None:
     with pytest.raises(LedgerVersionError) as err:
         SqliteLedger(path)
     msg = str(err.value)
-    assert f"schema version {SCHEMA_VERSION + 1}" in msg and f"up to {SCHEMA_VERSION}" in msg
-    assert "newer agentline" in msg and str(path) in msg
+    assert f"(schema {SCHEMA_VERSION + 1})" in msg and f"up to {SCHEMA_VERSION}." in msg
+    assert "made by a newer Agentline" in msg and str(path) in msg and "\n" not in msg
     assert _schema(path) == before and _user_version(path) == SCHEMA_VERSION + 1
     assert _backups(path) == []
 

@@ -7,11 +7,12 @@
     service_name = "agentline"
     headers_secret = "OTEL_HEADERS"       # optional: a secret whose value is "k=v,k2=v2"
 
-Each finished run (done / dead / cancelled) is sent once as one trace (OTLP JSON: a span for the
-run, one per execution) and a few delta-sum metrics. Only ids, names, statuses, counts, costs,
-tokens, models and times are sent: never prompts, inputs, outputs, comments, transcripts or error
-text, and every attribute value passes the redactor. Header values come from the secrets file or
-the environment and are never logged or returned. `AGENTLINE_TELEMETRY=off` stops all sending.
+Each finished run (done / dead / rejected / cancelled) is sent once as one trace (OTLP JSON: a
+span for the run, one per execution) and a few delta-sum metrics. Only ids, names, statuses,
+counts, costs, tokens, models and times are sent: never prompts, inputs, outputs, comments,
+transcripts or error text, and every attribute value passes the redactor. Header values come from
+the secrets file or the environment and are never logged or returned.
+`AGENTLINE_TELEMETRY=off` stops all sending.
 
 Progress: `<home>/telemetry/state.json` `{"since": ts, "sent": {run_id: ts}, "last": {...}}`.
 A failed send keeps the runs queued (retried with backoff); queued runs older than MAX_AGE are
@@ -46,7 +47,7 @@ DEFAULTS: dict[str, Any] = {
     "service_name": "agentline",
     "headers_secret": "",
 }
-FINISHED = ("done", "dead", "cancelled")
+FINISHED = ("done", "dead", "rejected", "cancelled")
 BATCH = 20
 INTERVAL = 15.0
 MAX_BACKOFF = 300.0
@@ -192,7 +193,7 @@ def _resource(conf: dict[str, Any], redactor: Any) -> dict[str, Any]:
     }
 
 
-_STATUS = {"done": 1, "skipped": 1, "dead": 2, "cancelled": 0}
+_STATUS = {"done": 1, "skipped": 1, "rejected": 1, "dead": 2, "cancelled": 0}
 
 
 def run_payloads(app: Any, run_id: str, conf: dict[str, Any]) -> tuple[dict, dict] | None:

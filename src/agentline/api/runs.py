@@ -78,7 +78,8 @@ def task_dict(t: Any) -> dict[str, Any]:
 
 def node_counts(execs: list[Execution], tasks: list[Any]) -> dict[str, dict[str, int]]:
     """Per node: how many tasks are pending / running / done / failed, for the run view.
-    A node without for_each counts its latest execution as one task."""
+    A node without for_each counts its latest execution as one task; a rejected gate counts as
+    `rejected: 1` (a key only such a node has), never as failed."""
     out: dict[str, dict[str, int]] = {}
     latest: dict[str, Execution] = {}
     for x in execs:
@@ -97,8 +98,9 @@ def node_counts(execs: list[Execution], tasks: list[Any]) -> dict[str, dict[str,
         else:
             c["total"] = 1
             key = {"done": "done", "running": "running", "dead": "failed", "failed": "failed",
-                   "needs-review": "failed"}.get(x.status, "pending")  # fmt: skip
-            c[key] = 1
+                   "needs-review": "failed",
+                   "rejected": "rejected"}.get(x.status, "pending")  # fmt: skip
+            c[key] = 1  # "rejected" only appears for a gate a person rejected
         out[node_id] = c
     return out
 

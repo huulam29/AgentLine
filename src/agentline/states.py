@@ -13,6 +13,7 @@ class RunStatus(StrEnum):
     NEEDS_REVIEW = "needs-review"
     DONE = "done"
     DEAD = "dead"
+    REJECTED = "rejected"  # a person said no at an approval step: an outcome, not a failure
     CANCELLED = "cancelled"
 
 
@@ -26,12 +27,19 @@ class ExecStatus(StrEnum):
     DONE = "done"
     SKIPPED = "skipped"
     DEAD = "dead"
+    REJECTED = "rejected"  # a gate a person rejected
     CANCELLED = "cancelled"
 
 
-TERMINAL_RUN = frozenset({RunStatus.DONE, RunStatus.DEAD, RunStatus.CANCELLED})
+TERMINAL_RUN = frozenset({RunStatus.DONE, RunStatus.DEAD, RunStatus.REJECTED, RunStatus.CANCELLED})
 TERMINAL_EXEC = frozenset(
-    {ExecStatus.DONE, ExecStatus.SKIPPED, ExecStatus.DEAD, ExecStatus.CANCELLED}
+    {
+        ExecStatus.DONE,
+        ExecStatus.SKIPPED,
+        ExecStatus.DEAD,
+        ExecStatus.REJECTED,
+        ExecStatus.CANCELLED,
+    }
 )
 CLAIMABLE_EXEC = frozenset({ExecStatus.READY, ExecStatus.FAILED})
 
@@ -49,13 +57,15 @@ EXEC_TRANSITIONS: frozenset[tuple[ExecStatus, ExecStatus]] = frozenset(
         (E.RUNNING, E.DEAD),
         (E.RUNNING, E.READY),  # lease expired (worker died): reclaimed
         (E.WAITING, E.DONE),
-        (E.WAITING, E.DEAD),  # gate rejected
+        (E.WAITING, E.DEAD),  # a wait that can no longer finish
+        (E.WAITING, E.REJECTED),  # gate rejected by a person
         (E.WAITING, E.READY),  # a resumable wait (chat node) got its event: run it again
         (E.NEEDS_REVIEW, E.READY),  # resolve: retry
         (E.NEEDS_REVIEW, E.DONE),  # resolve: done with a result
         (E.NEEDS_REVIEW, E.SKIPPED),  # resolve: skip
         (E.NEEDS_REVIEW, E.DEAD),  # resolve: fail
         (E.DEAD, E.READY),  # runs retry
+        (E.REJECTED, E.READY),  # runs retry: ask again
         *((s, E.CANCELLED) for s in E if s not in TERMINAL_EXEC),
     }
 )
@@ -75,6 +85,8 @@ def derive_run_status(statuses: list[ExecStatus], any_started: bool) -> RunStatu
     s = set(statuses)
     if E.DEAD in s:
         return RunStatus.DEAD
+    if E.REJECTED in s:
+        return RunStatus.REJECTED
     if E.NEEDS_REVIEW in s:
         return RunStatus.NEEDS_REVIEW
     if E.RUNNING in s:

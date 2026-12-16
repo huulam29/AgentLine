@@ -4,7 +4,8 @@
   so a redelivered message (after a crash or a rebalance) resubmits as a no-op.
 - Offsets are committed manually and only contiguously: offset N+1 is committed once every
   message up to N that this consumer received in the partition has a terminal run (`done`,
-  `dead`, `cancelled`). `waiting` and `needs-review` are not terminal, so they hold the offset.
+  `dead`, `rejected`, `cancelled`). `waiting` and `needs-review` are not terminal, so they
+  hold the offset.
 - A partition is paused while its window of uncommitted messages is full, or while its oldest
   uncommitted run is long-running (waiting on a gate or a human), and resumed when that clears.
   The consumer keeps polling the other partitions (and the group heartbeat stays alive).

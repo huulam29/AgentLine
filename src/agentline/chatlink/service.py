@@ -1,7 +1,7 @@
 """The chat-link loop (run by `agentline serve`): Telegram in and out.
 
 In (only from the linked user; anyone else gets a "private bot" note):
-  /start <code> or <code>   link this chat (code from Settings > Chat > Link, 10 minutes)
+  /start <code> or <code>   link this chat (code: Settings > Chat apps > Link my ..., 10 min)
   /status /runs /pipelines  what's going on
   /approve <run> [node], /reject <run> [comment]   decide a gate (also: the buttons)
   /run <pipeline> [json]    start a run (text / chat start points: /run <pipeline> <words>)
@@ -11,7 +11,7 @@ In (only from the linked user; anyone else gets a "private bot" note):
   /new                      start a new assistant conversation
   anything else             the editor assistant (proposals come with Apply buttons; keys
                             are never accepted here)
-Out (Settings > Chat > Notify): gates waiting for approval (Approve / Reject; a gate that
+Out (Settings > Chat apps > Send me): gates waiting for approval (Approve / Reject; a gate that
 guards a deploy-class step asks for a second tap), questions from `chat.ask`, runs that end
 dead or needs-review, their failure triage verdicts, and finished runs. Every decision is
 audited with `via: <platform>:@<user>`; its actor is the person who asked for the pairing code
@@ -208,8 +208,8 @@ class ChatLink:
         await asyncio.to_thread(
             tg.send,
             chat,
-            "This is a private agentline bot. To link it, open agentline Settings > Chat > "
-            "Link and send the code shown there.",
+            "This is a private agentline bot. To link it, open agentline Settings > Chat apps,"
+            " choose Link my ..., and send the code shown there.",
         )
 
     async def command(self, tg: Telegram, chat: int, text: str, link: dict[str, Any]) -> None:
@@ -581,7 +581,8 @@ class ChatLink:
         if prefs["failures"] or prefs["done"]:
             statuses = [s for s, on in (("dead", prefs["failures"]),
                                         ("needs-review", prefs["failures"]),
-                                        ("done", prefs["done"])) if on]  # fmt: skip
+                                        ("done", prefs["done"]),
+                                        ("rejected", prefs["done"])) if on]  # fmt: skip
             with self.app.ledger.tx() as tx:
                 runs = [r for s in statuses for r in tx.list_runs(s, 50)]
             for r in runs:
@@ -589,12 +590,15 @@ class ChatLink:
                 if key in sent or r.updated_at < since or r.id in gatekept:
                     continue  # a gatekeeper reports its own run's end in the thread
                 icon = {"done": "✅", "dead": "❌", "needs-review": "⚠️"}.get(r.status, "")
-                text = f"{icon} {r.flow} run {r.id}: {r.status}"
-                if r.error:
-                    text += f"\n{r.error[:1500]}"
+                if r.status == "rejected":  # a person's decision, not a failure
+                    text = f"🚫 {r.flow} run {r.id}: {(r.error or 'Rejected')[:1500]}"
+                else:
+                    text = f"{icon} {r.flow} run {r.id}: {r.status}"
+                    if r.error:
+                        text += f"\n{r.error[:1500]}"
                 rate = f"{len(self.state.read().get('rates') or {}) + 1}"
                 thumbs = [("👍", f"fu:{rate}"), ("👎", f"fd:{rate}")]
-                if r.status == "done":
+                if r.status in ("done", "rejected"):
                     mid = await asyncio.to_thread(tg.send, chat, text, buttons=[thumbs])
                     self._mark(key, mid, rates={rate: r.id})
                     continue

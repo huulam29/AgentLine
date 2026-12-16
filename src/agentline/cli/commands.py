@@ -108,7 +108,7 @@ def cmd_run(env: CliEnv, args: argparse.Namespace) -> int:
         env.out(f"  error: {view.clip(run.error, 300)}")
     for line in view.next_steps(run, env.app.executions(sub.run_id)):
         env.out(f"  next: {line}")
-    return 1 if status in (RunStatus.DEAD, RunStatus.CANCELLED) else 0
+    return 1 if status in (RunStatus.DEAD, RunStatus.REJECTED, RunStatus.CANCELLED) else 0
 
 
 async def _wait(
@@ -360,6 +360,7 @@ def _build_asgi_app(
 
 
 def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
+    env.err(f"serve: {env.use_data_folder()}")  # before anything reads the settings
     _report_crashes(env)
     try:
         import uvicorn
@@ -480,7 +481,7 @@ def cmd_runs_show(env: CliEnv, args: argparse.Namespace) -> int:
 def cmd_runs_retry(env: CliEnv, args: argparse.Namespace) -> int:
     node = getattr(args, "node", None)
     n = asyncio.run(env.app.retry(args.run, node_id=node, actor=env.actor))
-    what = f"execution(s) of {node}" if node else "dead execution(s)"
+    what = f"execution(s) of {node}" if node else "dead or rejected execution(s)"
     env.out(f"run {args.run}: {n} {what} back to ready")
     return 0
 

@@ -76,9 +76,9 @@ def test_reject_cancel_retry_are_audited(cli: Cli) -> None:
     run_id = out.split()[1]
     cli.ok("reject", run_id, "--comment", "not today")
     v = cli.json("runs", "show", run_id)
-    assert v["run"]["status"] == "dead" and "rejected by alice" in v["run"]["error"]
+    assert v["run"]["status"] == "rejected" and "Rejected by alice" in v["run"]["error"]
     assert f"agentline runs retry {run_id}" in v["next"]
-    assert "1 dead execution" in cli.ok("runs", "retry", run_id)
+    assert "1 dead or rejected execution" in cli.ok("runs", "retry", run_id)
     cli.ok("runs", "cancel", run_id)
     v = cli.json("runs", "show", run_id)
     assert v["run"]["status"] == "cancelled"

@@ -61,12 +61,14 @@ STATE = "state"
 MIRRORS = "mirrors"
 WORKTREES = "worktrees"
 PROBES = "probes"
+PIPELINES = "pipelines"
 
 # What is in the data folder, and whether a backup takes it. Rebuildable or per-process
 # entries (git mirrors, checkouts, locks, the run marker) are left out of backups.
 LAYOUT: dict[str, tuple[str, bool]] = {
     LEDGER: ("SQLite ledger (copied with the sqlite backup API)", True),
-    CONFIG: ("settings, when kept in the data folder (Mac app)", True),
+    CONFIG: ("settings, when kept in the data folder (Mac app, `serve` by default)", True),
+    PIPELINES: ("pipelines, when kept in the data folder (`serve` by default)", True),
     SECRETS: ("API keys and tokens (only with --include-secrets)", False),
     PEOPLE: ("named people and token hashes", True),
     SETUP: ("first-run choices", True),
@@ -110,6 +112,10 @@ def ledger_file() -> Path:
 
 def config_file() -> Path:
     return home() / CONFIG
+
+
+def pipelines_dir() -> Path:
+    return home() / PIPELINES
 
 
 def secrets_file() -> Path:

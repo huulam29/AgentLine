@@ -142,7 +142,7 @@ def add(
             detail={"rating": value, "comment": comment, "by": by},
             at=at,
         )
-        finished = run.status in ("done", "dead", "cancelled")
+        finished = run.status in ("done", "dead", "rejected", "cancelled")
     entry = {
         "id": eid,
         "at": at,

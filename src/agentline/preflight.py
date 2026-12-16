@@ -181,9 +181,9 @@ def _agent_issues(
             SetupIssue(
                 node,
                 "harness",
-                f"{who} uses the harness '{name}', which isn't set up on this computer.",
-                f"Settings → AI tools: add a harness named"
-                f" '{name}', or pick another harness for this step in the editor.",
+                f"{who} uses the AI tool '{name}', which isn't set up on this computer.",
+                f"Settings → AI tools: add an AI tool named"
+                f" '{name}', or pick another AI tool for this step in the editor.",
                 f"unknown harness {name!r} (known: {known})",
             )
         ]
@@ -228,7 +228,7 @@ def _agent_issues(
                 f"{who} uses {label}, which runs the"
                 f" '{binary}' program, but it isn't installed on this computer.",
                 f"Install {label} (Settings → AI tools shows how), or pick"
-                " another harness for this step.",
+                " another AI tool for this step.",
                 f"{binary!r} isn't installed or not on PATH",
             )
         )

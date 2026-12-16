@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from agentline.cli import commands as c
 from agentline.cli.env import CliEnv
 from agentline.errors import AgentlineError
+from agentline.ledger import LedgerVersionError
 from agentline.logs import setup_logging
 
 
@@ -28,13 +29,17 @@ def _globals(p: argparse.ArgumentParser, *, sub: bool) -> None:
         "$AGENTLINE_HOME/agentline.db, AGENTLINE_HOME defaults to ~/.agentline)",
     )
     p.add_argument(
-        "--config", default=d, help="agentline.toml (default $AGENTLINE_CONFIG or ./agentline.toml)"
+        "--config",
+        default=d,
+        help="agentline.toml (default $AGENTLINE_CONFIG or ./agentline.toml; serve: the data"
+        " folder's unless ./agentline.toml exists)",
     )
     p.add_argument(
         "--pipelines",
         metavar="DIR",
         default=d,
-        help="pipelines directory (default pipelines_dir in config, else ./pipelines)",
+        help="pipelines directory (default pipelines_dir in config, else ./pipelines; serve:"
+        " $AGENTLINE_HOME/pipelines unless ./agentline.toml exists)",
     )
     p.add_argument(
         "--log-format", choices=("text", "json"), default=argparse.SUPPRESS if sub else "text"
@@ -72,7 +77,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--wait",
         action="store_true",
-        help="run an in-process worker until the run is done, dead, waiting or needs review",
+        help="run an in-process worker until the run is done, dead, rejected, waiting or needs"
+        " review",
     )
     p.add_argument(
         "--timeout", type=float, default=None, help="seconds to --wait (default: no limit)"
@@ -116,7 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(rs, "show", c.cmd_runs_show, "everything about one run, plus what to do next")
     p.add_argument("run")
     p.add_argument("--json", action="store_true")
-    p = add(rs, "retry", c.cmd_runs_retry, "give dead executions a fresh set of attempts")
+    p = add(
+        rs, "retry", c.cmd_runs_retry, "give dead or rejected executions a fresh set of attempts"
+    )
     p.add_argument("run")
     p.add_argument("--node", help="only this node (dead or needs-review); keeps finished tasks")
     p = add(rs, "cancel", c.cmd_runs_cancel, "cancel a run")
@@ -156,7 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="apply this image proposal to agentline.toml, build, retry the node",
     )
 
-    p = add(sub, "reject", c.cmd_reject, "reject a waiting gate (the run goes dead)")
+    p = add(sub, "reject", c.cmd_reject, "reject a waiting gate (the run ends rejected)")
     p.add_argument("run")
     p.add_argument("--node")
     p.add_argument("--comment")
@@ -292,6 +300,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler = setup_logging(args.log_format, args.log_level, redactor=env.redactor)
     try:
         return int(args.func(env, args))
+    except LedgerVersionError as e:  # one plain line, no traceback (phase 69)
+        env.err(str(e))
+        return 1
     except (AgentlineError, PermissionError, FileNotFoundError) as e:
         env.err(f"error: {e}")
         return 1

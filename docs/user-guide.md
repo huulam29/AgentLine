@@ -85,6 +85,10 @@ you decide.
   title and text.
 - Optionally add a **Comment**, then choose **Approve** or **Reject**.
 
+Reject is a normal answer, not a failure: the run stops there and shows **Rejected**, with who
+rejected it and your comment. It doesn't open a Problem or start any AI work. **Retry** on a
+rejected run asks for approval again.
+
 You can also approve from the run itself (**Waiting for your approval** on the run page) or
 from the notification.
 
@@ -160,14 +164,16 @@ AI providers charge per use (a local server is free). Agentline records what eac
 - **More > Costs** shows the spend over the last 7, 30 or 90 days, and this month. Set a
   **Monthly budget (USD)** there to see how much of it you have used.
 
-Some AI work happens in the background, without you starting it. **Automatic triage** looks
+Some AI work can happen in the background, without you starting it. **Automatic triage** looks
 at a failed run and says what went wrong. **Automatic reviews** look at finished runs for
-lessons, and are off unless you turn them on. You control both in **Settings > General >
-Background AI**:
+lessons. Both are off unless you turn them on, so no AI money is spent that you didn't ask
+for. (A failure caused by a missing setting is still explained at once, for free, without AI.)
+You control both in **Settings > General > Background AI**:
 
 - **Daily budget (USD)** is the most background AI may spend per day. When it is used up, further
   background jobs are skipped until the next day (UTC), and each one says why where its result
-  would appear.
+  would appear. A job stopped before its AI answered (each gets 3 minutes) still counts, at an
+  estimate marked as such, because the provider may charge for it.
   Set it to 0 to turn paid background AI off.
 - **Turn automatic triage on/off** and **Turn automatic reviews on/off** switch each one.
 - **Recent jobs** lists what ran, with **Cancel** for a job that is waiting or running.
@@ -199,6 +205,8 @@ Everything stays on your Mac:
   `~/Library/Application Support/agentline`. **Settings > General** shows where it is.
 - Keys are stored in a file only your user account can read. They never go into the pipeline
   files or into reports.
+- Run history is kept in a SQLite database in the data folder. (Postgres is experimental and
+  untested against a real server; SQLite is the supported store for 1.0.)
 
 ### Back up and restore
 

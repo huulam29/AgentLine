@@ -996,12 +996,8 @@ class PostgresLedger:
             row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
             current = (row["v"] if row else None) or 0
             if current > known:
-                raise LedgerVersionError(
-                    f"the ledger database {redact_dsn(self.dsn)} (schema {self.schema or 'public'})"
-                    f" has schema version {current}, but this agentline only knows versions up"
-                    f" to {known}: it was written by a newer agentline. Upgrade agentline (or"
-                    " use another database); the database was not changed."
-                )
+                where = f"{redact_dsn(self.dsn)}, schema {self.schema or 'public'}"
+                raise LedgerVersionError(where, current, known)
             if 0 < current < known:
                 log.warning(
                     "upgrading Postgres ledger %s from schema version %d to %d",

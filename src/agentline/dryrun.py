@@ -286,7 +286,13 @@ async def dry_run(
                     max(1.0, deadline - time.monotonic()),
                 )
                 run = app.get_run(sub.run_id)
-                if run is None or run.status in ("done", "dead", "cancelled", "needs-review"):
+                if run is None or run.status in (
+                    "done",
+                    "dead",
+                    "rejected",
+                    "cancelled",
+                    "needs-review",
+                ):
                     break
                 progressed = False
                 for x in app.executions(sub.run_id):

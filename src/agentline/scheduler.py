@@ -241,12 +241,15 @@ class Scheduler:
         return False
 
     def reject(self, tx: LedgerTx, exec_id: str, error: str) -> None:
-        """A human rejected a gate: the run goes dead (it can be retried)."""
+        """A human rejected a gate: the gate and the run end `rejected`, a normal outcome and
+        not a failure (it can still be retried, which asks again)."""
         error = self.redactor.redact(error)
         ex = tx.get_execution(exec_id)
         if ex is None or ex.status != E.WAITING:
             raise ValidationError(f"execution {exec_id} is not waiting")
-        self._transition(tx, ex, E.DEAD, Fence(E.WAITING), error=error, finished_at=self.clock())
+        self._transition(
+            tx, ex, E.REJECTED, Fence(E.WAITING), error=error, finished_at=self.clock()
+        )
         self.refresh_run(tx, ex.run_id)
 
     def heartbeat(self, tx: LedgerTx, ex: Execution, lease_ttl: float) -> bool:
@@ -374,8 +377,9 @@ class Scheduler:
         tx.update_run(run_id, status=RunStatus.CANCELLED)
 
     def retry_run(self, tx: LedgerTx, run_id: str, node_id: str | None = None) -> int:
-        """Give dead executions (of one node, or all) a fresh set of attempts; a needs-review
-        one of that node is resolved with retry. A for_each node keeps its finished tasks."""
+        """Give dead or rejected executions (of one node, or all) a fresh set of attempts; a
+        needs-review one of that node is resolved with retry. A for_each node keeps its finished
+        tasks."""
         n = 0
         for ex in tx.list_executions(run_id):
             if node_id is not None and ex.node_id != node_id:
@@ -384,12 +388,12 @@ class Scheduler:
                 self.resolve(tx, ex.id, "retry")
                 n += 1
                 continue
-            if ex.status == E.DEAD:
+            if ex.status in (E.DEAD, E.REJECTED):
                 self._transition(
                     tx,
                     ex,
                     E.READY,
-                    Fence(E.DEAD),
+                    Fence(ExecStatus(ex.status)),
                     attempt=1,
                     reclaims=0,
                     next_attempt_at=0.0,
@@ -485,6 +489,8 @@ class Scheduler:
             if status == RunStatus.DEAD:
                 dead = [x for x in execs if x.status == E.DEAD]
                 error = "; ".join(f"{x.key}: {x.error}" for x in dead)
+            elif status == RunStatus.REJECTED:  # "Rejected by <who>: <reason>", as said
+                error = "; ".join(str(x.error) for x in execs if x.status == E.REJECTED)
             tx.update_run(run_id, status=status, error=error)
             log.info("run %s: %s -> %s", run_id, run.status, status, extra={"run_id": run_id})
         return status

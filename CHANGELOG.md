@@ -38,12 +38,31 @@ All notable changes to agentline are listed here. The format follows
 - **Ratings use words.** "Good" and "Not good" with icons replace the thumb emoji.
 - **Run details are tidier.** Time, cost and the step table fold under "Details" below the
   Result.
+- **Rejecting is no longer a failure.** When you reject at an approval step, the run ends
+  **Rejected** and says who rejected it and why. It doesn't show as failed, open a Problem or
+  start AI triage, and Insights count it separately. Retry asks for approval again. Runs
+  rejected before this version still show as failed.
+- **Background AI is off unless you turn it on.** Automatic failure triage is now off by
+  default, like automatic reviews, so no AI money is spent that you didn't ask for. A failure
+  caused by a missing setting is still explained at once, for free. A background job now gets
+  3 minutes instead of 10.
+- **The daily background AI budget can't be passed without you seeing it.** A background job
+  that is stopped before its AI answers now counts at an estimate, marked as estimated, and
+  work already running counts before a new job starts.
+- **`agentline serve` keeps its files in the data folder.** Started without `--config` or
+  `--pipelines`, it uses the data folder's settings and pipelines instead of the folder you
+  ran it from, unless that folder has an `agentline.toml`. It prints which ones it uses.
+- Chat app messages point to **Settings → Chat apps**.
+- Postgres is marked experimental: it is untested against a real server, and SQLite is the
+  supported store for 1.0. Agentline warns once when it is used.
 
 ### Fixed
 
 - Opening the sign-in link in a tab that already shows the app now signs you in.
 - The Start dialog's text box is announced as "Input", and its error is tied to it.
 - Logs keep following when a panel opens beside them.
+- Opening data made by a newer Agentline prints one plain sentence ("This data was made by a
+  newer Agentline…") instead of a traceback.
 
 ## [1.0.0-rc.1] - 2026-12-16
 

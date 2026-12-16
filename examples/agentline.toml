@@ -1,4 +1,7 @@
 # Example agentline config. Lives on the agentline host, never in a target repo.
+# The ledger is SQLite ($AGENTLINE_HOME/agentline.db, or --db / $AGENTLINE_DB). A
+# postgresql://... URL also works, but Postgres is experimental and untested against a real
+# server; SQLite is the supported store for 1.0.
 allow_images = ["agentline/", "ghcr.io/acme/"]
 
 [repos.app]

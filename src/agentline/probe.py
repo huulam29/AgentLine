@@ -364,12 +364,22 @@ async def replay(files: Any, t: Target, budget_usd: float, probe_id: str) -> dic
         request = RunRequest(prompt=prompt, inputs=t.inputs, limits=limits, workspace=ws,
                              params=params, run_id=f"probe-{t.run_id}", node_id=t.node,
                              iteration=t.execution.iteration)  # fmt: skip
+        from agentline import jobs
+
+        pricing = dict(getattr(runner, "pricing", None) or {})
+        turns = int(limits.max_turns or 1)
+        meter = jobs.call_started(
+            jobs.estimate_call_usd(len(prompt), dict(params), pricing, turns=turns)
+        )
         try:
             res = await runner.run(request)
         except RunnerError as e:
+            if e.cost_usd:  # else the estimate stands: it may have been billed
+                jobs.call_ended(meter, float(e.cost_usd))
             out.update(error=str(e), cost_usd=float(e.cost_usd or 0.0),
                        transcript=e.transcript or "")  # fmt: skip
         else:
+            jobs.call_ended(meter, float(res.cost_usd or 0.0))
             out.update(output=res.output, cost_usd=float(res.cost_usd or 0.0),
                        transcript=res.transcript or "")  # fmt: skip
             if n.output_schema is not None:
