@@ -232,8 +232,9 @@ def _agent_issues(
                 f"{binary!r} isn't installed or not on PATH",
             )
         )
-    if issue := _source_issue(node, res, config):
-        out.append(issue)
+    issue = _source_issue(node, res, config)
+    if issue and not (issue.kind == "program" and any(i.kind == "program" for i in out)):
+        out.append(issue)  # (Claude Code missing is said once, not for the harness and login)
     if mcp:
         out += _mcp_issues(node, list(mcp), res, config)
     return out
