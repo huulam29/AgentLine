@@ -192,7 +192,7 @@ def test_set_pipelines_folder_refuses_bad_paths_and_seeds_empty(
     empty = tmp_path / "empty"
     empty.mkdir()
     r = client.put("/api/app/pipelines-dir", json={"path": str(empty)}).json()
-    assert r["seeded"] is True and (empty / "ticket-to-eod" / "pipeline.yaml").exists()
+    assert r["seeded"] is True and (empty / "summarize-and-approve" / "pipeline.yaml").exists()
 
 
 def test_pipelines_from_the_command_line_get_a_note(client: TestClient, tmp_path: Path) -> None:

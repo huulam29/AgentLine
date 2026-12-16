@@ -151,11 +151,15 @@ public struct LaunchSpec: Sendable, Equatable {
         )
     }
 
-    /// `python3 -m agentline.cli new ticket-to-eod <dir>`: seeds an empty pipelines folder.
+    /// The template a new install starts with: it runs with only a model (no Claude Code, Jira or
+    /// GitHub), so it validates on a clean install. The other templates stay in `agentline new`.
+    public static let seedTemplate = "summarize-and-approve"
+
+    /// `python3 -m agentline.cli new summarize-and-approve <dir>`: seeds an empty pipelines folder.
     public static func seed(location: BackendLocation, pipelinesDir: URL, environment: [String: String]) -> LaunchSpec {
         LaunchSpec(
             executable: location.python,
-            arguments: ["-m", "agentline.cli", "new", "ticket-to-eod", pipelinesDir.path],
+            arguments: ["-m", "agentline.cli", "new", seedTemplate, pipelinesDir.path],
             environment: environment
         )
     }

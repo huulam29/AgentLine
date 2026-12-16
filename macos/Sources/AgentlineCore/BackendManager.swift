@@ -191,7 +191,7 @@ public final class BackendManager {
         try fm.createDirectory(at: pipelinesDir, withIntermediateDirectories: true)
     }
 
-    /// The first time a pipelines folder is used and it's empty, add the ticket-to-eod template.
+    /// The first time a pipelines folder is used and it's empty, add the starter template.
     private func seedIfEmpty(location: BackendLocation, environment env: [String: String]) async throws {
         let fm = FileManager.default
         let marker = paths.home.appending(path: ".seeded")
@@ -200,7 +200,7 @@ public final class BackendManager {
         let contents = (try? fm.contentsOfDirectory(atPath: pipelinesDir.path))?.filter { !$0.hasPrefix(".") } ?? []
         if contents.isEmpty {
             let spec = LaunchSpec.seed(location: location, pipelinesDir: pipelinesDir, environment: env)
-            appendLog("[app] seeding \(pipelinesDir.path) with the ticket-to-eod template")
+            appendLog("[app] seeding \(pipelinesDir.path) with the \(LaunchSpec.seedTemplate) template")
             let output = await Task.detached { Self.runToEnd(spec) }.value
             for line in output.split(separator: "\n") { appendLog(String(line)) }
         }

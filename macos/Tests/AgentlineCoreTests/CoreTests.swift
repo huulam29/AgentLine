@@ -86,7 +86,7 @@ final class BackendLaunchTests: XCTestCase {
         ])
         XCTAssertEqual(spec.environment, ["A": "1"])
         let seed = LaunchSpec.seed(location: loc, pipelinesDir: dir, environment: [:])
-        XCTAssertEqual(seed.arguments, ["-m", "agentline.cli", "new", "ticket-to-eod", dir.path])
+        XCTAssertEqual(seed.arguments, ["-m", "agentline.cli", "new", "summarize-and-approve", dir.path])
     }
 
     func testTokens() {

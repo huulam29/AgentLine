@@ -17,6 +17,9 @@ from pathlib import Path
 from agentline.errors import ValidationError
 
 PIPELINE_FILE = "pipeline.yaml"
+# What an empty pipelines folder starts with (the Mac app's first run, Settings > General):
+# it runs with only a model, so it validates on a clean install (phase 60).
+STARTER_TEMPLATE = "summarize-and-approve"
 _NAME_LINE = re.compile(r"^name:[^\n]*$", re.M)
 _DESCRIPTION = re.compile(r"^description:\s*(.*)$", re.M)
 _VALID_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
