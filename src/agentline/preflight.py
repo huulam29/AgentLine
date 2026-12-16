@@ -11,11 +11,25 @@ Whether it can *run here* depends on this machine's settings, and that is checke
 - the integrations a step's action or wait reads (Jira, GitHub) have their settings.
 
 A pipeline that fails only here loads, lists, opens in the editor and dry-runs; it carries a
-`setup` status (`ready` or `needs_setup` with issues `{node, kind, message, fix}`, sentences for
-someone who isn't a developer). Starting a run checks first: interactive starts (API, CLI, chat
-apps, the Chat) are refused with the issues and create no run; automatic triggers (webhooks,
-Jira polling, schedules, Kafka) create no run and record one Problem per pipeline
-(`record_problem`, deduplicated by `issues.IssueStore.ensure`).
+`setup` status (`ready` or `needs_setup` with issues `{node, kind, message, fix, action}`,
+sentences for someone who isn't a developer). `action` is the machine-readable fix the web's
+"Needs setup" list turns into a Fix button (phase 71):
+
+- `{kind: "secret", title, fields: [{name, label, secret, placeholder?, help?, link?}], test?}`:
+  values saved to the secrets file (`PUT /api/secrets/{name}`); `test` is `jira` | `github`
+  (`POST /api/connections/{test}/test`). Only the fields still unset are listed.
+- `{kind: "ai_tool", harness, label}`: the Add an AI tool dialog, on that preset.
+- `{kind: "sign_in", provider, label, command}`: the Claude login (a Terminal command), then
+  check again.
+- `{kind: "install", harness, label}`: the program's install command, then check again.
+- `{kind: "settings", tab, label}`: a Settings page (`#/settings?tab=...`).
+- `{kind: "editor", node, label}`: pick something for the step in the editor.
+- `{kind: "check", label}`: start something on this computer, then check again.
+
+Starting a run checks first: interactive starts (API, CLI, chat apps, the Chat) are refused
+with the issues and create no run; automatic triggers (webhooks, Jira polling, schedules,
+Kafka) create no run and record one Problem per pipeline (`record_problem`, deduplicated by
+`issues.IssueStore.ensure`).
 """
 
 from __future__ import annotations
@@ -25,6 +39,7 @@ import os
 import shutil
 import time
 from dataclasses import dataclass
+from dataclasses import field as field_
 from typing import Any
 
 from agentline import agents as ai
@@ -54,21 +69,96 @@ SOURCE_LABELS = {
 JIRA_ENV = ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN")
 GITHUB_ENV = ("GITHUB_TOKEN",)
 
+# What the Fix form shows for a value it asks for: a plain label first, the variable's name only
+# as secondary text. `secret` values are typed into a password field and never shown again.
+FIELDS: dict[str, dict[str, Any]] = {
+    "JIRA_BASE_URL": {
+        "label": "Jira site address",
+        "secret": False,
+        "placeholder": "https://yourteam.atlassian.net",
+        "help": "The address you open Jira at.",
+    },
+    "JIRA_EMAIL": {
+        "label": "Jira account email",
+        "secret": False,
+        "placeholder": "you@example.com",
+        "help": "The email you sign in to Jira with.",
+    },
+    "JIRA_API_TOKEN": {
+        "label": "Jira API token",
+        "secret": True,
+        "help": "Create one in your Atlassian account under Security, API tokens.",
+        "link": "https://id.atlassian.com/manage-profile/security/api-tokens",
+    },
+    "GITHUB_TOKEN": {
+        "label": "GitHub token",
+        "secret": True,
+        "help": "A personal access token that can read and write the repositories you use.",
+        "link": "https://github.com/settings/tokens",
+    },
+    "ANTHROPIC_API_KEY": {
+        "label": "Anthropic API key",
+        "secret": True,
+        "link": "https://console.anthropic.com/settings/keys",
+    },
+    "OPENROUTER_API_KEY": {
+        "label": "OpenRouter API key",
+        "secret": True,
+        "link": "https://openrouter.ai/settings/keys",
+    },
+    "OPENAI_API_KEY": {
+        "label": "OpenAI API key",
+        "secret": True,
+        "link": "https://platform.openai.com/api-keys",
+    },
+}
+
+
+def field(name: str, label: str | None = None) -> dict[str, Any]:
+    """One value a Fix form asks for: `{name, label, secret, placeholder?, help?, link?}`."""
+    info = FIELDS.get(name)
+    if info:
+        return {"name": name, **info}
+    return {"name": name, "label": label or "Key", "secret": True}
+
+
+def secret_action(
+    title: str, fields: list[dict[str, Any]], test: str | None = None
+) -> dict[str, Any]:
+    out: dict[str, Any] = {"kind": "secret", "title": title, "fields": fields}
+    if test:
+        out["test"] = test
+    return out
+
+
+def _plain_list(labels: list[str]) -> str:
+    if len(labels) <= 1:
+        return "".join(labels)
+    return ", ".join(labels[:-1]) + " and " + labels[-1]
+
 
 @dataclass(frozen=True)
 class SetupIssue:
     """One thing to set up. `node` is the step (None: the pipeline's defaults); `kind` is
     harness | program | model | key | mcp | integration; `message` and `fix` are plain
-    sentences; `detail` is the technical text (the validator's message, logs)."""
+    sentences; `detail` is the technical text (the validator's message, logs); `action` the
+    machine-readable fix (module docstring)."""
 
     node: str | None
     kind: str
     message: str
     fix: str
     detail: str = ""
+    action: dict[str, Any] | None = field_(default=None, compare=False, hash=False)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"node": self.node, "kind": self.kind, "message": self.message, "fix": self.fix}
+        return {
+            "node": self.node,
+            "kind": self.kind,
+            "message": self.message,
+            "fix": self.fix,
+            "action": self.action,
+        }
 
     def sentence(self) -> str:
         return f"{self.message} Fix: {self.fix}"
@@ -92,7 +182,7 @@ def _harness_label(name: str, kind: str | None) -> str:
     label = KIND_LABELS.get(ai.kind_name(kind or name))
     if label and name in ai.HARNESS_PRESETS | ai.BUILTIN_HARNESSES:
         return label
-    return f"the harness '{name}'"
+    return f"the AI tool '{name}'"
 
 
 # -- checks ---------------------------------------------------------------------------------
@@ -116,25 +206,34 @@ def _source_issue(node: str | None, res: ai.Resolution, config: Config | None) -
                 "program",
                 f"{who} uses {model} through {src}, but Claude"
                 " Code isn't installed on this computer.",
-                "Install Claude Code (Settings → Harnesses shows how), then sign"
+                "Install Claude Code (Settings → AI tools shows how), then sign"
                 " in under Settings → Models → Claude.",
                 why,
+                {"kind": "install", "harness": "claude-code", "label": "Claude Code"},
             )
         return SetupIssue(
             node,
             "model",
             f"{who} uses {model} through {src}, which is signed out.",
-            "Settings → Models → Claude: sign in.",
+            "Sign in to Claude Code (run `claude auth login` in Terminal), then check again.",
             why,
+            {
+                "kind": "sign_in",
+                "provider": p.name,
+                "label": "Claude",
+                "command": "claude auth login",
+            },
         )
     if p.api_key_env:
+        f = field(p.api_key_env, f"{SOURCE_LABELS.get(p.name, p.name)} API key")
         return SetupIssue(
             node,
             "key",
-            f"{who} uses {model} from {src}, and its key {p.api_key_env} isn't set.",
-            f"Settings → Models → {src}: add the key ({p.api_key_env}), or pick a model whose"
+            f"{who} uses {model} from {src}, and its API key isn't set.",
+            f"Add the {f['label']} (Settings → Models → {src}), or pick a model whose"
             " source is connected.",
             why,
+            secret_action(f"Connect {SOURCE_LABELS.get(p.name, p.name)}", [f]),
         )
     return SetupIssue(
         node,
@@ -142,7 +241,12 @@ def _source_issue(node: str | None, res: ai.Resolution, config: Config | None) -
         f"{who} uses {model} from {src}, which isn't running.",
         f"Start {src} on this computer, or pick another model.",
         why,
+        {"kind": "check", "label": f"Start {src}, then check again"},
     )
+
+
+def _editor_action(node: str | None, label: str) -> dict[str, Any]:
+    return {"kind": "editor", "node": node, "label": label}
 
 
 def _agent_issues(
@@ -166,14 +270,21 @@ def _agent_issues(
                 ai.resolve(name, model_ref, config)
             except ValidationError as e:
                 detail = str(e)
+            installed = bool(program and shutil.which(program))
+            action: dict[str, Any] = (
+                {"kind": "ai_tool", "harness": name, "label": label}
+                if installed
+                else {"kind": "install", "harness": name, "label": label}
+            )
             return [
                 SetupIssue(
                     node,
                     "harness",
                     f"{who} uses {label}, which isn't added.",
-                    f"Settings → Harnesses → Add {label} (it runs the '{program}'"
+                    f"Settings → AI tools → Add {label} (it runs the '{program}'"
                     " program, which must be installed on this computer).",
                     detail,
+                    action,
                 )
             ]
         known = ", ".join(sorted(profiles))
@@ -181,10 +292,11 @@ def _agent_issues(
             SetupIssue(
                 node,
                 "harness",
-                f"{who} uses the harness '{name}', which isn't set up on this computer.",
-                f"Settings → Harnesses: add a harness named"
-                f" '{name}', or pick another harness for this step in the editor.",
+                f"{who} uses the AI tool '{name}', which isn't set up on this computer.",
+                f"Settings → AI tools: add an AI tool named"
+                f" '{name}', or pick another AI tool for this step in the editor.",
                 f"unknown harness {name!r} (known: {known})",
+                _editor_action(node, "Pick another AI tool"),
             )
         ]
     try:
@@ -194,7 +306,7 @@ def _agent_issues(
         if "needs a model" in msg:
             fix = "Pick a model for this step (or in the pipeline's defaults) in the editor."
         elif "can't use model" in msg or "subscription" in msg:
-            fix = "Pick a model this harness can use for this step in the editor."
+            fix = "Pick a model this AI tool can use for this step in the editor."
         else:
             fix = "Settings → Models: add the model, or pick another model for this step."
         model = f"the model '{model_ref}'" if model_ref else "a model"
@@ -205,6 +317,7 @@ def _agent_issues(
                 f"{who} can't use {model} with {_harness_label(name, profiles[name].kind)}.",
                 fix,
                 msg,
+                _editor_action(node, "Pick a model"),
             )
         ]
     out: list[SetupIssue] = []
@@ -214,9 +327,10 @@ def _agent_issues(
             SetupIssue(
                 node,
                 "harness",
-                f"{who} uses {label}, whose runner '{res.runner}' isn't available in this engine.",
-                "Update agentline, or pick another harness for this step.",
+                f"{who} uses {label}, which this version of agentline can't run.",
+                "Update agentline, or pick another AI tool for this step.",
                 f"harness {name!r} needs runner {res.runner!r}, which isn't registered",
+                _editor_action(node, "Pick another AI tool"),
             )
         )
     binary = res.harness.bin or res.kind.default_bin
@@ -227,9 +341,10 @@ def _agent_issues(
                 "program",
                 f"{who} uses {label}, which runs the"
                 f" '{binary}' program, but it isn't installed on this computer.",
-                f"Install {label} (Settings → Harnesses shows how), or pick"
-                " another harness for this step.",
+                f"Install {label} (Settings → AI tools shows how), or pick"
+                " another AI tool for this step.",
                 f"{binary!r} isn't installed or not on PATH",
+                {"kind": "install", "harness": name, "label": label},
             )
         )
     issue = _source_issue(node, res, config)
@@ -258,6 +373,7 @@ def _mcp_issues(
                 f"{who} uses the MCP server(s) {listed}, which aren't added.",
                 f"Settings → MCP: add {listed}, or remove them from this step.",
                 f"unknown MCP server(s) {', '.join(missing)}",
+                {"kind": "settings", "tab": "mcp", "label": "Open MCP settings"},
             )
         )
     if res.kind.name not in MCP_KINDS:
@@ -267,8 +383,9 @@ def _mcp_issues(
                 node,
                 "mcp",
                 f"{who} uses MCP servers, which {label} can't use.",
-                f"Pick a harness that can ({', '.join(MCP_KINDS)}) for this step.",
+                f"Pick an AI tool that can ({', '.join(MCP_KINDS)}) for this step.",
                 f"harness kind {res.kind.name!r} can't use MCP servers",
+                _editor_action(node, "Pick another AI tool"),
             )
         )
     for m in names:  # a disabled server is left out of the run on purpose (phase 25)
@@ -277,13 +394,16 @@ def _mcp_issues(
             continue
         unset = [k for k in server.key_names() if not _key_set(k)]
         if unset:
+            fields = [field(k, f"Key for the {m} MCP server") for k in unset]
             out.append(
                 SetupIssue(
                     node,
                     "key",
-                    f"{who} uses the MCP server '{m}', and its key {', '.join(unset)} isn't set.",
+                    f"{who} uses the MCP server '{m}', and"
+                    f" {'a key it needs isn' if len(unset) == 1 else 'keys it needs aren'}'t set.",
                     f"Settings → MCP → {m}: fill in {', '.join(unset)}.",
                     f"MCP server {m!r} needs {', '.join(unset)}",
+                    secret_action(f"Keys for {m}", fields),
                 )
             )
     return out
@@ -309,17 +429,17 @@ def _integration_issues(n: Any, registry: Any) -> list[SetupIssue]:
     if _uses_real_client(obj, JiraClient.from_env):
         unset = [k for k in JIRA_ENV if not _key_set(k)]
         if unset:
-            names = ", ".join(unset)
+            fields = [field(k) for k in unset]
+            missing = _plain_list([f["label"] for f in fields])
             return [
                 SetupIssue(
                     n.id,
                     "integration",
-                    f"{who} ({what}) talks to Jira, but"
-                    f" {names} {'is' if len(unset) == 1 else 'are'} not set.",
-                    f"Settings → General → Other keys: set {names} (your Jira"
-                    " address, like https://you.atlassian.net, your Jira email and"
-                    " an API token).",
-                    f"{names} not set",
+                    f"{who} ({what}) talks to Jira, but the Jira connection isn't set up"
+                    f" (missing: {missing}).",
+                    f"Connect Jira: give the {missing}.",
+                    f"{', '.join(unset)} not set",
+                    secret_action("Connect Jira", fields, test="jira"),
                 )
             ]
     if _uses_real_client(obj, GitHubClient.from_env) and not _key_set("GITHUB_TOKEN"):
@@ -327,9 +447,10 @@ def _integration_issues(n: Any, registry: Any) -> list[SetupIssue]:
             SetupIssue(
                 n.id,
                 "integration",
-                f"{who} ({what}) talks to GitHub, but GITHUB_TOKEN isn't set.",
-                "Settings → General → GitHub: sign in, or set GITHUB_TOKEN under Other keys.",
+                f"{who} ({what}) talks to GitHub, but no GitHub token is set.",
+                "Connect GitHub: paste a GitHub token.",
                 "GITHUB_TOKEN not set",
+                secret_action("Connect GitHub", [field("GITHUB_TOKEN")], test="github"),
             )
         ]
     return []

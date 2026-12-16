@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # templates whose agents read and edit a repository: they need a coding harness
 NEEDS_CLAUDE_CODE = {"feature-factory", "ticket-to-eod"}
 HARNESS_FIX = re.compile(
-    r"^Settings → Harnesses → Add Claude Code \(it runs the 'claude' program, which must be"
+    r"^Settings → AI tools → Add Claude Code \(it runs the 'claude' program, which must be"
     r" installed on this computer\)\.$"
 )
 

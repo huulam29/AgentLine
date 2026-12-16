@@ -85,9 +85,12 @@ def test_a_coding_pipeline_loads_lists_dry_runs_and_refuses_to_start(world: Any)
         "node": "implement",
         "kind": "harness",
         "message": "Step 'implement' uses Claude Code, which isn't added.",
-        "fix": "Settings → Harnesses → Add Claude Code (it runs the 'claude' program, which"
+        "fix": "Settings → AI tools → Add Claude Code (it runs the 'claude' program, which"
         " must be installed on this computer).",
+        "action": issue["action"],
     }
+    assert issue["action"]["kind"] in ("ai_tool", "install")
+    assert issue["action"]["harness"] == "claude-code"
     assert listed["broken/pipeline"]["issues"] > 0  # still shown, with its error
     detail = c.get("/api/pipelines/coder/pipeline").json()
     assert detail["setup"] == coder["setup"] == detail["model"]["setup"]
@@ -113,8 +116,20 @@ def test_jira_pipeline_without_settings_names_them(world: Any) -> None:
     assert r.status_code == 409
     (issue,) = r.json()["detail"]["setup"]["issues"]
     assert issue["node"] == "read" and issue["kind"] == "integration"
-    assert "JIRA_BASE_URL" in issue["message"] and "JIRA_BASE_URL" in issue["fix"]
-    assert "Settings → General → Other keys" in issue["fix"]
+    # plain labels as the main text; the variable names only in the Fix form's fields
+    assert "JIRA_BASE_URL" not in issue["message"] and "JIRA_BASE_URL" not in issue["fix"]
+    assert "Jira site address" in issue["message"]
+    action = issue["action"]
+    assert action["kind"] == "secret" and action["test"] == "jira"
+    assert [f["name"] for f in action["fields"]] == [
+        "JIRA_BASE_URL",
+        "JIRA_EMAIL",
+        "JIRA_API_TOKEN",
+    ]
+    url, _email, token = action["fields"]
+    assert url["label"] == "Jira site address" and not url["secret"]
+    assert url["placeholder"] == "https://yourteam.atlassian.net"
+    assert token["secret"] and token["link"].startswith("https://")
     assert runs(app) == []
 
 
