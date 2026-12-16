@@ -1503,16 +1503,28 @@ async def _ask(
         runner = files.registry.get_runner(res.runner)
     except ValidationError as e:
         raise AssistantError(422, f"harness {harness!r} can't run: {e}") from None
+    from agentline.modeltimeout import model_timeout
+
+    # one direct model request (builtin harness): its own short timeout; a CLI harness: 5 min
+    direct = res.runner in ("llm", "anthropic")
     request = RunRequest(
         prompt=prompt,
         inputs={},
-        limits=Limits(allowed_tools=tools, max_turns=4, timeout=CHAT_TIMEOUT),
+        limits=Limits(
+            allowed_tools=tools,
+            max_turns=4,
+            timeout=model_timeout(res.params) if direct else CHAT_TIMEOUT,
+        ),
         workspace=workspace,
         params=dict(res.params),
         node_id="assistant",
     )
+    from agentline.runners.common import ModelTimeout
+
     try:
         result = await runner.run(request)
+    except ModelTimeout as e:
+        raise AssistantError(504, str(e)) from None
     except (AgentlineError, RunnerError, OSError) as e:
         raise AssistantError(502, f"{harness} failed: {e}") from None
     return result.output, result.cost_usd
@@ -1672,6 +1684,8 @@ async def _builtin_turn(
             pricing=dict(getattr(runner, "pricing", None) or {}),
         )
     except chat_harness.HarnessError as e:
+        if e.timeout:
+            raise AssistantError(504, str(e)) from None
         raise AssistantError(502, f"{harness} failed: {e}") from None
     cost = out["cost_usd"] + sum(
         float(t.get("cost_usd") or 0) for t in transcripts.values() if not t["cached"]

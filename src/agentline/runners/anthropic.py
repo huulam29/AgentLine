@@ -19,8 +19,9 @@ import urllib.request
 from typing import Any
 
 from agentline.errors import BudgetExceeded, PermanentError
+from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
 from agentline.registry import RunRequest, RunResult
-from agentline.runners.common import RunnerError, parse_json_text
+from agentline.runners.common import ModelTimeout, RunnerError, parse_json_text
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 DEFAULT_BASE_URL = "https://api.anthropic.com"
@@ -87,7 +88,7 @@ class AnthropicRunner:
         base = (
             p.get("base_url") or os.environ.get("ANTHROPIC_BASE_URL") or DEFAULT_BASE_URL
         ).rstrip("/")
-        timeout = float(p.get("timeout") or request.limits.timeout or 600)
+        timeout = float(p.get("timeout") or request.limits.timeout or model_timeout())
         resp = await asyncio.to_thread(_post, f"{base}/v1/messages", body, key, timeout)
 
         text = "".join(
@@ -139,4 +140,6 @@ def _post(url: str, body: dict[str, Any], key: str, timeout: float) -> dict[str,
             raise RunnerError(msg) from None  # retryable
         raise PermanentError(msg) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
+        if is_timeout(e):
+            raise ModelTimeout(timeout_message(timeout, "the node's model settings")) from None
         raise RunnerError(f"anthropic API unreachable: {e}") from None

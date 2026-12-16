@@ -72,6 +72,11 @@ class ProcessTimeout(TimeoutError):
     pass
 
 
+class ModelTimeout(RunnerError):
+    """A direct model request got no answer within its timeout (agentline.modeltimeout).
+    Retryable; the user's to handle (another model, a longer timeout), never an App report."""
+
+
 def base_env() -> dict[str, str]:
     return {k: os.environ[k] for k in SAFE_ENV if k in os.environ}
 
