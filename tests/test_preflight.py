@@ -214,6 +214,9 @@ def test_the_chat_sees_setup_and_its_start_run_is_refused(world: Any) -> None:
     got = gather_live(PipelineFiles(pdir), app)
     assert "coder" in got.setup and "ticket" in got.setup
     assert "NEEDS SETUP" in live_text(got)
+    assert [f["name"] for f in got.setup_fields["ticket"]] == list(preflight.JIRA_ENV)
+    fix = {"type": "setup_fix", "pipeline": "ticket", "name": "JIRA_API_TOKEN", "value": "x"}
+    assert _check_one(fix, pdir, None, got) == [] and "value" not in fix
     errs = _check_one({"type": "start_run", "pipeline": "coder", "payload": {}}, pdir, None, got)
     assert errs and "coder needs setup" in errs[0] and "Add Claude Code" in errs[0]
     ready = Live(flows=["coder"])

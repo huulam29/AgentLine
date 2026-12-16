@@ -254,6 +254,9 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "background_job", "op": "cancel", "id": "x"}, "bad job id"),
     ({"type": "background_job", "op": "retry", "id": "j0123456789ab"}, "op must be cancel"),
     ({"type": "backup"}, ""),
+    ({"type": "restore_backup"}, ""),
+    ({"type": "setup_fix", "pipeline": "dev-cycle", "name": "JIRA_BASE_URL"}, "doesn't need"),
+    ({"type": "setup_fix", "pipeline": "dev-cycle", "name": "bad name"}, "bad name"),
 ]
 
 
@@ -279,6 +282,29 @@ def test_key_actions_never_carry_a_value(tmp_path: Path) -> None:
     for t in ("key", "delete_key"):
         [out] = check_actions([{"type": t, "name": "K", "value": "sk-x"}], tmp_path, None, CFG)
         assert "value" not in out
+
+
+def test_setup_fix_fills_only_what_the_pipeline_needs(tmp_path: Path) -> None:
+    from agentline import preflight
+
+    live = Live(
+        flows=["jira-sync"],
+        setup={"jira-sync": ["Step 'read' talks to Jira ... Fix: Connect Jira"]},
+        setup_fields={
+            "jira-sync": [preflight.field("JIRA_BASE_URL"), preflight.field("JIRA_API_TOKEN")]
+        },
+    )
+    assert "jira-sync fill (setup_fix): JIRA_BASE_URL (Jira site address)" in live_text(live)
+    site = {"type": "setup_fix", "pipeline": "jira-sync", "name": "JIRA_BASE_URL",
+            "value": "https://example.atlassian.net"}  # fmt: skip
+    token = {"type": "setup_fix", "pipeline": "jira-sync", "name": "JIRA_API_TOKEN",
+             "value": "made-up"}  # fmt: skip
+    other = {"type": "setup_fix", "pipeline": "jira-sync", "name": "GITHUB_TOKEN"}
+    a, b, c = check_actions([site, token, other], tmp_path, None, CFG, live)
+    assert a["issues"] == [] and a["value"] == "https://example.atlassian.net"
+    assert a["label"] == "Jira site address" and a["secret"] is False
+    assert b["issues"] == [] and b["secret"] is True and "value" not in b  # typed on the card
+    assert c["issues"] and "doesn't ask for GITHUB_TOKEN" in c["issues"][0]
 
 
 def test_unknown_live_state_isnt_checked(tmp_path: Path) -> None:

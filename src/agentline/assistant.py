@@ -64,6 +64,8 @@ ACTION_TYPES = (
     "chat_notify",
     "engine",  # restart | choose_folder | reveal | export_reports (Settings > General, App reports)
     "backup",  # the data folder as a .zip download, never secrets.env (Settings > General)
+    "restore_backup",  # restore the data folder from a backup .zip (Settings > General)
+    "setup_fix",  # fill one value a pipeline needs (the "Needs setup" Fix form)
     # pipelines
     "pipeline",
     "export",
@@ -244,6 +246,11 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "target": "data" | "pipelines" | "config" (reveal)},
     {"type": "backup"} (the data folder as one .zip download: runs, settings, conversations,
      artifacts, pipelines, lessons; never secrets.env; only on the engine's own machine),
+    {"type": "restore_backup"} (the user picks a backup .zip on the card; the current data
+     folder is replaced and kept as a safety copy; the engine restarts. Only when asked),
+    {"type": "setup_fix", "pipeline": "<NEEDS SETUP pipeline>", "name": "<a fill: NAME listed
+     for it>", "value": "<only for a value that isn't secret and that the user typed here, like
+     a Jira site address; never a token or key: the user types those on the card>"},
     {"type": "export", "pipeline": "<pipeline file name>"},
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
@@ -645,6 +652,43 @@ def check_pipeline(a: dict[str, Any], root: Path, registry: Any, cfg: Config | N
         ]
 
 
+def _setup_fields(issues: list[Any]) -> list[dict[str, Any]]:
+    """The values the pipeline's Fix forms ask for, each once."""
+    out: dict[str, dict[str, Any]] = {}
+    for i in issues:
+        for f in (i.action or {}).get("fields") or []:
+            out.setdefault(f["name"], f)
+    return list(out.values())
+
+
+def _check_setup_fix(a: dict[str, Any], live: Live) -> list[str]:
+    """A value for one setup item: the field must be one the pipeline still needs; a secret's
+    value is never taken from the model (the user types it on the card)."""
+    from agentline import preflight
+
+    name, pipeline = str(a.get("name") or ""), str(a.get("pipeline") or "")
+    if not _KEY.match(name):
+        return [f"bad name {name!r}"]
+    if live.flows is not None:
+        if pipeline not in live.setup:
+            return [f"{pipeline!r} doesn't need setup (NEEDS SETUP lists the ones that do)"]
+        fields = {f["name"]: f for f in live.setup_fields.get(pipeline, [])}
+        if name not in fields:
+            return [f"{pipeline} doesn't ask for {name} (it asks for: {', '.join(fields)})"]
+        info = fields[name]
+    else:
+        info = preflight.field(name)
+    a["label"], a["secret"] = info["label"], bool(info.get("secret", True))
+    for k in ("placeholder", "help", "link"):
+        if info.get(k):
+            a[k] = info[k]
+    if a["secret"]:
+        a.pop("value", None)  # never carry a secret value, even if the model made one up
+    elif "value" in a and not (isinstance(a["value"], str) and a["value"].strip()):
+        a.pop("value")
+    return []
+
+
 @dataclass
 class Live:
     """What exists right now beyond the config: shown to the agent (LIVE STATE) and used to
@@ -654,6 +698,8 @@ class Live:
     starts: dict[str, str] = field(default_factory=dict)  # pipeline -> its start input
     # pipeline -> what this computer still needs to run it (agentline.preflight); absent: ready
     setup: dict[str, list[str]] = field(default_factory=dict)
+    # pipeline -> the values its Fix forms ask for ({name, label, secret, ...}; preflight.field)
+    setup_fields: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status}
     gates: list[dict[str, Any]] | None = None  # waiting gates {run_id, node_id, prompt}
     issues: list[dict[str, Any]] | None = None
@@ -716,6 +762,7 @@ def gather_live(
             for name in live.flows or []:
                 if needs := preflight.for_flow(app, name):
                     live.setup[name] = [i.sentence() for i in needs]
+                    live.setup_fields[name] = _setup_fields(needs)
         with contextlib.suppress(Exception), app.ledger.tx() as tx:
             runs = tx.list_runs(None, 15)
             live.runs = [{"id": r.id, "flow": r.flow, "status": r.status} for r in runs]
@@ -836,6 +883,9 @@ def live_text(live: Live) -> str:
                          " them the fix):")  # fmt: skip
             for name, needs in live.setup.items():
                 lines += [f"  {name}: {x}" for x in needs]
+                if fill := live.setup_fields.get(name):
+                    listed = ", ".join(f"{f['name']} ({f['label']})" for f in fill)
+                    lines.append(f"  {name} fill (setup_fix): {listed}")
     if live.runs is not None:
         lines.append("Recent runs:")
         lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
@@ -1085,8 +1135,10 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not prefs or not all(isinstance(v, bool) for v in prefs.values()):
             return [f"set one or more of {', '.join(NOTIFY_KEYS)} to true or false"]
         return []
-    if kind == "backup":
+    if kind in ("backup", "restore_backup"):
         return []
+    if kind == "setup_fix":
+        return _check_setup_fix(a, live)
     if kind == "engine":
         op = a.get("op")
         if op not in ENGINE_OPS:
@@ -1382,6 +1434,8 @@ def title(a: dict[str, Any]) -> str:
         "chat_notify": "change chat notifications",
         "engine": f"engine: {a.get('op')}",
         "backup": "back up the data folder",
+        "restore_backup": "restore the data folder from a backup",
+        "setup_fix": f"set {a.get('label') or a.get('name')} for {a.get('pipeline')}",
         "pipeline": f"{'update' if a.get('exists') else 'create'} pipeline {a.get('path')}",
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",
