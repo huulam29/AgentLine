@@ -236,10 +236,12 @@ async def transcribe(files: Any, att_id: str, *, refresh: bool = False) -> dict[
             {"media_type": _media_type(src), "data": base64.b64encode(src.read_bytes()).decode()}
         ]
         params.setdefault("max_tokens", 2048)
+        from agentline.modeltimeout import model_timeout
+
         request = RunRequest(
             prompt=PROMPT,
             inputs={},
-            limits=Limits(timeout=300),
+            limits=Limits(timeout=model_timeout(params)),  # one direct request
             params=params,
             node_id="vision",
         )

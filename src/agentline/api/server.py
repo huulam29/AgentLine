@@ -7,7 +7,14 @@
   `api.webhooks.create_app` unchanged and keep their own signature/secret auth.
 - `/api/*` (editor + runs) resolves who is asking (`api.identity`): a person's own token
   (`people.py`, spec 007), the shared `token` (default `$AGENTLINE_API_TOKEN`), or, with no
-  shared token set, the local user. Without a shared token the API is open, so bind to 127.0.0.1.
+  shared token set, the local user. `agentline serve` always has a shared token (phase 62: one
+  per start on localhost, `session_token`), so the API is never open there.
+- Host / Origin checks (phase 62, against DNS rebinding and cross-site requests):
+  `allowed_hosts` (None: no Host check, for tests and the dev server) lists extra host names;
+  loopback names and IP literals always pass (a rebinding page reaches the server under the
+  attacker's host name, never an IP literal). `/webhooks/*` and `/healthz` skip the Host check
+  (webhooks carry their own signatures and work behind a tunnel). A cross-origin `Origin` on
+  `/api` is refused unless it is a loopback or allowed host (the Vite dev server is loopback).
 - `/api/auth/check` (the sign-in screen) is outside the token check; `/api/app/*` and
   `/api/engine/restart` answer what the Mac app's native bridge does, for a browser
   (`api.app`). `serve` sets `server.state.stop`, `.loop`, `.address` and `.pipelines_from_cli`.
@@ -72,6 +79,57 @@ def is_local(host: str) -> bool:
         return False  # a host name: it may resolve to anything
 
 
+def session_token(host: str) -> str | None:
+    """On localhost with no token set, a new token for this start (phase 62), for
+    `create_server(token=...)` and the sign-in address `serve` prints. Not written anywhere;
+    `serve` puts it in the environment only for an in-place restart (`os.execv`)."""
+    import secrets as pysecrets
+
+    if not is_local(host) or os.environ.get(TOKEN_ENV):
+        return None
+    return pysecrets.token_urlsafe(32)
+
+
+def split_host(value: str) -> str:
+    """The host name of a Host header or URL netloc (`[::1]:8080` -> `::1`), lower case."""
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value[1 : value.find("]")] if "]" in value else value[1:]
+    if value.count(":") == 1:
+        return value.split(":", 1)[0]
+    return value
+
+
+def host_allowed(host_header: str, allowed: Sequence[str]) -> bool:
+    import ipaddress
+
+    name = split_host(host_header)
+    if not name:
+        return False
+    if "*" in allowed or is_local(name):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True  # an IP literal: no DNS involved
+    except ValueError:
+        pass
+    return name in {split_host(a) for a in allowed}
+
+
+def origin_allowed(origin: str, host_header: str, allowed: Sequence[str]) -> bool:
+    from urllib.parse import urlsplit
+
+    if not origin:
+        return True
+    parts = urlsplit(origin)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return False  # "null" (sandboxed frames, files) and anything odd
+    if parts.netloc.lower() == host_header.strip().lower():
+        return True  # same origin
+    name = split_host(parts.netloc)
+    return is_local(name) or name in {split_host(a) for a in allowed} or "*" in allowed
+
+
 def ensure_api_token(host: str) -> bool:
     """Off localhost the API always needs a bearer token (decision 82): with none set, create
     one in the secrets file (never printed; the web UI asks for it). True when one was made."""
@@ -96,6 +154,7 @@ def create_server(
     static_dir: str | Path | None = None,
     registry: Registry | None = None,
     config: Config | None = None,
+    allowed_hosts: Sequence[str] | None = None,
 ) -> FastAPI:
     """Build (not bind) the server. `pipelines` are compiled pipelines for webhook triggers,
     or an `agentline.live.LivePipelines` (then saves in the editor and Settings reach the
@@ -117,6 +176,28 @@ def create_server(
             if request.method in ("POST", "PUT", "DELETE") and response.status_code < 400:
                 await asyncio.to_thread(files.changed, f"{request.method} {request.url.path}")
             return response
+
+    extra_hosts = list(allowed_hosts or ())
+
+    @server.middleware("http")
+    async def host_and_origin(request: Request, call_next: Any) -> Any:
+        path = request.url.path
+        host = request.headers.get("host", "")
+        exempt = path.startswith("/webhooks/") or path == "/healthz"
+        if allowed_hosts is not None and not exempt and not host_allowed(host, extra_hosts):
+            return JSONResponse(
+                {
+                    "detail": f"host {split_host(host) or '(none)'!r} isn't allowed; open the"
+                    " engine at 127.0.0.1, or start it with --allow-host"
+                },
+                status_code=421,
+            )
+        origin = request.headers.get("origin", "")
+        if path.startswith("/api") and not origin_allowed(origin, host, extra_hosts):
+            return JSONResponse(
+                {"detail": "cross-origin requests to the API are refused"}, status_code=403
+            )
+        return await call_next(request)
 
     people = PeopleStore()
     server.state.people = people
@@ -183,6 +264,18 @@ def create_server(
         if env_static
         else DEFAULT_STATIC
     )
+
+    @server.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> Any:
+        """Browsers ask for /favicon.ico whatever the page links; answer with the SVG mark
+        (web/public/favicon.svg) instead of a 404 logged on every page change."""
+        from fastapi.responses import FileResponse, Response
+
+        icon = static / "favicon.svg"
+        if icon.is_file():
+            return FileResponse(icon, media_type="image/svg+xml")
+        return Response(status_code=204)
+
     if (static / "index.html").is_file():
         server.mount("/", StaticFiles(directory=static, html=True), name="ui")
     return server

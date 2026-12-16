@@ -34,7 +34,8 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         <span className="logo">Agentline Studio</span>
         <h2 id="signin-title">Sign in to this engine</h2>
         <p className="help">
-          This engine is reachable from other machines, so it asks for a token. Use your own token (an admin makes one
+          Started with <code>agentline serve</code> on this computer? Open the sign-in address it printed (it ends in{" "}
+          <code>#token=…</code>), or paste the token from it below. Otherwise use your own token (an admin makes one
           in Settings &gt; People, or <code>agentline users add &lt;name&gt;</code>), so what you approve is recorded under
           your name. The engine's shared token also works: <code>AGENTLINE_API_TOKEN</code> in the secrets file (
           <code>~/.agentline/secrets.env</code>) on the engine's machine.

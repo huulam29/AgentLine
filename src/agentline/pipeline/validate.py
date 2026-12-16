@@ -36,11 +36,16 @@ def skeleton(spec: PipelineSpec) -> Graph:
 
 class _Validator:
     def __init__(
-        self, spec: PipelineSpec, registry: Registry | None, config: Config | None
+        self,
+        spec: PipelineSpec,
+        registry: Registry | None,
+        config: Config | None,
+        readiness: bool = True,
     ) -> None:
         self.spec = spec
         self.registry = registry
         self.config = config
+        self.readiness = readiness
         self.issues: list[Issue] = []
         self.file = str(spec.path) if spec.path else None
 
@@ -78,7 +83,8 @@ class _Validator:
         if not self.issues:
             self.data_flow(g)
             self.loop_bodies(g)
-        self.defaults()
+        if self.readiness:
+            self.defaults()
         for n in spec.nodes.values():
             self.node(n, g)
             self.ai_choice(n)
@@ -337,7 +343,7 @@ class _Validator:
         p = f"nodes.{n.id}"
         d = self.spec.defaults
         try:
-            if (n.type == "agent" and not n.runner) or n.type == "chat":
+            if ((n.type == "agent" and not n.runner) or n.type == "chat") and self.readiness:
                 res = resolve(*choose(n.harness, n.model, d.harness, d.model), self.config)
                 if n.mcp:
                     self.mcp(n, p, res.harness.kind)
@@ -357,7 +363,8 @@ class _Validator:
                         "set model: on the router or defaults: { model: ... }",
                     )
                     return
-                resolve("llm", n.model or d.model, self.config)
+                if self.readiness:
+                    resolve("llm", n.model or d.model, self.config)
                 labels = [e.when for e in self.spec.edges if e.src == n.id and e.when]
                 if not [x for x in labels if x != "default"]:
                     self.add(
@@ -534,15 +541,25 @@ class _Validator:
 
 
 def validate_spec(
-    spec: PipelineSpec, registry: Registry | None = None, config: Config | None = None
+    spec: PipelineSpec,
+    registry: Registry | None = None,
+    config: Config | None = None,
+    *,
+    readiness: bool = True,
 ) -> list[Issue]:
-    return _Validator(spec, registry, config).run()
+    """`readiness=False` skips whether each node's harness / model is set up (a dry run stubs
+    every agent); the structure, data flow, gates and the rest are still checked."""
+    return _Validator(spec, registry, config, readiness).run()
 
 
 def check_spec(
-    spec: PipelineSpec, registry: Registry | None = None, config: Config | None = None
+    spec: PipelineSpec,
+    registry: Registry | None = None,
+    config: Config | None = None,
+    *,
+    readiness: bool = True,
 ) -> None:
-    if issues := validate_spec(spec, registry, config):
+    if issues := validate_spec(spec, registry, config, readiness=readiness):
         raise SpecError(issues)
 
 

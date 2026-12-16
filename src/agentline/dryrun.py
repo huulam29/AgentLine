@@ -9,6 +9,10 @@ and their `max_loops`, `for_each` fan-out, templates, validation and the journal
 - Routers follow `routes: {router_id: [label, label, ...]}` (one label per visit) and
   otherwise take the first label that doesn't loop back (else `default`).
 - Gates are approved; waits get `events.get(node_id, {})`; `for_each` lists get two items.
+- Whether a harness, model or key is set up is not checked (every agent is a stub): a fresh
+  install can dry-run a template before connecting a model. The structure still validates.
+- Nothing reaches the real ledger, artifacts or run lists; log lines carry `[dry run]`
+  (`logs.dry_run_logging`).
 """
 
 from __future__ import annotations
@@ -24,13 +28,15 @@ from typing import Any
 
 from agentline.app import App
 from agentline.ledger.sqlite import SqliteLedger
-from agentline.pipeline import build_pipeline
+from agentline.logs import dry_run_logging
+from agentline.pipeline import Pipeline, check_spec, compile_pipeline
 from agentline.pipeline.spec import PipelineSpec
 from agentline.registry import ActionCall, Registry, RunRequest, RunResult
 from agentline.results import Route
 from agentline.runners.function import FunctionRunner
 
 MAX_ROUNDS = 60
+STUB_RUNNER = "dry-run"
 _REF = re.compile(r"\{\{\s*([A-Za-z_][\w.]*)\s*\}\}")
 
 
@@ -141,7 +147,7 @@ def stub_registry(
         record("agent", req.node_id, req.prompt[:300])
         return RunResult(output=stub_output(spec, req.node_id, refs))
 
-    for name in real.runners:
+    for name in {*real.runners, STUB_RUNNER}:
         reg.add_runner(FunctionRunner(name, agent))
 
     for name, action in real.actions.items():
@@ -170,6 +176,22 @@ def stub_registry(
     for name in real.workspaces:
         reg.add_workspace(_StubWorkspace(name, scratch))
     return reg
+
+
+def stub_ai(spec: PipelineSpec) -> PipelineSpec:
+    """A copy whose agents run the stub runner and whose LLM routers need no model, so
+    compiling resolves no harness, model or key (the dry run replaces router handlers)."""
+    import copy
+
+    out = copy.deepcopy(spec)
+    out.defaults.harness = None
+    out.defaults.model = None
+    for n in out.nodes.values():
+        if n.type == "agent":
+            n.runner, n.harness, n.model = STUB_RUNNER, None, None
+        elif n.type == "router" and n.router_mode == "llm":
+            n.router_mode = "switch"
+    return out
 
 
 def _router_labels(spec: PipelineSpec, node_id: str) -> list[tuple[str, bool]]:
@@ -203,10 +225,11 @@ async def dry_run(
     calls: list[dict[str, Any]] = []
     taken: list[dict[str, Any]] = []
     refs = referenced_paths(spec)
-    with tempfile.TemporaryDirectory(prefix="agentline-dryrun-") as tmp:
+    with dry_run_logging(), tempfile.TemporaryDirectory(prefix="agentline-dryrun-") as tmp:
         scratch = Path(tmp)
         reg = stub_registry(real, spec, scratch, calls)
-        pipeline = build_pipeline(spec, reg, config)
+        check_spec(spec, reg, config, readiness=False)
+        pipeline = Pipeline(spec, compile_pipeline(stub_ai(spec), reg, config))
         for node_id, node in pipeline.graph.nodes.items():
             if spec.nodes[node_id].type == "chat":  # the gatekeeper hands off at once
 
@@ -245,7 +268,7 @@ async def dry_run(
 
             node.handler = chooser(node_id, labels)
         ledger = SqliteLedger(scratch / "dry.db")
-        app = App(ledger, backoff_base=0.0)
+        app = App(ledger, backoff_base=0.0, artifact_root=scratch / "artifacts")
         app.register_pipeline(pipeline)
         start = dict(payload) if isinstance(payload, dict) else {}
         for path in sorted(refs.get("payload", set())):  # what templates read, if not given

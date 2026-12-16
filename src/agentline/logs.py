@@ -16,6 +16,8 @@ import logging
 import os
 import sys
 import time
+from collections.abc import Iterator
+from contextvars import ContextVar
 from typing import IO, Any
 
 from agentline.redact import Redactor
@@ -98,7 +100,34 @@ class RingHandler(logging.Handler):
             self.lines.append(self.format(record))
 
 
+DRY_RUN_PREFIX = "[dry run] "
+_DRY_RUN: ContextVar[bool] = ContextVar("agentline_dry_run", default=False)
+
+
+@contextlib.contextmanager
+def dry_run_logging() -> Iterator[None]:
+    """Everything logged inside (tasks and threads started inside included: they copy the
+    context) is marked `[dry run]`, so a stubbed `deploy#1 done` never reads as a real one."""
+    token = _DRY_RUN.set(True)
+    try:
+        yield
+    finally:
+        _DRY_RUN.reset(token)
+
+
+class DryRunFilter(logging.Filter):
+    """Prefixes records logged under `dry_run_logging` (once, whichever handler sees it first)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if _DRY_RUN.get() and not getattr(record, "dry_run", False):
+            record.msg = DRY_RUN_PREFIX + record.getMessage()
+            record.args = None
+            record.dry_run = True
+        return True
+
+
 RING = RingHandler(size=5000)
+RING.addFilter(DryRunFilter())
 
 
 class QuietAccessFilter(logging.Filter):
@@ -146,6 +175,7 @@ def setup_logging(
     handler = logging.StreamHandler(stream or sys.stderr)
     setattr(handler, _MARK, True)
     handler.setFormatter(JsonFormatter() if format == "json" else TextFormatter())
+    handler.addFilter(DryRunFilter())
     handler.addFilter(RedactFilter(redactor if redactor is not None else Redactor.from_env()))
     root.addHandler(handler)
     quiet_access_log()

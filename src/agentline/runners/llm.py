@@ -6,7 +6,8 @@ fills these `with:` params from the provider and model:
   OpenRouter, OpenAI, Ollama, vLLM, LM Studio, private servers).
 - `base_url`, `api_key_env` (the env var holding the key; none for a keyless local server),
   `headers` (extra HTTP headers, e.g. OpenRouter's `HTTP-Referer`/`X-Title`).
-- `model`, `max_tokens` (default 2048), `temperature`, `system`, `timeout` (s).
+- `model`, `max_tokens` (default 2048), `temperature`, `system`, `timeout` (s; default 60,
+  `AGENTLINE_MODEL_TIMEOUT`).
 - `input_usd_per_mtok` / `output_usd_per_mtok`: prices; else `[pricing.<model>]`. Unknown
   price -> cost 0 with a warning, except `:free` OpenRouter models (`price_unknown_ok`).
 
@@ -23,9 +24,10 @@ import urllib.request
 from typing import Any
 
 from agentline.errors import BudgetExceeded, PermanentError
+from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.anthropic import AnthropicRunner, price_for
-from agentline.runners.common import RunnerError, parse_json_text
+from agentline.runners.common import ModelTimeout, RunnerError, parse_json_text
 
 
 class LLMRunner:
@@ -78,7 +80,7 @@ class LLMRunner:
         }
         if p.get("temperature") is not None:
             body["temperature"] = p["temperature"]
-        timeout = float(p.get("timeout") or request.limits.timeout or 300)
+        timeout = float(p.get("timeout") or request.limits.timeout or model_timeout())
         resp = await asyncio.to_thread(
             post_json, f"{base}/chat/completions", body, headers, timeout
         )
@@ -133,4 +135,6 @@ def post_json(
             raise RunnerError(msg) from None  # retryable (rate limits on free models too)
         raise PermanentError(msg) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
+        if is_timeout(e):
+            raise ModelTimeout(timeout_message(timeout, "the node's model settings")) from None
         raise RunnerError(f"model API unreachable at {url}: {e}") from None

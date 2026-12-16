@@ -76,3 +76,35 @@ describe("sign-in", () => {
     expect(init.headers.Authorization).toBe("Bearer t-1");
   });
 });
+
+describe("sign-in address and error messages", () => {
+  it("takes #token= from the address once and strips it", async () => {
+    const { takeTokenFromUrl } = await import("./api");
+    const replaced: string[] = [];
+    vi.stubGlobal("window", {
+      dispatchEvent: () => true,
+      history: { replaceState: (_s: unknown, _t: string, url: string) => replaced.push(url) },
+    });
+    expect(takeTokenFromUrl({ hash: "#token=abc%2Fdef", pathname: "/", search: "" })).toBe(true);
+    expect(store["agentline.token"]).toBe("abc/def");
+    expect(replaced).toEqual(["/"]);
+    expect(takeTokenFromUrl({ hash: "#token=xyz&/runs", pathname: "/", search: "" })).toBe(true);
+    expect(replaced[1]).toBe("/#/runs");
+    expect(takeTokenFromUrl({ hash: "#/lessons", pathname: "/", search: "" })).toBe(false);
+    expect(store["agentline.token"]).toBe("xyz");
+  });
+
+  it("shows a dry run's message instead of the status text", async () => {
+    const { errorMessage } = await import("./api");
+    const body = { detail: { message: "The pipeline can't be dry-run: 1 problem to fix first.", issues: ["Line 3: x."] } };
+    expect(errorMessage(body, "Unprocessable Entity")).toBe("The pipeline can't be dry-run: 1 problem to fix first.");
+    expect(errorMessage({ detail: [{ loc: ["body", "name"], msg: "Field required" }] }, "x")).toBe("name: Field required");
+    expect(errorMessage({ detail: "plain" }, "x")).toBe("plain");
+    expect(errorMessage(null, "fallback")).toBe("fallback");
+  });
+
+  it("an error body that isn't JSON still gives an ApiError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 502, statusText: "Bad Gateway", text: async () => "<html>proxy</html>" })));
+    await expect(api.runs()).rejects.toMatchObject({ status: 502, message: "<html>proxy</html>" });
+  });
+});
