@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import logging
 import sqlite3
@@ -307,6 +308,26 @@ def _has_ledger_tables(conn: sqlite3.Connection) -> bool:
 
 def _too_new(path: str, found: int, known: int) -> LedgerVersionError:
     return LedgerVersionError(str(path), found, known)
+
+
+def _query_only(conn: sqlite3.Connection) -> bool:
+    return bool(conn.execute("PRAGMA query_only").fetchone()[0])
+
+
+_savepoints = itertools.count(1)
+
+
+@contextmanager
+def _savepoint(conn: sqlite3.Connection) -> Iterator[None]:
+    name = f"agentline_sp{next(_savepoints)}"
+    conn.execute(f"SAVEPOINT {name}")
+    try:
+        yield
+    except BaseException:
+        conn.execute(f"ROLLBACK TO {name}")
+        conn.execute(f"RELEASE {name}")
+        raise
+    conn.execute(f"RELEASE {name}")
 
 
 def backup_database(conn: sqlite3.Connection, path: str, version: int) -> Path:
@@ -1092,7 +1113,16 @@ class SqliteLedger:
 
     @contextmanager
     def tx(self) -> Iterator[SqliteTx]:
+        """A write transaction. Inside another `tx()` on the same thread it is a savepoint of
+        it (its changes commit with the outer one; an error rolls back only its own). Inside a
+        `read()` it is refused: a read is query-only."""
         with self._using() as conn:
+            if conn.in_transaction:
+                if _query_only(conn):
+                    raise RuntimeError("can't write inside ledger.read(); use ledger.tx()")
+                with _savepoint(conn):
+                    yield SqliteTx(conn)
+                return
             conn.execute("BEGIN IMMEDIATE")
             try:
                 yield SqliteTx(conn)
@@ -1108,7 +1138,12 @@ class SqliteLedger:
 
     @contextmanager
     def read(self) -> Iterator[SqliteTx]:
+        """A query-only snapshot. Inside a `tx()` or `read()` on the same thread it reuses
+        that transaction (and sees its uncommitted writes) instead of starting another."""
         with self._using() as conn:
+            if conn.in_transaction:
+                yield SqliteTx(conn)
+                return
             conn.execute("PRAGMA query_only = ON")
             try:
                 conn.execute("BEGIN")
