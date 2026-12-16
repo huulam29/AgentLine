@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
+
 THRESHOLDS = (50, 80, 100)
 
 
@@ -114,8 +116,7 @@ def background_spent(app: Any, now: float | None = None) -> float:
 
 # -- budget ------------------------------------------------------------------------------------
 def budget_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "budget.json"
+    return paths.budget_file()
 
 
 def read_budget() -> dict[str, Any]:

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
@@ -62,6 +63,7 @@ ACTION_TYPES = (
     "chat_app",  # pair | test | unlink a chat app (Settings > Chat)
     "chat_notify",
     "engine",  # restart | choose_folder | reveal | export_reports (Settings > General, App reports)
+    "backup",  # the data folder as a .zip download, never secrets.env (Settings > General)
     # pipelines
     "pipeline",
     "export",
@@ -240,6 +242,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "engine", "op": "restart" | "choose_folder" | "reveal" | "export_reports",
      "path": "<full folder path, choose_folder in a browser>",
      "target": "data" | "pipelines" | "config" (reveal)},
+    {"type": "backup"} (the data folder as one .zip download: runs, settings, conversations,
+     artifacts, pipelines, lessons; never secrets.env; only on the engine's own machine),
     {"type": "export", "pipeline": "<pipeline file name>"},
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
@@ -441,10 +445,7 @@ MAX_IMAGE = 10_000_000
 
 
 def attachments_dir() -> Path:
-    import os
-
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "assistant" / "attachments"
+    return paths.attachments_dir()
 
 
 def save_attachment(data: bytes, content_type: str) -> dict[str, Any]:
@@ -1084,6 +1085,8 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not prefs or not all(isinstance(v, bool) for v in prefs.values()):
             return [f"set one or more of {', '.join(NOTIFY_KEYS)} to true or false"]
         return []
+    if kind == "backup":
+        return []
     if kind == "engine":
         op = a.get("op")
         if op not in ENGINE_OPS:
@@ -1378,6 +1381,7 @@ def title(a: dict[str, Any]) -> str:
         "chat_app": f"{a.get('op')} {a.get('platform')}",
         "chat_notify": "change chat notifications",
         "engine": f"engine: {a.get('op')}",
+        "backup": "back up the data folder",
         "pipeline": f"{'update' if a.get('exists') else 'create'} pipeline {a.get('path')}",
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",

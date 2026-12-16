@@ -13,6 +13,7 @@ import { isMacApp, nativeCall } from "../lib/native";
 import { useAppInfo } from "../lib/appinfo";
 import { restartEngine } from "../lib/engine";
 import { exportReports } from "./AppReports";
+import { backupNow } from "./BackupNow";
 import {
   actionDetails,
   actionTitle,
@@ -91,6 +92,7 @@ export const deps: ApplyDeps = {
   setPipelinesDir: api.setPipelinesDir,
   reveal: api.reveal,
   exportReports,
+  backup: backupNow,
   incidentSeen: api.incidentSeen,
   assistantApply: api.assistantApply,
   exportPipeline: async (name) => {

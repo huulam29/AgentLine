@@ -23,6 +23,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.ids import canonical_json, content_hash
 from agentline.ledger.base import Artifact, LedgerTx
 
@@ -38,9 +39,7 @@ Summarizer = Callable[[Any, str], str]
 
 
 def default_root() -> Path:
-    home = os.environ.get("AGENTLINE_HOME")
-    base = Path(home).expanduser() if home else Path.home() / ".agentline"
-    return base / "artifacts"
+    return paths.artifacts_dir()
 
 
 # -- references ---------------------------------------------------------------------------------

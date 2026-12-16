@@ -200,6 +200,27 @@ Everything stays on your Mac:
 - Keys are stored in a file only your user account can read. They never go into the pipeline
   files or into reports.
 
+### Back up and restore
+
+**Settings > General > Back up now** saves one .zip file. It has your run history, settings,
+people, chat app links, Chat conversations, artifacts, pipelines and lessons. Your API keys are
+not in it, so you can keep the file anywhere. You can take a backup while runs are going.
+
+To put a backup back, quit Agentline and run this in Terminal, with your file's name at the end:
+
+```bash
+AGENTLINE_HOME="$HOME/Library/Application Support/agentline" \
+  /Applications/Agentline.app/Contents/Resources/backend/python/bin/python3 \
+  -m agentline.cli restore ~/Downloads/agentline-backup-20261216-101500.zip
+```
+
+It refuses while Agentline is still open.
+
+The folder it replaces is kept next to it, named `agentline.before-restore-<time>`. Your current
+API keys are kept. Pipelines kept outside the data folder (such as Documents > agentline >
+pipelines) come back in a `restored-external` folder inside the data folder; copy them back
+yourself if you want them.
+
 To remove Agentline, quit it and drag it from Applications to the Trash. Your pipelines stay in
 Documents. To remove the run history, settings and keys as well, delete the folder
 `~/Library/Application Support/agentline`.

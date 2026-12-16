@@ -7,6 +7,8 @@ POST /engine/restart        202, then `serve` restarts in place (same address); 
 GET  /app/folders?path=     the sub-folders of `path` (default home), names only
 PUT  /app/pipelines-dir     {path}: saved to agentline.toml and live in the running engine
 POST /app/reveal            {path} or {target}: the system file manager; local requests only
+POST /app/backup            the data folder as a .zip download (`agentline.backup`; never
+                            secrets.env); local requests only
 
 "Local" (`is_local_request`) is a loopback client with no proxy headers. `serve` puts its stop
 event, restart flag and address on `server.state`; without them (the dev server) a restart is
@@ -17,12 +19,16 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from agentline import paths
 from agentline import reveal as reveal_mod
 from agentline.api.identity import actor_of, resolve
 from agentline.api.settings import config_path
@@ -48,7 +54,7 @@ def _bearer(request: Request) -> str:
 
 
 def _home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline").expanduser()
+    return paths.home()
 
 
 class FolderBody(BaseModel):
@@ -221,5 +227,34 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         except OSError as e:
             raise HTTPException(400, f"couldn't open the file manager: {e}") from None
         return {"revealed": str(path.resolve())}
+
+    @router.post("/app/backup")
+    def backup_now(request: Request, background: BackgroundTasks) -> FileResponse:
+        from agentline import backup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Back up works only on the engine's own machine")
+        ledger = getattr(getattr(state, "agentline", None), "ledger", None)
+        # a SQLite ledger has a path; a Postgres one is named only as such (pg_dump note)
+        source = None if ledger is None else getattr(ledger, "path", "postgresql://")
+        work = Path(tempfile.mkdtemp(prefix="agentline-backup-"))
+        out = work / backup.default_name()
+        try:
+            result = backup.create(
+                out,
+                ledger=source,
+                config=config_path(files.config),
+                pipelines=files.root,
+                include_secrets=False,
+            )
+        except backup.BackupError as e:
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, str(e)) from None
+        log.info(
+            "backup of %s by %s (%d files)", result["home"], actor_of(request), result["files"]
+        )
+        background.add_task(shutil.rmtree, work, True)
+        headers = {"X-Agentline-Notes": " ".join(result["notes"])[:500]} if result["notes"] else {}
+        return FileResponse(out, media_type="application/zip", filename=out.name, headers=headers)
 
     return router

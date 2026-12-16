@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 from agentline.fsutil import rmtree
 
@@ -86,8 +87,7 @@ BUILTIN_DIR = Path(__file__).parent / "builtin_skills"
 
 
 def skills_root() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "skills"
+    return paths.skills_dir()
 
 
 def _frontmatter(text: str) -> dict[str, str]:

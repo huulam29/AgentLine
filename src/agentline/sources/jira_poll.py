@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from agentline import preflight
+from agentline import paths, preflight
 from agentline.app import App
 from agentline.integrations.jira import JiraClient
 
@@ -40,8 +40,7 @@ def poll_pipelines(pipelines: list[Any]) -> list[Any]:
 
 
 def state_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "state" / "jira_poll.json"
+    return paths.jira_poll_state_file()
 
 
 def _load_state(path: Path) -> dict[str, Any]:

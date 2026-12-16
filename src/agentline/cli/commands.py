@@ -384,15 +384,14 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
     except ImportError as e:
         env.err(f"agentline serve needs the server extra ({e}): pip install 'agentline[server]'")
         return 1
-    from agentline import advisor, runmarker
-    from agentline.cli.env import agentline_home
+    from agentline import advisor, paths, runmarker
     from agentline.enginelock import EngineLock, EngineLocked
 
     runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
     if advisor.enabled() and env.app.advisor is None:  # decisions 3 and 78
         env.app.advisor = advisor.make_advisor(runner.deps.files, runner)
 
-    home = agentline_home()
+    home = paths.home()
     host = f"[{args.host}]" if ":" in args.host else args.host
     address = f"http://{host}:{args.port}"
     lock = EngineLock(home)
@@ -740,6 +739,61 @@ def cmd_export(env: CliEnv, args: argparse.Namespace) -> int:
     out = Path(args.output or filename)
     out.write_bytes(data)
     env.out(f"exported {args.name} to {out}")
+    return 0
+
+
+def cmd_backup(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import backup
+
+    out = Path(args.to or backup.default_name())
+    try:
+        result = backup.create(
+            out,
+            ledger=env.db_url,
+            config=env.config_path,
+            pipelines=env.pipelines_dir,
+            include_secrets=args.include_secrets,
+        )
+    except backup.BackupError as e:
+        env.err(f"backup failed: {e}")
+        return 1
+    if args.json:
+        env.out_json(result)
+        return 0
+    env.out(f"backed up {result['home']} to {result['path']} ({result['files']} files)")
+    env.out(
+        "secrets.env included: keep this file private"
+        if result["secrets"]
+        else "secrets.env (API keys) left out; pass --include-secrets to keep it"
+    )
+    for note in result["notes"]:
+        env.out(note)
+    return 0
+
+
+def cmd_restore(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import backup
+
+    try:
+        result = backup.restore(args.file)
+    except backup.BackupError as e:
+        env.err(f"restore failed: {e}")
+        return 1
+    if args.json:
+        env.out_json(result)
+        return 0
+    env.out(f"restored {args.file} into {result['home']}")
+    if result["previous"]:
+        env.out(f"the folder it replaced is kept as {result['previous']}")
+    if result["secrets_carried_over"]:
+        env.out("secrets.env was not in the backup: the current one was kept")
+    for part in result["external"]:
+        env.out(
+            f"{part['kind']} was outside the data folder ({part['original']}): restored to"
+            f" {part['restored_to']}; copy it back by hand if you want it"
+        )
+    for note in result["notes"]:
+        env.out(note)
     return 0
 
 

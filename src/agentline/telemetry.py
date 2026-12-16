@@ -35,6 +35,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.telemetry")
@@ -134,8 +135,7 @@ def headers_set(conf: dict[str, Any]) -> bool:
 
 # -- state --------------------------------------------------------------------------------------
 def state_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "telemetry" / "state.json"
+    return paths.telemetry_state_file()
 
 
 def read_state() -> dict[str, Any]:

@@ -43,6 +43,11 @@ app to reading a result in a few minutes, without a terminal, JSON or YAML.
 - **Signed and notarized Mac builds.** `macos/scripts/sign_and_notarize.sh` signs the app with
   a Developer ID, notarizes it with Apple and staples the ticket, so the app opens without
   Gatekeeper warnings on other Macs.
+- **Back up now** (Settings > General, `agentline backup`). Saves one .zip with your run
+  history, settings, people, chat app links, Chat conversations, artifacts, pipelines and
+  lessons. API keys are left out unless you run `agentline backup --include-secrets`.
+  `agentline restore <file.zip>` puts a backup back while the engine is stopped and keeps the
+  folder it replaces.
 - A [user guide](docs/user-guide.md) for people who use the app.
 
 ### Changed

@@ -27,6 +27,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.filelock import locked_file
 
 KINDS = (
@@ -65,8 +66,7 @@ _NORMALIZE = [
 
 
 def incidents_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "incidents"
+    return paths.incidents_dir()
 
 
 def platform_text() -> str:
