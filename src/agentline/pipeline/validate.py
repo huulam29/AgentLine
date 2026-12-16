@@ -12,6 +12,8 @@ from agentline.pipeline.spec import Issue, NodeSpec, PipelineSpec, SpecError
 from agentline.pipeline.template import references, value_references
 from agentline.registry import Registry
 
+_PICK = "pick from Settings → Harnesses / Models"
+
 BUILTIN_REFS = {"payload", "run", "node", "pipeline"}
 WRITE_TOOLS = ("edit", "bash")  # tools that can change files: need a workspace
 
@@ -310,7 +312,8 @@ class _Validator:
         try:
             resolve(d.harness, d.model, self.config)
         except ValidationError as e:
-            self.add("defaults", str(e), d.line, "pick from Settings → Harnesses / Models")
+            msg = str(e)
+            self.add("defaults", msg, d.line, None if "Settings" in msg else _PICK)
 
     def mcp(self, n: NodeSpec, p: str, kind: str) -> None:
         from agentline.mcp import MCP_KINDS
@@ -364,7 +367,8 @@ class _Validator:
                         p, "llm router needs out-edges with 'when' labels to choose from", n.line
                     )
         except ValidationError as e:
-            self.add(p, str(e), n.line, "pick from Settings → Harnesses / Models")
+            msg = str(e)
+            self.add(p, msg, n.line, None if "Settings" in msg else _PICK)
 
     def skills(self, n: NodeSpec, p: str) -> None:
         """Skill names are checked against the local library once it has been fetched (before
