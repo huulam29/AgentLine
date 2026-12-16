@@ -476,6 +476,7 @@ function NodeRun({
               try {
                 const r = await api.retryRun(detail.run.id, nodeId);
                 setMsg(r.retried ? "Retrying…" : "Nothing to retry.");
+                runsChanged();
                 onRetried();
               } catch (e) {
                 setMsg(e instanceof ApiError ? e.message : String(e));

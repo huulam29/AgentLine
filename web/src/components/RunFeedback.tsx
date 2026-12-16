@@ -1,5 +1,6 @@
-// Run view: people's feedback (👍 / 👎 + a comment) on the run or one node's output, the run's
+// Run view: people's feedback (Good / Not good + a comment) on the run or one node's output, the run's
 // metrics per node, and the run report (phase 58; api/feedback.py).
+import { Icon } from "./Icon";
 import { useEffect, useState } from "react";
 import { ApiError } from "../api";
 import {
@@ -79,20 +80,20 @@ export function FeedbackBox({
           className="thumb"
           aria-pressed={mine === "up"}
           disabled={busy}
-          title={mine === "up" ? "Withdraw your 👍" : "Good"}
+          title={mine === "up" ? "Withdraw your Good rating" : undefined}
           onClick={() => void send(nextRating(mine, "up"))}
         >
-          👍 <span className="small">{counts?.up ?? 0}</span>
+          <Icon name="thumbUp" /> Good <span className="small muted">{counts?.up ?? 0}</span>
         </button>
         <button
           type="button"
           className="thumb"
           aria-pressed={mine === "down"}
           disabled={busy}
-          title={mine === "down" ? "Withdraw your 👎" : "Not good: say why below"}
+          title={mine === "down" ? "Withdraw your Not good rating" : "Say why below"}
           onClick={() => void send(nextRating(mine, "down"))}
         >
-          👎 <span className="small">{counts?.down ?? 0}</span>
+          <Icon name="thumbDown" /> Not good <span className="small muted">{counts?.down ?? 0}</span>
         </button>
       </div>
       <form
@@ -122,7 +123,7 @@ export function FeedbackBox({
             .slice(-5)
             .map((e) => (
               <li key={e.id}>
-                <span className="muted">{e.by}</span> {e.rating === "up" ? "👍" : e.rating === "down" ? "👎" : ""} {e.comment}
+                <span className="muted">{e.by}</span> {e.rating === "up" ? "(good)" : e.rating === "down" ? "(not good)" : ""} {e.comment}
               </li>
             ))}
         </ul>
@@ -185,7 +186,7 @@ export function MetricsPanel({ runId, version }: { runId: string; version?: numb
                 <th className="num">Waiting</th>
                 <th className="num">Cost</th>
                 <th>Tokens</th>
-                <th className="num" title="thumbs up / down">👍/👎</th>
+                <th className="num">Good / not good</th>
               </tr>
             </thead>
             <tbody>

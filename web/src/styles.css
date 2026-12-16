@@ -3140,6 +3140,11 @@ button.ri-main:active:not(:disabled) {
 .feedback-head > span:first-child {
   flex: 1;
 }
+.thumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .thumb[aria-pressed="true"] {
   background: var(--surface-raised);
   border-color: var(--accent-action);

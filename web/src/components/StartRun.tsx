@@ -1,5 +1,6 @@
 // Start a run: pick a pipeline, give its input (JSON from a template, text, or a first chat
 // message: the pipeline's start point, src/agentline/pipeline/start.py), go.
+import { runsChanged } from "../lib/live";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { initialText, startBody } from "../lib/start";
@@ -156,6 +157,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
           setError(null);
           try {
             const r = "text" in b ? await api.startRun(pipeline, null, b.text) : await api.startRun(pipeline, b.payload);
+            runsChanged();
             onStarted(r.run_id);
           } catch (x) {
             setError(x instanceof ApiError ? x.message : String(x));
@@ -181,16 +183,22 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {info && setup && <PreflightIssues setup={setup} pipeline={pipeline} />}
         {info && !setup && input !== "json" && (
           <label className="field">
-            <span className="field-name">{input === "chat" ? "Message" : "Input"}</span>
+            <span className="field-name" id="start-input-name">
+              {input === "chat" ? "Message" : "Input"}
+            </span>
             <textarea
               rows={input === "text" ? 10 : 5}
               value={text}
-              aria-label="message"
+              aria-labelledby="start-input-name"
+              aria-describedby={error ? "start-input-help start-error" : "start-input-help"}
+              aria-invalid={error ? true : undefined}
               placeholder={input === "chat" ? "What do you need?" : "Type or paste what this pipeline should work on."}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={submitOnCmdEnter}
             />
-            <span className="help">{INPUT_HELP[input]}</span>
+            <span className="help" id="start-input-help">
+              {INPUT_HELP[input]}
+            </span>
           </label>
         )}
         {info && !setup && input === "json" && (
@@ -225,7 +233,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
           </div>
         )}
         {error && (
-          <p className="issue" role="alert">
+          <p className="issue" role="alert" id="start-error">
             {error}
           </p>
         )}

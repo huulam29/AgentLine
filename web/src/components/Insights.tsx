@@ -18,7 +18,7 @@ const MEASURES: { id: Measure; label: string; fmt: (v: number) => string }[] = [
   { id: "failed", label: "Failed", fmt: (v) => String(v) },
   { id: "median_s", label: "Median time", fmt: formatDuration },
   { id: "cost_usd", label: "Cost", fmt: formatCost },
-  { id: "down", label: "👎", fmt: (v) => String(v) },
+  { id: "down", label: "Not good", fmt: (v) => String(v) },
 ];
 
 export function Insights() {
@@ -61,7 +61,7 @@ export function Insights() {
       <div className="costs-body">
         <p className="small muted">
           Finished runs (done, failed, stopped for review) started in the last {r.days} days. Rate runs in the Run view; a
-          👎 or a comment gets the run reviewed, and reviews propose the fixes on the <a href="#/lessons">Lessons</a> page.
+          A Not good rating or a comment gets the run reviewed, and reviews propose the fixes on the <a href="#/lessons">Lessons</a> page.
         </p>
         {r.pipelines.length === 0 ? (
           <p className="muted">No finished runs in this window.</p>
@@ -78,8 +78,8 @@ export function Insights() {
                 <th className="num">Retries</th>
                 <th className="num">Loops</th>
                 <th className="num">Rejected</th>
-                <th className="num">👍</th>
-                <th className="num">👎</th>
+                <th className="num">Good</th>
+                <th className="num">Not good</th>
               </tr>
             </thead>
             <tbody>
@@ -146,8 +146,8 @@ export function Insights() {
                     <th className="num">Median</th>
                     <th className="num">Cost</th>
                     <th className="num">Retries</th>
-                    <th className="num">👍</th>
-                    <th className="num">👎</th>
+                    <th className="num">Good</th>
+                    <th className="num">Not good</th>
                   </tr>
                 </thead>
                 <tbody>

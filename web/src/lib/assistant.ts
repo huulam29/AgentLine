@@ -241,7 +241,7 @@ export function actionTitle(a: AssistantAction): string {
     case "conversation":
       return `${a.op === "archive" ? "Archive" : "Unarchive"} the conversation ${a.id}`;
     case "feedback":
-      return `Rate ${a.node ? `${a.node} of ` : ""}run ${a.run} ${a.rating === "up" ? "👍" : a.rating === "down" ? "👎" : "(withdraw)"}`;
+      return `Rate ${a.node ? `${a.node} of ` : ""}run ${a.run} ${a.rating === "up" ? "good" : a.rating === "down" ? "not good" : "(withdraw)"}`;
     case "run_report":
       return `Open the report of run ${a.run}`;
     case "background":
