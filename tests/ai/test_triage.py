@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -617,3 +619,89 @@ def test_a_running_record_left_behind_counts_as_failed(
     got = store.get("t0123456789ab")
     assert got["status"] == "failed" and "interrupted" in got["error"]
     assert store.list()[0]["status"] == "failed"
+
+
+# -- the background job queue (phase 65) ------------------------------------------------------
+def _loop_until(w: World, done: Any, timeout: float = 10.0) -> None:
+    """Run the triage loop (with its own job runner) until `done()`."""
+
+    async def go() -> None:
+        stop = asyncio.Event()
+        loop = asyncio.create_task(
+            triage.run_triage_loop(
+                w.app, w.files, stop, store=w.store, issues=w.issues, interval=0.05
+            )
+        )
+        for _ in range(int(timeout / 0.05)):
+            if done():
+                break
+            await asyncio.sleep(0.05)
+        stop.set()
+        await loop
+
+    asyncio.run(go())
+
+
+def _jobs(w: World) -> list[Any]:
+    with w.app.ledger.read() as tx:
+        return tx.list_jobs()
+
+
+def _fresh_failure(w: World) -> str:
+    w.store.since()  # automatic triage began before the failure
+    sub = w.app.submit_sync("p", {})
+    asyncio.run(w.app.worker(concurrency=1).run_until_idle())
+    return sub.run_id
+
+
+def test_the_loop_queues_triage_and_the_runner_does_it(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    run_id = _fresh_failure(w)
+    w.replies.append(AI_REPLY)
+    _loop_until(w, lambda: any(r.get("status") == "done" for r in w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "done" and rec["verdict"] == "ai-instruction"
+    assert "queued" not in rec  # the job's record replaced the placeholder
+    [job] = _jobs(w)
+    assert (job.kind, job.subject, job.status, job.cost_usd) == ("triage", rec["id"], "done", 0.02)
+    assert job.result == {"record": rec["id"]} and len(w.seen) == 1
+
+
+def test_queued_triage_shows_as_running_and_is_never_stale(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    f = triage.failure_for(w.app, w.run())
+    assert f is not None
+
+    class Runner:
+        def enqueue(self, *a: Any) -> Any:
+            return SimpleNamespace(id="j000000000001")
+
+    rec = asyncio.run(triage.enqueue(w.app, w.files, f, Runner(), store=w.store))
+    assert rec is not None and rec["status"] == "running" and rec["queued"]
+    rec["updated_at"] = 0  # long ago: still waiting in the queue, not "interrupted"
+    assert not triage.is_stale({**rec, "updated_at": time.time() - 3600})
+    assert triage.is_stale({**rec, "updated_at": time.time() - 2 * 86400})
+
+
+def test_a_used_up_daily_budget_skips_triage_with_the_reason(tmp_path: Path) -> None:
+    w = World(tmp_path, "[background]\ndaily_budget_usd = 0\n")
+    run_id = _fresh_failure(w)
+    _loop_until(w, lambda: any(r.get("status") == "skipped" for r in w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "skipped" and "Background AI is off" in rec["error"]
+    assert w.seen == [] and [j.status for j in _jobs(w)] == ["skipped"]
+
+
+def test_triage_switched_off_queues_nothing(tmp_path: Path) -> None:
+    w = World(tmp_path, "[background]\ntriage = false\n")
+    _fresh_failure(w)
+    _loop_until(w, lambda: False, timeout=0.4)
+    assert w.store.list() == [] and _jobs(w) == [] and w.seen == []
+
+
+def test_configuration_failures_are_triaged_at_once_without_a_job(tmp_path: Path) -> None:
+    w = World(tmp_path, error="MissingCredentials: JIRA_BASE_URL is not set")
+    run_id = _fresh_failure(w)
+    _loop_until(w, lambda: bool(w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "done" and rec["local"] and _jobs(w) == [] and w.seen == []

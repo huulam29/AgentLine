@@ -5,6 +5,7 @@ import { VERDICT_LABEL, type TriageRecord } from "./triage";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import { feedbackApi, requestReport, type Rating, type ReportFormat, type TelemetryStatus } from "./feedback";
 import { isMacApp } from "./native";
+import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
 
 
@@ -87,6 +88,8 @@ export type MoreAction = (
       service_name?: string;
       headers_secret?: string;
     }
+  | { type: "background"; daily_budget_usd?: number; triage?: boolean; reviews?: boolean }
+  | { type: "background_job"; op?: "cancel"; id: string }
   | { type: "person"; op: "add" | "token" | "admin" | "revoke"; name: string; admin?: boolean }
   | PipelineLessonAction
 ) &
@@ -238,6 +241,12 @@ export function actionTitle(a: AssistantAction): string {
       return `Rate ${a.node ? `${a.node} of ` : ""}run ${a.run} ${a.rating === "up" ? "👍" : a.rating === "down" ? "👎" : "(withdraw)"}`;
     case "run_report":
       return `Open the report of run ${a.run}`;
+    case "background":
+      return a.daily_budget_usd !== undefined
+        ? `Set the background AI budget to $${a.daily_budget_usd} a day`
+        : "Change background AI settings";
+    case "background_job":
+      return `Cancel background job ${a.id}`;
     case "telemetry":
       return a.op === "test" ? "Test telemetry" : a.enabled === undefined ? "Change telemetry settings" : `Turn telemetry ${a.enabled ? "on" : "off"}`;
     case "person":
@@ -319,6 +328,14 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.headers_secret ? [`headers from the secret ${a.headers_secret}`] : []),
         ...(a.enabled ? ["finished runs are sent there: ids, statuses, times, costs and tokens; never prompts, outputs or comments"] : []),
       ];
+    case "background":
+      return [
+        ...(a.daily_budget_usd === 0 ? ["paid background AI stops: automatic triage, reviews, probes and the advisor are skipped"] : []),
+        ...(a.triage !== undefined ? [`automatic failure triage ${a.triage ? "on" : "off"}`] : []),
+        ...(a.reviews !== undefined ? [`automatic run reviews ${a.reviews ? "on" : "off"}`] : []),
+      ];
+    case "background_job":
+      return ["the job stops; its triage, review or probe shows it was cancelled"];
     case "person":
       return a.op === "add" || a.op === "token"
         ? ["the token is shown here once, in a popup; it never goes to the Chat"]
@@ -356,6 +373,8 @@ const OWN_CLICK = new Set([
   "review",
   "probe",
   "telemetry",
+  "background",
+  "background_job",
 ]);
 export function needsOwnClick(a: AssistantAction): boolean {
   return OWN_CLICK.has(a.type);
@@ -425,6 +444,9 @@ export interface ApplyDeps {
   rate?(run: string, rating: Rating, comment?: string, node?: string | null): Promise<unknown>;
   setTelemetry?(body: Partial<Pick<TelemetryStatus, "enabled" | "endpoint" | "service_name" | "headers_secret">>): Promise<TelemetryStatus>;
   testTelemetry?(): Promise<{ ok: boolean; error?: string; status?: number }>;
+  // phase 65 (default: lib/jobs.ts's client)
+  setBackground?(body: BackgroundChange): Promise<BackgroundSettings>;
+  cancelJob?(id: string): Promise<{ job: BackgroundJob }>;
   openReport?(run: string, format: ReportFormat): void;
   addPerson(name: string, admin: boolean): Promise<{ person: Person; token: string }>;
   reissuePerson(name: string): Promise<{ person: Person; token: string }>;
@@ -663,6 +685,18 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       );
       const r = await (deps.setTelemetry ?? feedbackApi.setTelemetry)(body);
       return { changed: "settings", result: r.enabled ? `Telemetry on: ${r.endpoint}` : "Telemetry off" };
+    }
+    case "background": {
+      const body: BackgroundChange = {};
+      if (a.daily_budget_usd !== undefined) body.daily_budget_usd = a.daily_budget_usd;
+      if (a.triage !== undefined) body.triage = a.triage;
+      if (a.reviews !== undefined) body.reviews = a.reviews;
+      const r = await (deps.setBackground ?? jobsApi.save)(body);
+      return { changed: "settings", result: `Background AI: $${r.daily_budget_usd} a day, triage ${r.triage ? "on" : "off"}, reviews ${r.reviews ? "on" : "off"}` };
+    }
+    case "background_job": {
+      const r = await (deps.cancelJob ?? jobsApi.cancel)(a.id);
+      return { result: `Job ${r.job.id}: ${r.job.status}` };
     }
     case "person": {
       if (a.op === "add" || a.op === "token") {

@@ -37,6 +37,7 @@ from agentline.ledger.base import (
     Effect,
     Event,
     Execution,
+    Job,
     JournalEntry,
     LedgerVersionError,
     Run,
@@ -246,8 +247,37 @@ class Migration:
             self.fn(conn)
 
 
+# Version 2 (phase 65): the background AI job queue (agentline.jobs).
+JOBS_SQL = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    status TEXT NOT NULL,
+    dedupe_key TEXT UNIQUE,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    interactive INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    owner TEXT,
+    lease_expires REAL,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    error TEXT,
+    result_json TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    started_at REAL,
+    finished_at REAL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at);
+CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at);
+"""
+
 # Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-61.md).
-MIGRATIONS: tuple[Migration, ...] = (Migration(1, "initial schema", SCHEMA),)
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "initial schema", SCHEMA),
+    Migration(2, "background AI jobs", JOBS_SQL),
+)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
@@ -437,7 +467,110 @@ class _JournalTasks:
         return out
 
 
-class SqliteTx(_JournalTasks):
+_JOB_JSON = {"payload": "payload_json", "result": "result_json"}
+
+
+def _job(row: sqlite3.Row | None) -> Job | None:
+    if row is None:
+        return None
+    d = dict(row)
+    for k, col in _JOB_JSON.items():
+        d[k] = json.loads(d.pop(col) or "{}")
+    d["interactive"] = bool(d["interactive"])
+    return Job(**d)
+
+
+class _Jobs:
+    """The jobs table (shared by SqliteTx through inheritance)."""
+
+    c: sqlite3.Connection
+
+    def insert_job(self, job: Job) -> bool:
+        cols = [f.name for f in fields(Job)]
+        values = []
+        for name in cols:
+            v = getattr(job, name)
+            values.append(
+                _dumps(v) if name in _JOB_JSON else int(v) if name == "interactive" else v
+            )
+        names = ", ".join(_JOB_JSON.get(n, n) for n in cols)
+        marks = ", ".join("?" for _ in cols)
+        cur = self.c.execute(f"INSERT OR IGNORE INTO jobs ({names}) VALUES ({marks})", values)
+        return cur.rowcount == 1
+
+    def get_job(self, job_id: str) -> Job | None:
+        return _job(self.c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone())
+
+    def get_job_by_dedupe(self, dedupe_key: str) -> Job | None:
+        row = self.c.execute("SELECT * FROM jobs WHERE dedupe_key = ?", (dedupe_key,)).fetchone()
+        return _job(row)
+
+    def update_job(self, job_id: str, *, expect_status: str | None = None, **fields_: Any) -> bool:
+        fields_.setdefault("updated_at", time.time())
+        sets, params = [], []
+        for k, v in fields_.items():
+            sets.append(f"{_JOB_JSON.get(k, k)} = ?")
+            params.append(_dumps(v) if k in _JOB_JSON else int(v) if k == "interactive" else v)
+        where = "id = ?"
+        params.append(job_id)
+        if expect_status is not None:
+            where += " AND status = ?"
+            params.append(expect_status)
+        cur = self.c.execute(f"UPDATE jobs SET {', '.join(sets)} WHERE {where}", params)
+        return cur.rowcount == 1
+
+    def list_jobs(
+        self, status: str | None = None, limit: int = 100, kind: str | None = None
+    ) -> list[Job]:
+        where, params = [], []
+        if status is not None:
+            where.append("status = ?")
+            params.append(status)
+        if kind is not None:
+            where.append("kind = ?")
+            params.append(kind)
+        sql = "SELECT * FROM jobs" + (f" WHERE {' AND '.join(where)}" if where else "")
+        rows = self.c.execute(sql + " ORDER BY created_at DESC, id LIMIT ?", (*params, limit))
+        return [j for j in map(_job, rows.fetchall()) if j is not None]
+
+    def claim_job(self, owner: str, now: float, lease_ttl: float) -> Job | None:
+        row = self.c.execute(
+            "SELECT id FROM jobs WHERE status = 'queued'"
+            " ORDER BY interactive DESC, created_at, id LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return None
+        self.c.execute(
+            "UPDATE jobs SET status = 'running', owner = ?, lease_expires = ?,"
+            " attempts = attempts + 1, started_at = ?, updated_at = ? WHERE id = ?",
+            (owner, now + lease_ttl, now, now, row[0]),
+        )
+        return self.get_job(row[0])
+
+    def expired_jobs(self, now: float) -> list[Job]:
+        rows = self.c.execute(
+            "SELECT * FROM jobs WHERE status = 'running' AND lease_expires < ? ORDER BY id",
+            (now,),
+        )
+        return [j for j in map(_job, rows.fetchall()) if j is not None]
+
+    def job_cost_since(self, since: float, interactive: bool = False) -> float:
+        row = self.c.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM jobs WHERE interactive = ?"
+            " AND COALESCE(finished_at, started_at, created_at) >= ?",
+            (int(interactive), since),
+        ).fetchone()
+        return float(row[0])
+
+    def prune_jobs(self, before: float) -> int:
+        cur = self.c.execute(
+            "DELETE FROM jobs WHERE status NOT IN ('queued', 'running') AND created_at < ?",
+            (before,),
+        )
+        return cur.rowcount
+
+
+class SqliteTx(_JournalTasks, _Jobs):
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.c = conn
 

@@ -51,7 +51,7 @@ import os
 import re
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +69,7 @@ DEFAULT_LABELS = ("agentline", "triage")
 LOOP_INTERVAL = 10.0
 TIMEOUT_ENV = "AGENTLINE_TRIAGE_TIMEOUT"
 DEFAULT_TIMEOUT = 180.0
+QUEUED_STALE = 86400.0
 _GITHUB_MARK = "agentline-triage"
 
 
@@ -89,7 +90,10 @@ def is_stale(rec: dict[str, Any]) -> bool:
     """A "running" record nobody is working on any more (the engine stopped mid-triage)."""
     if rec.get("status") != "running" or rec.get("key") in _inflight:
         return False
-    return time.time() - float(rec.get("updated_at") or 0) > triage_timeout() + 60
+    age = time.time() - float(rec.get("updated_at") or 0)
+    if rec.get("queued"):  # waiting in the background queue (agentline.jobs), which survives
+        return age > QUEUED_STALE  # restarts; a day without its job means the job is gone
+    return age > triage_timeout() + 60
 
 
 def _unstale(rec: dict[str, Any]) -> dict[str, Any]:
@@ -1078,28 +1082,61 @@ async def run_triage_loop(
     issues: Any = None,
     incidents: Any = None,
     interval: float = LOOP_INTERVAL,
+    runner: Any = None,
 ) -> None:
-    """Triage new failures one at a time (and every new crash report) until `stop`."""
+    """Find new failures (and new crash reports) until `stop`. Configuration failures are
+    classified here, with no model call; the rest are queued as `triage` jobs for the
+    background runner (agentline.jobs), which calls the model. Without `runner` (tests,
+    `api.dev`), the loop runs a runner of its own. Nothing is triaged while `[background]
+    triage` is false or AGENTLINE_TRIAGE=off."""
+    from agentline import jobs
+
     store = store or TriageStore()
+    own: list[asyncio.Task[None]] = []
+    if runner is None:
+        deps = jobs.Deps(app, files, issues=issues, incidents=incidents, triage_store=store)
+        runner = jobs.JobRunner(deps)
+        own.append(asyncio.create_task(runner.run(stop)))
     since = store.since()
     checked: set[str] = set()
-    while not stop.is_set():
-        try:
-            if incidents is not None:
+    try:
+        while not stop.is_set():
+            try:
                 cfg = getattr(files, "config", None)
-                await asyncio.to_thread(triage_incidents, incidents, store, cfg, app.redactor)
-            found = await asyncio.to_thread(find_failures, app, store, since, checked)
-            for f in found:
-                if stop.is_set():
-                    break
-                rec = await triage(app, files, f, store=store, issues=issues)
-                log.info(
-                    "triage %s of run %s: %s",
-                    rec["id"],
-                    f.run_id,
-                    rec.get("verdict") or rec.get("status"),
-                )
-        except Exception as e:  # never let triage take the server down
-            log.warning("triage loop: %s", e)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), interval)
+                if incidents is not None:  # crash reports: App reports, no model call
+                    await asyncio.to_thread(triage_incidents, incidents, store, cfg, app.redactor)
+                if jobs.settings(cfg)["triage"]:  # AGENTLINE_TRIAGE=off: serve doesn't start it
+                    found = await asyncio.to_thread(find_failures, app, store, since, checked)
+                    for f in found:
+                        if stop.is_set():
+                            break
+                        await enqueue(app, files, f, runner, store=store, issues=issues)
+            except Exception as e:  # never let triage take the server down
+                log.warning("triage loop: %s", e)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), interval)
+    finally:
+        if own:
+            await asyncio.gather(*own, return_exceptions=True)
+
+
+async def enqueue(
+    app: Any, files: Any, f: Failure, runner: Any, *, store: TriageStore, issues: Any = None
+) -> dict[str, Any] | None:
+    """A configuration failure is triaged now (no model, no cost); any other failure becomes a
+    queued `triage` job, with a "running" record marked `queued` so the run view shows it is
+    coming. Returns the record, or None when the job was queued before."""
+    first = await asyncio.to_thread(_first_error, app, f)
+    if classify_locally(first) is not None:
+        rec = await triage(app, files, f, store=store, issues=issues)
+        log.info("triage %s of run %s: %s (local)", rec["id"], f.run_id, rec.get("verdict"))
+        return rec
+    job = await asyncio.to_thread(
+        runner.enqueue, "triage", f.id, {"failure": asdict(f)}, f"triage:{f.key}"
+    )
+    if job is None:
+        return None
+    rec = _record(f, False)
+    rec.update(queued=True, job=job.id)
+    log.info("triage %s of run %s: queued as job %s", rec["id"], f.run_id, job.id)
+    return await asyncio.to_thread(store.save, rec)
