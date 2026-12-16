@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.errors import ValidationError
 
 # "@" is never in a [models] name, so these never clash with one (a built-in model is "auto")
@@ -131,8 +132,7 @@ def status(cfg: Any) -> dict[str, Any]:
 
 # -- cache -------------------------------------------------------------------------------------
 def cache_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "assistant" / "transcripts"
+    return paths.transcripts_dir()
 
 
 def _cache_path(att_id: str) -> Path:

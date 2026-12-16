@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import lessons as lib
+from agentline import paths
 from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.review")
@@ -68,8 +69,7 @@ FEEDBACK_SETTLE = 30.0  # feedback this close together is taken in one review
 
 
 def reviews_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "reviews"
+    return paths.reviews_dir()
 
 
 def config(cfg: Any) -> dict[str, Any]:

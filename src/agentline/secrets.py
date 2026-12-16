@@ -16,14 +16,14 @@ import weakref
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 
 
 def secrets_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "secrets.env"
+    return paths.secrets_file()
 
 
 def check_name(name: str) -> str:

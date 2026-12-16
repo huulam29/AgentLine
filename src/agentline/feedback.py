@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 RATINGS = ("up", "down", "none")
@@ -31,8 +32,7 @@ _lock = threading.Lock()
 
 
 def pending_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "reviews" / "feedback-pending.json"
+    return paths.feedback_pending_file()
 
 
 def read_pending() -> dict[str, dict[str, Any]]:

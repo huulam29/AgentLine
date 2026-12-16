@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.config import Config
 from agentline.errors import ValidationError
 
@@ -50,8 +51,7 @@ HARNESS_TEXT: dict[str, tuple[str, str]] = {  # shown as plain text: no markdown
 
 
 def setup_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "setup.json"
+    return paths.setup_file()
 
 
 def read_state() -> dict[str, Any]:

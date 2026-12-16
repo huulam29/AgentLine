@@ -25,8 +25,10 @@ import time
 from pathlib import Path
 from typing import IO, Any
 
+from agentline import paths
+
 log = logging.getLogger("agentline.enginelock")
-LOCK_FILE = "engine.lock"
+LOCK_FILE = paths.ENGINE_LOCK
 # Windows locks are mandatory: lock one byte far past the content, so another process can still
 # read who holds the lock.
 _WIN_LOCK_OFFSET = 1 << 30

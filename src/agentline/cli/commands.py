@@ -384,15 +384,14 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
     except ImportError as e:
         env.err(f"agentline serve needs the server extra ({e}): pip install 'agentline[server]'")
         return 1
-    from agentline import advisor, runmarker
-    from agentline.cli.env import agentline_home
+    from agentline import advisor, paths, runmarker
     from agentline.enginelock import EngineLock, EngineLocked
 
     runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
     if advisor.enabled() and env.app.advisor is None:  # decisions 3 and 78
         env.app.advisor = advisor.make_advisor(runner.deps.files, runner)
 
-    home = agentline_home()
+    home = paths.home()
     host = f"[{args.host}]" if ":" in args.host else args.host
     address = f"http://{host}:{args.port}"
     lock = EngineLock(home)

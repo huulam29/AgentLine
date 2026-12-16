@@ -55,6 +55,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.triage")
@@ -74,8 +75,7 @@ _GITHUB_MARK = "agentline-triage"
 
 
 def triage_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "triage"
+    return paths.triage_dir()
 
 
 def triage_timeout() -> float:

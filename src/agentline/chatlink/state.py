@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.filelock import locked_file
 
 DEFAULT_NOTIFY = {
@@ -34,13 +35,13 @@ PAIR_SECONDS = 600
 
 
 def home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
+    return paths.home()
 
 
 def state_path(platform: str = "telegram") -> Path:
     """Telegram keeps `chatlink.json` (where the shared notify settings also live); every
     other platform has `chatlink-<platform>.json`."""
-    return home() / ("chatlink.json" if platform == "telegram" else f"chatlink-{platform}.json")
+    return paths.chatlink_file(platform)
 
 
 LIMITS = {"sent": 1000, "gates": 300, "ask_choices": 300, "asks": 300, "retries": 300,

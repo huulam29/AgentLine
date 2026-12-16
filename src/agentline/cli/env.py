@@ -12,6 +12,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import IO, Any
 
+from agentline import paths
 from agentline.app import App, default_actor
 from agentline.builtins import default_registry
 from agentline.config import Config
@@ -25,7 +26,7 @@ REGISTRY_ENV = "AGENTLINE_REGISTRY"
 
 
 def agentline_home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline").expanduser()
+    return paths.home()
 
 
 class CliEnv:
@@ -62,7 +63,7 @@ class CliEnv:
         raw = getattr(self.args, "db", None) or os.environ.get("AGENTLINE_DB")
         if raw and is_postgres_url(raw):
             return str(raw)
-        path = sqlite_path(raw) if raw else agentline_home() / "agentline.db"
+        path = sqlite_path(raw) if raw else paths.ledger_file()
         if path is None:
             raise ValidationError(f"--db: unsupported ledger URL {raw!r}")
         path.parent.mkdir(parents=True, exist_ok=True)

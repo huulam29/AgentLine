@@ -25,6 +25,7 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 from agentline.filelock import locked_file
 
@@ -43,8 +44,7 @@ def is_app(issue: dict[str, Any]) -> bool:
 
 
 def issues_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "issues"
+    return paths.issues_dir()
 
 
 def source_key(kind: str, ref: str) -> str:

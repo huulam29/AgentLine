@@ -23,6 +23,7 @@ from typing import Any
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from pydantic import BaseModel
 
+from agentline import paths
 from agentline import reveal as reveal_mod
 from agentline.api.identity import actor_of, resolve
 from agentline.api.settings import config_path
@@ -48,7 +49,7 @@ def _bearer(request: Request) -> str:
 
 
 def _home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline").expanduser()
+    return paths.home()
 
 
 class FolderBody(BaseModel):

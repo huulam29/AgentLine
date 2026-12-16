@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 from agentline.fsutil import rmtree
 
@@ -95,9 +96,7 @@ class Target:
 
 
 def probes_dir() -> Path:
-    from agentline.workspaces.git import agentline_home
-
-    return agentline_home() / "probes"
+    return paths.probes_dir()
 
 
 # -- what to replay ---------------------------------------------------------------------------

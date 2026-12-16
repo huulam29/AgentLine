@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
@@ -441,10 +442,7 @@ MAX_IMAGE = 10_000_000
 
 
 def attachments_dir() -> Path:
-    import os
-
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "assistant" / "attachments"
+    return paths.attachments_dir()
 
 
 def save_attachment(data: bytes, content_type: str) -> dict[str, Any]:
