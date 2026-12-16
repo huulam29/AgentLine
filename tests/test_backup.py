@@ -198,3 +198,167 @@ def test_api_backup_is_local_only_and_never_has_secrets(home: Path, tmp_path: Pa
             assert c.post("/api/app/backup").status_code == 403
     finally:
         ledger.close()
+
+
+# -- restore from the GUI (phase 71): stage, then apply at the next engine start -------------
+def _backup_of(home: Path, tmp_path: Path) -> Path:
+    _ledger_with_a_row(home / "agentline.db").close()
+    out = tmp_path / "gui.zip"
+    backup.create(out, config=home / "agentline.toml", pipelines=home / "pipelines")
+    return out
+
+
+def _snapshot(folder: Path) -> dict[str, bytes]:
+    return {
+        p.relative_to(folder).as_posix(): p.read_bytes()
+        for p in sorted(folder.rglob("*"))
+        if p.is_file()
+    }
+
+
+def test_stage_keeps_the_zip_and_startup_restores_it(home: Path, tmp_path: Path) -> None:
+    out = _backup_of(home, tmp_path)
+    (home / "people.json").write_text('{"changed": 1}', encoding="utf-8")
+
+    summary = backup.stage(out)
+    assert summary["created"] and summary["secrets"] is False
+    assert (home / "restore-pending" / "backup.zip").is_file()
+    assert backup.pending()["created"] == summary["created"]
+    assert json.loads((home / "people.json").read_text(encoding="utf-8")) == {"changed": 1}
+
+    result = backup.apply_pending()
+    assert result is not None and result["ok"], result
+    assert json.loads((home / "people.json").read_text(encoding="utf-8")) == {}
+    assert "sk-very-secret" in (home / "secrets.env").read_text(encoding="utf-8")
+    previous = Path(result["previous"])
+    assert previous.name.startswith("data.before-restore-")
+    assert json.loads((previous / "people.json").read_text(encoding="utf-8")) == {"changed": 1}
+    assert not (previous / "restore-pending").exists()  # the safety copy, without the zip
+    assert backup.pending() is None and backup.last_result() == result
+    assert backup.apply_pending() is None  # nothing staged: nothing happens
+    backup.clear_result()
+    assert backup.last_result() is None
+
+
+def test_a_malicious_zip_is_refused_and_nothing_is_staged(home: Path, tmp_path: Path) -> None:
+    for name in ("home/../../evil.txt", "/etc/evil", "home/a\\..\\..\\b", "C:/x"):
+        bad = tmp_path / "bad.zip"
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr("manifest.json", json.dumps({"format": 1}))
+            z.writestr("home/people.json", "{}")
+            z.writestr(name, "x")
+        with pytest.raises(backup.BackupError, match="unsafe path"):
+            backup.stage(bad)
+        assert backup.pending() is None
+    for text in (b"not a zip", b""):
+        junk = tmp_path / "junk.zip"
+        junk.write_bytes(text)
+        with pytest.raises(backup.BackupError):
+            backup.stage(junk)
+    empty = tmp_path / "empty.zip"
+    with zipfile.ZipFile(empty, "w") as z:
+        z.writestr("manifest.json", json.dumps({"format": 1}))
+    with pytest.raises(backup.BackupError, match="no data folder"):
+        backup.stage(empty)
+    assert not (home / "restore-pending" / "backup.zip").exists()
+
+
+def test_a_failed_restore_leaves_the_data_untouched(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = _backup_of(home, tmp_path)
+    backup.stage(out)
+    before = {k: v for k, v in _snapshot(home).items() if not k.startswith("restore-pending/")}
+    real_replace = os.replace
+
+    def fail_on_swap(src: object, dst: object) -> None:
+        if ".restoring-" in str(src):  # the moment the restored folder goes in
+            raise OSError("disk full")
+        real_replace(src, dst)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(backup.os, "replace", fail_on_swap)
+    result = backup.apply_pending()
+    monkeypatch.setattr(backup.os, "replace", real_replace)
+
+    assert result is not None and not result["ok"] and "disk full" in result["error"]
+    after = _snapshot(home)
+    after.pop("engine.lock", None)  # the lock file the restore took (a process file)
+    assert json.loads(after.pop("restore-result.json")) == result
+    assert after == before  # every file as it was, and the staged zip dropped
+    assert backup.pending() is None
+    assert [p for p in tmp_path.iterdir() if ".restoring-" in p.name or ".before-" in p.name] == []
+
+
+def test_a_staged_restore_waits_while_an_engine_runs(home: Path, tmp_path: Path) -> None:
+    backup.stage(_backup_of(home, tmp_path))
+    lock = EngineLock(paths.home())
+    lock.acquire("http://127.0.0.1:8080")
+    try:
+        if lock._file is None:
+            pytest.skip("file locks not supported here")
+        assert backup.apply_pending(wait=0) is None
+        assert backup.pending() is not None  # kept for the next start
+    finally:
+        lock.release()
+
+
+def test_serve_applies_a_staged_restore_before_opening_the_ledger(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline.cli import commands
+
+    out = _backup_of(home, tmp_path)
+    backup.stage(out)
+    (home / "people.json").write_text('{"changed": 1}', encoding="utf-8")
+    seen: list[str] = []
+
+    def no_server(env: object) -> None:
+        seen.append((home / "people.json").read_text(encoding="utf-8"))
+        raise SystemExit(0)
+
+    monkeypatch.setattr(commands, "_report_crashes", no_server)  # the step after the restore
+    with pytest.raises(SystemExit):
+        main(["serve", "--port", "0"])
+    assert seen == ["{}"]
+    assert backup.last_result()["ok"] is True
+
+
+def test_api_restore_stages_checks_and_is_local_only(home: Path, tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from agentline import App
+    from agentline.api import create_server
+
+    out = _backup_of(home, tmp_path)
+    ledger = SqliteLedger(tmp_path / "engine.db")
+    app = App(ledger, artifact_root=home / "artifacts")
+    try:
+        server = create_server(app, [], pipelines_dir=home / "pipelines")
+        with TestClient(server, client=("127.0.0.1", 5000)) as c:
+            assert c.get("/api/app/restore").json() == {"pending": None, "last": None}
+            bad = io.BytesIO()
+            with zipfile.ZipFile(bad, "w") as z:
+                z.writestr("manifest.json", json.dumps({"format": 1}))
+                z.writestr("home/../../evil.txt", "x")
+            r = c.post("/api/app/restore", content=bad.getvalue())
+            assert r.status_code == 400 and "Nothing was changed" in r.json()["detail"]
+            assert c.post("/api/app/restore", content=b"").status_code == 400
+            assert c.get("/api/app/restore").json()["pending"] is None
+
+            r = c.post("/api/app/restore", content=out.read_bytes())
+            assert r.status_code == 200, r.text
+            assert r.json()["restart"] == "manual"  # no `serve` here: restored at the next start
+            assert c.get("/api/app/restore").json()["pending"]["created"]
+            assert c.delete("/api/app/restore").json() == {"cancelled": True}
+            assert c.get("/api/app/restore").json()["pending"] is None
+            far = c.post(
+                "/api/app/restore",
+                content=out.read_bytes(),
+                headers={"X-Forwarded-For": "203.0.113.9"},
+            )
+            assert far.status_code == 403
+        with TestClient(server, client=("192.168.1.5", 5000)) as c:
+            assert c.post("/api/app/restore", content=out.read_bytes()).status_code == 403
+        assert backup.pending() is None
+    finally:
+        ledger.close()

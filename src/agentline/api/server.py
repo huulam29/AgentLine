@@ -39,6 +39,7 @@ from agentline.api.app import create_app_router, create_auth_router
 from agentline.api.assistant import create_assistant_router, create_attachments_router
 from agentline.api.bundles import create_bundles_router
 from agentline.api.chat import create_chat_router
+from agentline.api.connections import create_connections_router
 from agentline.api.costs import create_costs_router
 from agentline.api.dryrun import create_dryrun_router
 from agentline.api.editor import PipelineFiles, create_editor_router
@@ -233,6 +234,7 @@ def create_server(
     server.include_router(create_dryrun_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_history_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_github_router(files), prefix="/api", dependencies=auth)
+    server.include_router(create_connections_router(), prefix="/api", dependencies=auth)
     store = app.incidents if app.incidents is not None else IncidentStore(redactor=app.redactor)
     server.include_router(create_incidents_router(store), prefix="/api", dependencies=auth)
     issues = IssueStore(store.root.parent / "issues")

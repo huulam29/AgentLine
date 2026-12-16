@@ -359,7 +359,24 @@ def _build_asgi_app(
     )
 
 
+def _apply_staged_restore(env: CliEnv) -> None:
+    """A restore staged from the GUI (POST /api/app/restore) runs here, before the ledger
+    opens (agentline.backup.apply_pending)."""
+    from agentline import backup
+
+    result = backup.apply_pending()
+    if result is None:
+        return
+    if result["ok"]:
+        env.err(
+            f"serve: restored the data folder from a backup; the old one is {result['previous']}"
+        )
+    else:
+        env.err(f"serve: the restore failed and nothing was changed: {result['error']}")
+
+
 def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
+    _apply_staged_restore(env)
     _report_crashes(env)
     try:
         import uvicorn

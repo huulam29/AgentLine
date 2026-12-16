@@ -26,6 +26,8 @@ in the data folder has a name here; `LAYOUT` lists it for people and for `agentl
     skills/                       fetched skill sources
     state/                        jira_poll.json, harnesses-v44.done
     mirrors/, worktrees/, probes/ git mirrors, run checkouts, probe clones (rebuildable)
+    restore-pending/              a backup staged by the GUI, restored at the next engine start
+    restore-result.json           how the last staged restore went (shown once in the GUI)
 """
 
 from __future__ import annotations
@@ -48,6 +50,8 @@ ENGINE_LOCK = "engine.lock"
 RUN_MARKER = "engine.run.json"
 APP_LOCK = "app.lock"
 ENGINE_LOG = "engine.log"
+RESTORE_PENDING = "restore-pending"
+RESTORE_RESULT = "restore-result.json"
 
 ASSISTANT = "assistant"
 ARTIFACTS = "artifacts"
@@ -89,6 +93,8 @@ LAYOUT: dict[str, tuple[str, bool]] = {
     RUN_MARKER: ("the running engine's run marker", False),
     APP_LOCK: ("the Mac app's instance lock", False),
     ENGINE_LOG: ("the Mac app's engine log", True),
+    RESTORE_PENDING: ("a backup waiting to be restored at the next start", False),
+    RESTORE_RESULT: ("how the last restore from the GUI went", False),
 }
 
 

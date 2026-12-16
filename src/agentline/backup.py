@@ -20,6 +20,14 @@ to `<home>.before-restore-<time>` and puts the backup's `home/` in its place. Wh
 has no `secrets.env`, the current one is carried over so keys keep working. External parts are
 put in `<home>/restored-external/` with their original paths in the result; nothing outside
 the data folder is overwritten.
+
+Restore from the GUI (`POST /api/app/restore`, phase 71) can't run while the engine holds the
+folder, so it happens in two steps: `stage()` checks the uploaded zip (manifest, safe paths) and
+keeps it as `<home>/restore-pending/backup.zip`; the engine restarts, and `apply_pending()` runs
+at the start of `serve`, before the ledger opens. The current folder is kept as
+`<home>.before-restore-<time>` (the safety copy). The outcome is written to
+`<home>/restore-result.json`, which the GUI shows once. A restore that fails leaves the data
+folder as it was and drops the staged zip, so the next start doesn't try again.
 """
 
 from __future__ import annotations
@@ -48,6 +56,8 @@ _SKIP_TOP = {
     paths.ENGINE_LOCK,
     paths.RUN_MARKER,
     paths.APP_LOCK,
+    paths.RESTORE_PENDING,
+    paths.RESTORE_RESULT,
 }
 
 
@@ -293,3 +303,139 @@ def restore(zip_path: str | Path, *, home: Path | None = None) -> dict[str, Any]
         "notes": notes,
         "backup": manifest,
     }
+
+
+# -- restore from the GUI: stage now, apply at the next engine start ------------------------
+PENDING_ZIP = "backup.zip"
+
+
+def _pending_dir(home: Path | None) -> Path:
+    return (home or paths.home()) / paths.RESTORE_PENDING
+
+
+def check_zip(zip_path: str | Path) -> dict[str, Any]:
+    """The checks a restore makes before touching anything: an agentline backup (manifest
+    format) whose entries are all safe relative paths. Returns the manifest."""
+    manifest = read_manifest(zip_path)
+    try:
+        with zipfile.ZipFile(zip_path) as z:
+            members = _safe_members(z)
+            if z.testzip() is not None:
+                raise BackupError("the backup is damaged (a file in it doesn't match its checksum)")
+    except zipfile.BadZipFile as e:
+        raise BackupError(f"the file is not a backup zip ({e})") from None
+    if not any(m.filename.startswith("home/") for m in members):
+        raise BackupError("the backup has no data folder in it")
+    return manifest
+
+
+def _summary(manifest: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "created": manifest.get("created"),
+        "version": manifest.get("version"),
+        "from_home": manifest.get("home"),
+        "secrets": bool(manifest.get("secrets")),
+        "notes": list(manifest.get("notes") or []),
+    }
+
+
+def stage(source: str | Path, *, home: Path | None = None) -> dict[str, Any]:
+    """Check the zip at `source` and keep it for the next engine start. Raises BackupError (and
+    keeps nothing) when it isn't a safe agentline backup. Returns a summary of the backup."""
+    home = home or paths.home()
+    manifest = check_zip(source)
+    d = _pending_dir(home)
+    d.mkdir(parents=True, exist_ok=True)
+    part = d / f".{PENDING_ZIP}.part"
+    try:
+        shutil.copyfile(source, part)
+        os.replace(part, d / PENDING_ZIP)
+    finally:
+        with contextlib.suppress(OSError):
+            part.unlink()
+    return _summary(manifest)
+
+
+def pending(home: Path | None = None) -> dict[str, Any] | None:
+    """The staged backup's summary, or None."""
+    z = _pending_dir(home) / PENDING_ZIP
+    if not z.is_file():
+        return None
+    try:
+        return _summary(read_manifest(z))
+    except BackupError:
+        return None
+
+
+def cancel_pending(home: Path | None = None) -> bool:
+    d = _pending_dir(home)
+    found = (d / PENDING_ZIP).is_file()
+    shutil.rmtree(d, ignore_errors=True)
+    return found
+
+
+def _write_result(home: Path, result: dict[str, Any]) -> None:
+    with contextlib.suppress(OSError):
+        home.mkdir(parents=True, exist_ok=True)
+        (home / paths.RESTORE_RESULT).write_text(json.dumps(result, indent=2), encoding="utf-8")
+
+
+def apply_pending(home: Path | None = None, *, wait: float = 15.0) -> dict[str, Any] | None:
+    """At engine start, before the ledger opens: restore the staged backup, if there is one.
+    Returns the result written to `restore-result.json` (None: nothing was staged)."""
+    home = (home or paths.home()).expanduser().absolute()
+    staged = _pending_dir(home) / PENDING_ZIP
+    if not staged.is_file():
+        return None
+    from agentline.enginelock import EngineLock, EngineLocked
+
+    lock = EngineLock(home)
+    try:  # the engine that asked for the restore may still be stopping
+        lock.acquire("agentline restore", wait=wait)
+    except EngineLocked:
+        return None  # kept for the next start; this engine won't start either
+    lock.release()
+    finished = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime())
+    # Read the zip from outside the folder that is about to move.
+    work = Path(tempfile.mkdtemp(prefix="agentline-restore-", dir=home.parent))
+    try:
+        copy = work / PENDING_ZIP
+        shutil.copyfile(staged, copy)
+        check_zip(copy)
+        done = restore(copy, home=home)
+    except Exception as e:  # the data folder is as it was (restore() puts it back)
+        cancel_pending(home)
+        result: dict[str, Any] = {"ok": False, "finished": finished, "error": str(e)}
+        _write_result(home, result)
+        return result
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if done.get("previous"):  # the staged zip moved with the old folder: not needed there
+        shutil.rmtree(Path(done["previous"]) / paths.RESTORE_PENDING, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            (Path(done["previous"]) / paths.RESTORE_RESULT).unlink()
+    result = {
+        "ok": True,
+        "finished": finished,
+        "previous": done.get("previous"),
+        "secrets_carried_over": done.get("secrets_carried_over"),
+        "external": done.get("external"),
+        "notes": done.get("notes"),
+        "backup": _summary(done.get("backup") or {}),
+    }
+    _write_result(home, result)
+    return result
+
+
+def last_result(home: Path | None = None) -> dict[str, Any] | None:
+    f = (home or paths.home()) / paths.RESTORE_RESULT
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def clear_result(home: Path | None = None) -> None:
+    with contextlib.suppress(OSError):
+        ((home or paths.home()) / paths.RESTORE_RESULT).unlink()

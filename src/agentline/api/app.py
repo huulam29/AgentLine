@@ -9,6 +9,11 @@ PUT  /app/pipelines-dir     {path}: saved to agentline.toml and live in the runn
 POST /app/reveal            {path} or {target}: the system file manager; local requests only
 POST /app/backup            the data folder as a .zip download (`agentline.backup`; never
                             secrets.env); local requests only
+POST /app/restore           body: a backup .zip. Checked, staged in <home>/restore-pending/ and
+                            restored at the next engine start (this call restarts `serve`; in
+                            the Mac app the web asks the app to). Local requests only
+GET  /app/restore           {pending, last}: a staged backup, and how the last restore went
+DELETE /app/restore         drop the staged backup; DELETE /app/restore/result forgets `last`
 
 "Local" (`is_local_request`) is a loopback client with no proxy headers. `serve` puts its stop
 event, restart flag and address on `server.state`; without them (the dev server) a restart is
@@ -37,6 +42,7 @@ from agentline.runmarker import in_mac_app
 
 log = logging.getLogger("agentline.api.app")
 _PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip")
+RESTORE_MAX_BYTES = 8 * 1024**3
 
 
 def is_local_request(request: Request) -> bool:
@@ -120,15 +126,19 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
             raise HTTPException(403, "restart is allowed from this machine or with the API token")
         if getattr(state, "restart", False):
             raise HTTPException(409, "a restart is already under way")
+        _restart(request, background, "engine restart")
+        return {"restarting": True}
+
+    def _restart(request: Request, background: BackgroundTasks, why: str) -> None:
         state.restart = True
+        stop = state.stop
         client = request.client.host if request.client else "unknown"
-        log.warning("engine restart asked by %s from %s", actor_of(request), client)
+        log.warning("%s asked by %s from %s", why, actor_of(request), client)
         loop = getattr(state, "loop", None)
         if loop is not None:  # the stop event belongs to serve's event loop
             background.add_task(loop.call_soon_threadsafe, stop.set)
         else:
             background.add_task(stop.set)
-        return {"restarting": True}
 
     @router.get("/app/folders")
     def folders(path: str = "") -> dict[str, Any]:
@@ -256,5 +266,63 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         background.add_task(shutil.rmtree, work, True)
         headers = {"X-Agentline-Notes": " ".join(result["notes"])[:500]} if result["notes"] else {}
         return FileResponse(out, media_type="application/zip", filename=out.name, headers=headers)
+
+    @router.post("/app/restore")
+    async def restore_upload(request: Request, background: BackgroundTasks) -> dict[str, Any]:
+        """Stage a backup .zip (the request body) and restart the engine to restore it."""
+        from agentline import backup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Restore works only on the engine's own machine")
+        work = Path(tempfile.mkdtemp(prefix="agentline-restore-upload-"))
+        try:
+            upload = work / "upload.zip"
+            size = 0
+            with open(upload, "wb") as f:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > RESTORE_MAX_BYTES:
+                        raise HTTPException(413, "That file is too big to be an agentline backup.")
+                    f.write(chunk)
+            if size == 0:
+                raise HTTPException(400, "Choose a backup .zip first.")
+            try:
+                summary = backup.stage(upload)
+            except backup.BackupError as e:
+                raise HTTPException(
+                    400, f"This file can't be restored: {e}. Nothing was changed."
+                ) from None
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        log.warning("restore staged by %s (backup from %s)", actor_of(request), summary["created"])
+        if in_mac_app():
+            restart = "app"  # the web asks the Mac app to restart its engine
+        elif getattr(state, "stop", None) is not None and not getattr(state, "restart", False):
+            _restart(request, background, "restore from a backup")
+            restart = "restarting"
+        else:
+            restart = "manual"  # the dev server: restore when it starts again
+        return {"staged": summary, "restart": restart}
+
+    @router.get("/app/restore")
+    def restore_status() -> dict[str, Any]:
+        from agentline import backup
+
+        return {"pending": backup.pending(), "last": backup.last_result()}
+
+    @router.delete("/app/restore")
+    def restore_cancel(request: Request) -> dict[str, Any]:
+        from agentline import backup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Restore works only on the engine's own machine")
+        return {"cancelled": backup.cancel_pending()}
+
+    @router.delete("/app/restore/result")
+    def restore_seen() -> dict[str, Any]:
+        from agentline import backup
+
+        backup.clear_result()
+        return {"ok": True}
 
     return router
