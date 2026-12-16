@@ -98,6 +98,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument("--lease-ttl", type=float, default=30.0)
+    p.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="also answer requests for this host name (a tunnel or a LAN name); repeatable;"
+        " also AGENTLINE_ALLOW_HOSTS=name,name. 127.0.0.1, localhost and IP addresses always work",
+    )
 
     runs = add(sub, "runs", None, "list, show, retry or cancel runs")
     rs = runs.add_subparsers(dest="runs_command", required=True, metavar="subcommand")

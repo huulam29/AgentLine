@@ -307,7 +307,25 @@ def _announce_schedules(env: CliEnv, args: argparse.Namespace) -> None:
         env.err(f"  schedule {row['pipeline']}: {row['schedule']} next {row['next'][0]}")
 
 
-def _build_asgi_app(app: App, pipelines: Any, registry: Registry, env: CliEnv) -> Any:
+def allowed_hosts(args: argparse.Namespace) -> list[str]:
+    """Host names `serve` answers besides loopback and IP literals: the --host it binds to
+    (unless a wildcard), --allow-host, and $AGENTLINE_ALLOW_HOSTS."""
+    out = [h for h in getattr(args, "allow_host", None) or [] if h.strip()]
+    out += [h.strip() for h in os.environ.get("AGENTLINE_ALLOW_HOSTS", "").split(",") if h.strip()]
+    host = str(getattr(args, "host", "") or "")
+    if host and host not in ("0.0.0.0", "::", "[::]"):
+        out.append(host)
+    return out
+
+
+def _build_asgi_app(
+    app: App,
+    pipelines: Any,
+    registry: Registry,
+    env: CliEnv,
+    hosts: list[str] | None = None,
+    token: str | None = None,
+) -> Any:
     """The ASGI app `serve` runs: webhooks + editor + runs API + the built web UI.
     Keep this the only place that builds it."""
     from agentline.api.server import create_server
@@ -318,6 +336,8 @@ def _build_asgi_app(app: App, pipelines: Any, registry: Registry, env: CliEnv) -
         pipelines_dir=env.pipelines_dir,
         registry=registry,
         config=env.config,
+        allowed_hosts=hosts,
+        token=token,
     )
 
 
@@ -332,7 +352,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         )
         return 1
     try:
-        from agentline.api.server import TOKEN_ENV, ensure_api_token
+        from agentline.api.server import TOKEN_ENV, ensure_api_token, session_token
 
         if ensure_api_token(args.host):
             from agentline.secrets import secrets_path
@@ -341,7 +361,8 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
                 f"serve: {args.host} is reachable from other machines, so the API needs a token;"
                 f" created {TOKEN_ENV} in {secrets_path()}. The web UI asks for it once."
             )
-        asgi = _build_asgi_app(env.app, env.live, env.registry, env)
+        fresh = session_token(args.host)  # localhost: a token per start (phase 62)
+        asgi = _build_asgi_app(env.app, env.live, env.registry, env, allowed_hosts(args), fresh)
     except ImportError as e:
         env.err(f"agentline serve needs the server extra ({e}): pip install 'agentline[server]'")
         return 1
@@ -364,6 +385,8 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
     runmarker.check_previous(home, env.app.incidents)
     runmarker.write(home, address)
     asgi.state.address = address
+    if fresh:
+        env.err(f"serve: open {address}/#token={fresh} to sign in (a new token each start)")
     asgi.state.pipelines_from_cli = bool(getattr(args, "pipelines", None))
     asgi.state.restart = False
 
@@ -402,6 +425,8 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         runmarker.remove(home)  # a normal stop; a kill leaves it for the next start
         lock.release()
     if asgi.state.restart:
+        if fresh:  # the restarted engine keeps this start's token (open pages stay signed in)
+            os.environ[TOKEN_ENV] = fresh
         _restart_in_place(env)
     return 0
 
