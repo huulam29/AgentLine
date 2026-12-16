@@ -67,10 +67,13 @@ def parse_advice(output: Any, cost: float = 0.0) -> Advice:
     return Advice(decision, reason or "no reason given", cost)  # type: ignore[arg-type]
 
 
-def make_advisor(files: Any) -> Advisor:
-    """An advisor that asks the harness and model the Chat uses."""
+def make_advisor(files: Any, runner: Any = None) -> Advisor:
+    """An advisor that asks the harness and model the Chat uses. With `runner`
+    (agentline.jobs.JobRunner, as `serve` passes it) the call is an inline `advisor` job: it
+    takes one of the runner's slots, has its timeout and counts against the daily background
+    budget; a call that can't run (budget used up, timed out) leaves the effect to a person."""
 
-    async def advise(req: AdviceRequest) -> Advice:
+    async def ask(req: AdviceRequest) -> Advice:
         from agentline import assistant
         from agentline.triage import _chat_harness
 
@@ -80,5 +83,22 @@ def make_advisor(files: Any) -> Advisor:
         except assistant.AssistantError as e:
             return Advice("human", f"the advisor could not run: {e}")
         return parse_advice(output, float(cost or 0.0))
+
+    async def advise(req: AdviceRequest) -> Advice:
+        if runner is None:
+            return await ask(req)
+        from agentline.jobs import JobError
+
+        async def job(ctx: Any) -> Advice:
+            advice = await ask(req)
+            ctx.cost = float(advice.cost_usd or 0.0)
+            return advice
+
+        subject = f"{req.run_id}/{req.node_id}#{req.iteration}:{req.effect}"
+        try:
+            return await runner.call("advisor", subject, job, interactive=False,
+                                     payload={"run": req.run_id})  # fmt: skip
+        except JobError as e:
+            return Advice("human", f"the advisor didn't run: {e.reason}")
 
     return advise

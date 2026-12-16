@@ -48,6 +48,7 @@ from agentline.api.history import create_history_router
 from agentline.api.identity import identity_dependency
 from agentline.api.incidents import create_incidents_router
 from agentline.api.issues import create_issues_router
+from agentline.api.jobs import create_jobs_router
 from agentline.api.people import create_people_router
 from agentline.api.reviews import create_reviews_router
 from agentline.api.runs import create_runs_router
@@ -208,9 +209,16 @@ def create_server(
         create_app_router(files, server.state, token), prefix="/api", dependencies=auth
     )
     server.include_router(create_editor_router(files), prefix="/api", dependencies=auth)
+    from agentline.jobs import Deps, JobRunner
     from agentline.runchat import RunChatLoop
 
-    server.state.runchat = RunChatLoop(app, files)  # run by `serve` (agentline.runchat)
+    # The background AI runner (agentline.jobs) and its dependencies, built once; `serve` runs
+    # it and hands it to the triage / review loops and the advisor.
+    deps = Deps(app, files)
+    runner = JobRunner(deps)
+    server.state.jobs = runner
+    server.state.runchat = RunChatLoop(app, files, runner)  # run by `serve` (agentline.runchat)
+    deps.runchat = server.state.runchat
     server.include_router(
         create_runs_router(app, files, server.state.runchat), prefix="/api", dependencies=auth
     )
@@ -227,6 +235,7 @@ def create_server(
     store = app.incidents if app.incidents is not None else IncidentStore(redactor=app.redactor)
     server.include_router(create_incidents_router(store), prefix="/api", dependencies=auth)
     issues = IssueStore(store.root.parent / "issues")
+    deps.issues, deps.incidents = issues, store
     server.include_router(
         create_issues_router(app, store, issues, files), prefix="/api", dependencies=auth
     )
@@ -234,11 +243,14 @@ def create_server(
         create_assistant_router(files, app, issues, store), prefix="/api", dependencies=auth
     )
     server.include_router(
-        create_triage_router(app, files, issues, incidents=store),
+        create_triage_router(app, files, issues, incidents=store, runner=runner),
         prefix="/api",
         dependencies=auth,
     )
-    server.include_router(create_reviews_router(app, files), prefix="/api", dependencies=auth)
+    server.include_router(
+        create_reviews_router(app, files, runner=runner), prefix="/api", dependencies=auth
+    )
+    server.include_router(create_jobs_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_feedback_router(app, files), prefix="/api", dependencies=auth)
 
     async def internal_error(request: Request, exc: Exception) -> JSONResponse:

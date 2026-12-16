@@ -554,7 +554,7 @@ def test_chat_text(tmp_path: Path) -> None:
 
 
 def test_loop_reviews_and_probes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    w = World(tmp_path)
+    w = World(tmp_path, "[background]\nreviews = true\n")  # automatic reviews are off by default
     monkeypatch.setattr(review, "SETTLE", 0.0)
     w.store.since()  # automatic review began before the run
     time.sleep(0.01)

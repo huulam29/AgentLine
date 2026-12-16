@@ -90,7 +90,26 @@ def report(app: Any, days: int = 30, now: float | None = None) -> dict[str, Any]
         "top_nodes": sorted(
             ({"node": k, "usd": round(v, 6)} for k, v in by_node.items()), key=lambda x: -x["usd"]
         )[:10],
+        "background_today_usd": round(background_spent(app, now), 6),
     }
+
+
+# -- background AI (agentline.jobs) ------------------------------------------------------------
+def day_start(now: float | None = None) -> float:
+    """Midnight UTC of the day `now` is in (the background budget is per UTC day)."""
+    d = datetime.fromtimestamp(now or time.time(), UTC)
+    return d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+
+def background_spent(app: Any, now: float | None = None) -> float:
+    """What background AI jobs (triage, reviews, probes, the advisor; not the ones a person
+    asked for) cost today. Their costs also count for their runs (add_cost); this is the total
+    the daily `[background] daily_budget_usd` is checked against."""
+    try:
+        with app.ledger.read() as tx:
+            return tx.job_cost_since(day_start(now))
+    except Exception:  # a ledger without the jobs table (an old test double)
+        return 0.0
 
 
 # -- budget ------------------------------------------------------------------------------------

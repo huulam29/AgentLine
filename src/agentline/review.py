@@ -1016,10 +1016,12 @@ def find_runs(
     triage_store: Any = None,
     seen: set[str] | None = None,
     now: float | None = None,
+    auto: bool = True,
 ) -> list[dict[str, Any]]:
     """Runs that ended since `since`, have no review yet and (per `[review] auto`) show
     signals. A dead run waits for its triage (up to TRIAGE_GRACE). Returns their signals.
-    `seen` remembers runs already looked at that had nothing to review."""
+    `seen` remembers runs already looked at that had nothing to review. `auto=False`
+    (`[background] reviews` off) leaves only the runs with new negative feedback."""
     from agentline.triage import TriageStore
     from agentline.triage import auto_enabled as triage_on
 
@@ -1029,11 +1031,11 @@ def find_runs(
     seen = seen if seen is not None else set()
     now = now if now is not None else time.time()
     tstore = triage_store if triage_store is not None else TriageStore()
-    with app.ledger.tx() as tx:
+    with app.ledger.read() as tx:
         runs = [
             r
             for r in tx.list_runs(None, 200)
-            if r.updated_at >= since and r.status in REVIEWED_RUN and r.id not in seen
+            if auto and r.updated_at >= since and r.status in REVIEWED_RUN and r.id not in seen
         ]
     out = []
     for r in runs:
@@ -1100,33 +1102,65 @@ async def run_review_loop(
     *,
     store: ReviewStore | None = None,
     interval: float = LOOP_INTERVAL,
+    runner: Any = None,
+    triage_store: Any = None,
 ) -> None:
-    """Review finished runs one at a time, probe their best proposals, and give adopted edits
-    their verdicts, until `stop`."""
-    from agentline import probe
+    """Find runs to review until `stop` and queue them as `review` jobs (agentline.jobs: the
+    runner reviews them and queues probes of their best proposals); give adopted edits their
+    verdicts (no model call). Runs with signals are reviewed only while `[background]
+    reviews` is on (default off); runs with new negative feedback always are (per `[review]
+    on_feedback`). Without `runner` (tests, `api.dev`), the loop runs a runner of its own."""
+    from agentline import jobs
 
     store = store or ReviewStore()
+    own: list[asyncio.Task[None]] = []
+    if runner is None:
+        deps = jobs.Deps(app, files, review_store=store, triage_store=triage_store)
+        runner = jobs.JobRunner(deps)
+        own.append(asyncio.create_task(runner.run(stop)))
     since = store.since()
     seen: set[str] = set()
-    while not stop.is_set():
-        try:
-            cfg = getattr(files, "config", None)
-            found = await asyncio.to_thread(find_runs, app, store, since, cfg, seen=seen)
-            for sig in found:
-                if stop.is_set():
-                    break
-                force = bool(sig.pop("force", False))
-                rec = await review(app, files, sig["run"], store=store, sig=sig, force=force)
-                log.info("review %s of run %s: %s", rec["id"], sig["run"], rec.get("status"))
-                for i in probe_candidates(rec, cfg) if rec.get("status") == "done" else []:
+    try:
+        while not stop.is_set():
+            try:
+                cfg = getattr(files, "config", None)
+                auto = bool(jobs.settings(cfg)["reviews"])
+                found = await asyncio.to_thread(
+                    find_runs, app, store, since, cfg, seen=seen, auto=auto,
+                    triage_store=triage_store,
+                )  # fmt: skip
+                for sig in found:
                     if stop.is_set():
                         break
-                    await probe.probe(app, files, rec["id"], i, store=store)
-            await asyncio.to_thread(follow_up, app, files, store)
-        except Exception as e:  # never let reviews take the server down
-            log.warning("review loop: %s", e)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), interval)
+                    await asyncio.to_thread(enqueue, runner, store, sig)
+                await asyncio.to_thread(follow_up, app, files, store)
+            except Exception as e:  # never let reviews take the server down
+                log.warning("review loop: %s", e)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), interval)
+    finally:
+        if own:
+            await asyncio.gather(*own, return_exceptions=True)
+
+
+def enqueue(runner: Any, store: ReviewStore, sig: dict[str, Any]) -> dict[str, Any] | None:
+    """Queue a `review` job for the run in `sig` (once per run, and once per batch of new
+    feedback), with its record marked running + `queued`. None when it was queued before."""
+    run_id = str(sig["run"])
+    force = bool(sig.pop("force", False))
+    upto = int((sig.get("feedback") or {}).get("upto") or 0) if force else 0
+    key = f"review:{run_id}" + (f":feedback{upto}" if force else "")
+    payload = {"run": run_id, "flow": sig.get("flow"), "upto": upto}
+    job = runner.enqueue("review", run_id, payload, key)
+    if job is None:
+        return None
+    old = store.get(review_id(run_id))
+    rec = old or _record(run_id, str(sig.get("flow") or ""), False)
+    if old is None:
+        rec["signals"] = sig
+    rec.update(status="running", queued=True, job=job.id, error=None)
+    log.info("review %s of run %s: queued as job %s", rec["id"], run_id, job.id)
+    return store.save(rec)
 
 
 def chat_text(rec: dict[str, Any]) -> str:
