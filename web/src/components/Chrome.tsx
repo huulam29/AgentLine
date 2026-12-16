@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { NODE_TYPES, type NodeType } from "../types";
+import { nodeKindWord } from "../lib/words";
 import {
   MENU_CLOSED,
   MINIMAP_COLLAPSED,
@@ -225,7 +226,7 @@ const TYPE_HELP: Record<NodeType, string> = {
   agent: "an AI agent step",
   action: "a built-in action (Jira, GitHub, shell, deploy)",
   router: "branch on a value or an LLM decision",
-  gate: "wait for a human approval",
+  gate: "an approval step: wait for a person to approve",
   wait: "wait for an external event",
   chat: "a gatekeeper you talk to: takes the request, then reports (the start point)",
 };
@@ -376,7 +377,7 @@ export function AddNodeButton({
             >
               <span className="add-item-name">
                 <Icon name={t as IconName} />
-                {t}
+                {nodeKindWord(t)}
               </span>
               <span className="add-item-help">{TYPE_HELP[t]}</span>
             </div>

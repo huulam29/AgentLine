@@ -43,3 +43,18 @@ describe("fieldLabel and plainError", () => {
     expect(plainError("budget exceeded!")).toBe("Budget exceeded!");
   });
 });
+
+describe("plain terms", () => {
+  it("names node kinds and engine terms plainly", async () => {
+    const { TERMS, nodeKindWord, listWords } = await import("./words");
+    expect(nodeKindWord("gate")).toBe("Approval step");
+    expect(nodeKindWord("agent")).toBe("Agent");
+    expect(nodeKindWord("new_kind")).toBe("New kind");
+    expect(TERMS.harness).toBe("AI tool");
+    expect(TERMS.payload).toBe("Input");
+    expect(TERMS.defaults).toBe("Default AI");
+    expect(listWords([])).toBe("");
+    expect(listWords(["a"])).toBe("a");
+    expect(listWords(["a", "b", "c"])).toBe("a, b and c");
+  });
+});

@@ -5,8 +5,8 @@ import { notifyState, turnOffNotifications, turnOnNotifications, type NotifyStat
 
 const HELP: Record<NotifyState, string> = {
   unsupported: "This browser can't show notifications.",
-  off: "Get a system notification when a gate waits for approval, a run finishes or fails, or a new problem report appears, while Studio is open in a tab.",
-  on: "On while Studio is open in a tab. Chrome and Edge show Approve and Reject on gate notifications once Studio is installed as an app.",
+  off: "Get a system notification when a run waits for your approval, a run finishes or fails, or a new problem report appears, while Studio is open in a tab.",
+  on: "On while Studio is open in a tab. Chrome and Edge show Approve and Reject on approval notifications once Studio is installed as an app.",
   blocked: "Blocked for this site. Allow notifications in the browser's site settings (the icon left of the address), then reload.",
 };
 

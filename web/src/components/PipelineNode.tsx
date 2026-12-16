@@ -2,6 +2,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { FlowNode } from "../lib/graph";
 import { colorGroup } from "../lib/runs";
 import { Icon, Status, type IconName } from "./Icon";
+import { nodeKindWord } from "../lib/words";
 
 const KIND_ICON: Record<string, IconName> = {
   agent: "agent",
@@ -30,7 +31,7 @@ export function PipelineNode({ data, selected }: NodeProps<FlowNode>) {
       <div className="pnode-head">
         <span className="pnode-kind">
           <Icon name={KIND_ICON[data.nodeType] ?? "circleDashed"} />
-          {data.nodeType}
+          {nodeKindWord(data.nodeType)}
         </span>
         {data.start && (
           <span className="badge badge-start" title="the start point: takes the run's input">

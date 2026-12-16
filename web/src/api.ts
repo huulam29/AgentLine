@@ -5,6 +5,7 @@ import type { ChatMessage, ChatReply } from "./lib/assistant";
 import type { ConversationSummary } from "./lib/conversations";
 import type { GithubLogin, GithubSetup, GithubTest } from "./lib/github";
 import type { Identity, Person } from "./lib/people";
+import type { TemplateInfo } from "./lib/templates";
 import type { GithubStatus, TriageRecord } from "./lib/triage";
 import type { Adoption, Lesson, LessonStatus, Probe, ReviewConfig, ReviewRecord } from "./lib/review";
 import type {
@@ -545,6 +546,9 @@ export const api = {
   setBudget: (monthly_usd: number | null) =>
     call<{ budget_usd: number | null }>("PUT", "/budget", { monthly_usd }),
   approvals: () => call<Approval[]>("GET", "/approvals"),
+  templates: () => call<TemplateInfo[]>("GET", "/templates"),
+  createFromTemplate: (template: string, name: string) =>
+    call<{ name: string; path: string }>("POST", `/templates/${encodeURIComponent(template)}/create`, { name }),
   approve: (runId: string, node: string, comment: string) =>
     call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment }),
   reject: (runId: string, node: string, comment: string) =>
