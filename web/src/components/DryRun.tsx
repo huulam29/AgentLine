@@ -97,7 +97,7 @@ function DryRunDialog({
           </div>
         )}
         <label className="field">
-          <span className="field-name">Payload (JSON; missing fields are filled in)</span>
+          <span className="field-name">Input (JSON; missing fields are filled in)</span>
           <textarea className="mono" rows={2} value={payload} onChange={(e) => setPayload(e.target.value)} />
         </label>
         {error && <pre className="issue small">{error}</pre>}

@@ -30,7 +30,7 @@ import { PeoplePage } from "./settings/PeoplePage";
 type Tab = "models" | "harnesses" | "mcp" | "chat" | "skills" | "people" | "general";
 const TABS: { id: Tab; label: string }[] = [
   { id: "models", label: "Models" },
-  { id: "harnesses", label: "Harnesses" },
+  { id: "harnesses", label: "AI tools" },
   { id: "mcp", label: "MCP" },
   { id: "skills", label: "Skills" },
   { id: "chat", label: "Chat apps" },
@@ -406,11 +406,11 @@ function HarnessesSection({
             </Row>
           )}
           {detect && <DetectLine result={detect} />}
-          <Row label="Default model" help="Used when a node picks this harness without a model">
+          <Row label="Default model" help="Used when a step picks this AI tool without a model">
             <ModelSelect
               value={form.model ? String(form.model) : undefined}
               options={compatibleForKind(data, kind)}
-              emptyLabel={kinfo?.needs_model ? "(none: nodes must pick one)" : "(the harness's own default)"}
+              emptyLabel={kinfo?.needs_model ? "(none: nodes must pick one)" : "(the AI tool's own default)"}
               onChange={(m) => set("model", m)}
             />
           </Row>
@@ -428,16 +428,17 @@ function HarnessesSection({
   return (
     <SettingsPage
       id="harnesses"
-      title="Harnesses"
+      title="AI tools"
       intro={
         <>
-          What drives the model for agent steps and the Chat. Built-in needs only a model from the Models page;
-          Claude Code, Codex and Aider are programs on this computer. Only these can be picked anywhere.
+          The program that drives the model for agent steps and the Chat (a harness). Built-in needs only a model
+          from the Models page; Claude Code, Codex and Aider are programs on this computer. Only these can be
+          picked anywhere.
         </>
       }
       actions={
         <button type="button" className="primary" onClick={() => setAdding(true)}>
-          Add harness
+          Add an AI tool
         </button>
       }
     >
@@ -457,7 +458,7 @@ function HarnessesSection({
         items={data.harnesses}
         selected={selected}
         onSelect={onSelect}
-        newTitle="New harness"
+        newTitle="New AI tool"
         editor={editor}
         summary={(a) => {
           const st = harnessStatus(a, data);
