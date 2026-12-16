@@ -187,6 +187,24 @@ HARNESS_PRESETS: dict[str, HarnessProfile] = {
 FALLBACK_HARNESS = "builtin"  # a node that names no harness and has no pipeline default
 
 
+def effective(
+    harness_ref: str | None,
+    model_ref: str | None,
+    config: Config | None,
+    profiles: dict[str, HarnessProfile] | None = None,
+) -> tuple[str, str | None]:
+    """The harness name (and model ref) a step really uses: its own choice; else, when it names
+    neither, the AI tool picked in setup (`setup_choice`, while it is set up); else the
+    built-in one. The one place this rule lives (resolve, preflight, bundles). `profiles=None`
+    skips the setup pick (agentline's own uses of `resolve(..., presets=True)`)."""
+    if harness_ref is None and model_ref is None and profiles is not None:
+        chosen = setup_choice(profiles)
+        if chosen is not None:
+            harness_ref, model_ref = chosen
+    name = harness_name(harness_ref, config) or ("builtin" if model_ref else FALLBACK_HARNESS)
+    return name, model_ref
+
+
 def setup_choice(profiles: dict[str, HarnessProfile]) -> tuple[str, str | None] | None:
     """The AI tool (and model) picked in first-run setup (`setup.json`), used by a step that
     names neither a harness nor a model and has no pipeline default: the setup screen says the
@@ -325,11 +343,9 @@ def resolve(
     profiles = harnesses(config)
     if presets:
         profiles = {**HARNESS_PRESETS, **profiles}
-    if harness_ref is None and model_ref is None and not presets:
-        chosen = setup_choice(profiles)
-        if chosen is not None:
-            harness_ref, model_ref = chosen
-    name = harness_name(harness_ref, config) or ("builtin" if model_ref else FALLBACK_HARNESS)
+    name, model_ref = effective(
+        harness_ref, model_ref, config, profiles=None if presets else profiles
+    )
     if name not in profiles:
         if name in HARNESS_PRESETS:
             program = KINDS[kind_name(HARNESS_PRESETS[name].kind)].default_bin

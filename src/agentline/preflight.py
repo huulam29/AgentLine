@@ -155,7 +155,7 @@ def _agent_issues(
 ) -> list[SetupIssue]:
     who = _who(node)
     profiles = ai.harnesses(config)
-    name = ai.harness_name(harness_ref, config) or ("builtin" if model_ref else ai.FALLBACK_HARNESS)
+    name, model_ref = ai.effective(harness_ref, model_ref, config, profiles)
     if name not in profiles:
         if name in ai.HARNESS_PRESETS:
             preset = ai.HARNESS_PRESETS[name]
