@@ -2047,6 +2047,13 @@ button.chat-history-section {
 .problem-detail {
   overflow: auto;
 }
+.problem-summary {
+  font-size: var(--fs-md);
+  margin: var(--space-2) 0;
+}
+.problem-technical {
+  margin: var(--space-2) 0;
+}
 .issue-open {
   color: var(--status-failed);
   border-color: color-mix(in srgb, var(--status-failed) 40%, transparent);

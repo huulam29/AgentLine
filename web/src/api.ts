@@ -322,7 +322,10 @@ export interface IssueRecord {
   title: string;
   status: string;
   source: { kind: string; ref: string };
+  /** the technical text (a run's raw error) */
   detail?: string;
+  /** one plain line saying what went wrong (phase 72; older issues have none) */
+  summary?: string;
   created_at: number;
   updated_at: number;
   occurrences?: number;

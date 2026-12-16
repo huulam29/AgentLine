@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api, type IncidentSummary, type IssueRecord } from "../api";
 import { formatTime } from "../lib/runs";
+import { plainError } from "../lib/words";
 import { triageStatus, type Verdict } from "../lib/triage";
 import { Status } from "./Icon";
 import { TriagePanel, useTriage } from "./Triage";
@@ -18,12 +19,26 @@ export function issueShown(filter: Filter, issue: IssueRecord | undefined): bool
   return filter === "all" || (filter === "closed" ? closed : !closed);
 }
 
+/** The plain line a run problem leads with: the engine's summary, else its error in plain words.
+ * Null when there is nothing to say (no error recorded). */
+export function issueSummary(issue: Pick<IssueRecord, "summary" | "detail">): string | null {
+  if (issue.summary?.trim()) return issue.summary.trim();
+  return issue.detail?.trim() ? plainError(issue.detail) : null;
+}
+
+/** A problem title from before phase 72 ("Run r01… of my-flow: dead"), shown in plain words. */
+export function issueTitle(title: string): string {
+  const m = /^Run \S+ of (.+): (dead|needs-review)$/.exec(title);
+  if (!m) return title;
+  return m[2] === "dead" ? `${m[1]} failed` : `${m[1]} needs your review`;
+}
+
 export function summaryMarkdown(issues: IssueRecord[], incidents: IncidentSummary[] = []): string {
   const lines = ["# agentline problems", ""];
   for (const i of issues) {
     const inc = incidents.find((x) => i.source.kind === "incident" && x.id === i.source.ref);
     lines.push(
-      `- #${i.number} [${LABEL[i.status] ?? i.status}] ${i.title}` +
+      `- #${i.number} [${LABEL[i.status] ?? i.status}] ${issueTitle(i.title)}` +
         (inc ? ` (${inc.source}/${inc.kind}, x${inc.count}, v${inc.version ?? "?"})` : ` (${i.source.kind} ${i.source.ref})`),
     );
   }
@@ -85,7 +100,7 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
                 <span className={`badge issue-${i.status}`}>
                   #{i.number} {LABEL[i.status]}
                 </span>{" "}
-                <span className="problem-title">{i.title}</span>
+                <span className="problem-title">{issueTitle(i.title)}</span>
                 <span className="small muted">
                   {i.source.kind === "run" ? "failed run" : "crash / error"} · {formatTime(i.updated_at)}
                   {i.occurrences && i.occurrences > 1 ? ` · ×${i.occurrences}` : ""}
@@ -136,9 +151,10 @@ function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () =
     <div className="pad">
       <div className="row">
         <h3>
-          #{issue.number} {issue.title}
+          #{issue.number} {issueTitle(issue.title)}
         </h3>
       </div>
+      {issue.source.kind === "run" && issueSummary(issue) && <p className="problem-summary">{issueSummary(issue)}</p>}
       <div className="row">
         <label className="small">
           Status{" "}
@@ -154,8 +170,8 @@ function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () =
           Fix this
         </a>
         {issue.source.kind === "run" && (
-          <a href={`#/runs/${issue.source.ref}`} className="small">
-            Open run {issue.source.ref}
+          <a href={`#/runs/${issue.source.ref}`} className="small" title={`Run ${issue.source.ref}`}>
+            Open the run
           </a>
         )}
       </div>
@@ -176,7 +192,12 @@ function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () =
           ))}
         </ol>
       </details>
-      {issue.detail && issue.source.kind === "run" && <pre className="mono small issue-text">{issue.detail}</pre>}
+      {issue.detail && issue.source.kind === "run" && (
+        <details className="problem-technical">
+          <summary className="small">Technical details</summary>
+          <pre className="mono small issue-text">{issue.detail}</pre>
+        </details>
+      )}
       {issue.source.kind === "run" && <IssueTriage run={issue.source.ref} />}
     </div>
   );
