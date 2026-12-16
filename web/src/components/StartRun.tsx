@@ -15,6 +15,19 @@ import {
 import type { StartInfo, StartInput } from "../types";
 import { PreflightIssues, needsSetup } from "./Preflight";
 
+const START_PIPELINE_KEY = "agentline.startPipeline";
+
+/** The pipeline the next Start run dialog opens with (a pipeline card's Run button). */
+export function rememberStartPipeline(name: string): void {
+  sessionStorage.setItem(START_PIPELINE_KEY, name);
+}
+
+function takeStartPipeline(): string {
+  const name = sessionStorage.getItem(START_PIPELINE_KEY) ?? "";
+  sessionStorage.removeItem(START_PIPELINE_KEY);
+  return name;
+}
+
 export function StartRunButton({ onStarted }: { onStarted: (runId: string) => void }) {
   const [open, setOpen] = useState(false);
   // #/runs/new (the Mac app's File > Start Run…) opens the dialog
@@ -68,7 +81,8 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
       .status()
       .then((s) => {
         setPipelines(s.pipelines);
-        setPipeline((p) => p || s.pipelines[0] || "");
+        const wanted = takeStartPipeline();
+        setPipeline((p) => p || (s.pipelines.includes(wanted) ? wanted : "") || s.pipelines[0] || "");
       })
       .catch((e) => setError(String((e as Error).message)));
   }, []);

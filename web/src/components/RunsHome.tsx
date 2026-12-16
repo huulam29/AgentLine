@@ -26,7 +26,7 @@ export function RunsHome() {
       <div className="empty-state">
         <h2>No runs yet</h2>
         <p className="muted">Start a run of one of your pipelines and follow each step here.</p>
-        <button type="button" className="primary" onClick={startRun}>
+        <button type="button" className="primary" onClick={() => startRun()}>
           Start a run
         </button>
       </div>
@@ -34,7 +34,7 @@ export function RunsHome() {
   return (
     <div className="empty-state">
       <p className="muted">Pick a run on the left to see its steps and result, or start a new one.</p>
-      <button type="button" onClick={startRun}>
+      <button type="button" onClick={() => startRun()}>
         Start a run
       </button>
     </div>
