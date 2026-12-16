@@ -69,6 +69,49 @@ export function clearToken(): void {
 
 export const hasToken = (): boolean => !!token();
 
+/**
+ * `agentline serve` prints a sign-in address ending in `#token=...`. Take the token from the
+ * address once (stored like a typed one) and strip it from the address bar and history, so it
+ * isn't left on screen or in a bookmark. Returns whether a token was taken.
+ */
+export function takeTokenFromUrl(loc: Pick<Location, "hash" | "pathname" | "search"> = window.location): boolean {
+  const m = /^#token=([^&]+)(?:&(.*))?$/.exec(loc.hash || "");
+  if (!m) return false;
+  let value = m[1];
+  try {
+    value = decodeURIComponent(value);
+  } catch {
+    /* use it as it is */
+  }
+  if (value.trim()) setToken(value);
+  const rest = m[2] ? `#${m[2]}` : "";
+  try {
+    window.history.replaceState(null, "", `${loc.pathname}${loc.search}${rest}`);
+  } catch {
+    /* no history API (tests) */
+  }
+  return !!value.trim();
+}
+
+/** The message to show for an error body: FastAPI's `detail` as a string, `detail.message`
+ * (dry run, validation), or the first item of a request-validation list. */
+export function errorMessage(data: unknown, fallback: string): string {
+  const detail = (data as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const m = (detail as { message?: unknown }).message;
+    if (typeof m === "string" && m) return m;
+  }
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0] as { msg?: unknown; loc?: unknown };
+    if (typeof first?.msg === "string") {
+      const loc = Array.isArray(first.loc) ? first.loc.filter((x) => x !== "body").join(".") : "";
+      return loc ? `${loc}: ${first.msg}` : first.msg;
+    }
+  }
+  return fallback;
+}
+
 function authNeeded(): void {
   clearToken();
   window.dispatchEvent(new Event(AUTH_NEEDED_EVENT));
@@ -120,11 +163,14 @@ async function call<T>(
   });
   if (res.status === 401) authNeeded();
   const text = await res.text();
-  const data = text ? (JSON.parse(text) as unknown) : null;
-  if (!res.ok) {
-    const detail = (data as { detail?: unknown } | null)?.detail;
-    throw new ApiError(res.status, typeof detail === "string" ? detail : res.statusText, data);
+  let data: unknown = null;
+  try {
+    data = text ? (JSON.parse(text) as unknown) : null;
+  } catch {
+    if (res.ok) throw new ApiError(res.status, "the engine sent a reply that isn't JSON", text);
+    data = { detail: text.slice(0, 300) };
   }
+  if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.statusText), data);
   return data as T;
 }
 
@@ -140,8 +186,7 @@ async function raw(method: string, path: string, body?: Blob): Promise<Response>
     const text = await res.text();
     let detail = res.statusText;
     try {
-      const d = (JSON.parse(text) as { detail?: unknown }).detail;
-      if (typeof d === "string") detail = d;
+      detail = errorMessage(JSON.parse(text) as unknown, detail);
     } catch {
       /* not JSON */
     }

@@ -108,3 +108,70 @@ def test_shipped_templates_dry_run(template: str) -> None:
     path = FACTORY.parents[1] / template / "pipeline.yaml"
     r = asyncio.run(dry_run(load_spec(path), default_registry(), payload={"issue_key": "X-1"}))
     assert r["status"] in ("done", "needs-review"), r
+
+
+@pytest.mark.builtin_only
+def test_dry_run_needs_no_harness_on_a_fresh_install(tmp_path: Path) -> None:
+    """A fresh install has no claude-code harness and no model: a dry run still works (every
+    agent is a stub), while a real build of the same pipeline refuses."""
+    import shutil
+
+    from agentline.pipeline import SpecError, build_pipeline
+
+    src = FACTORY.parents[1] / "ticket-to-eod"
+    with pytest.raises(SpecError, match="isn't set up"):
+        build_pipeline(load_spec(src / "pipeline.yaml"), default_registry())
+    pipelines = tmp_path / "pipelines"
+    shutil.copytree(src, pipelines / "eod")
+    app = App(SqliteLedger(tmp_path / "l.db"))
+    c = TestClient(create_server(app, [], pipelines_dir=pipelines))
+    r = c.post("/api/dryrun", json={"name": "eod/pipeline", "payload": {"issue_key": "X-1"}})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] in ("done", "needs-review")
+
+
+def test_validation_errors_are_plain_sentences(tmp_path: Path) -> None:
+    import shutil
+
+    pipelines = tmp_path / "pipelines"
+    shutil.copytree(FACTORY.parent, pipelines / "factory")
+    app = App(SqliteLedger(tmp_path / "l.db"))
+    c = TestClient(create_server(app, [], pipelines_dir=pipelines))
+    bad = (
+        (pipelines / "factory/pipeline.yaml")
+        .read_text()
+        .replace("in: [spec, verdict?]", "in: [spec]")
+    )
+    r = c.post("/api/dryrun", json={"name": "factory/pipeline", "source": bad})
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert detail["message"].startswith("The pipeline can't be dry-run: ")
+    assert detail["issues"] and all(i.startswith("Line ") for i in detail["issues"])
+    assert str(tmp_path) not in r.text and ".yaml:" not in r.text
+    p = detail["problems"][0]
+    assert p["line"] and p["where"].startswith("node ") and p["text"] == detail["issues"][0]
+
+
+def test_dry_run_stays_out_of_the_real_ledger_and_marks_its_logs(tmp_path: Path) -> None:
+    import logging
+
+    from agentline.logs import RING, setup_logging
+
+    setup_logging("text", "INFO")
+    app = App(SqliteLedger(tmp_path / "l.db"), artifact_root=tmp_path / "artifacts")
+    logging.getLogger("agentline.test").info("before the dry run")
+    r = run({"decide": ["APPROVE"]})
+    assert r["status"] == "done"
+    logging.getLogger("agentline.test").info("after the dry run")
+    lines = list(RING.lines)
+    i = max(n for n, x in enumerate(lines) if "before the dry run" in x)
+    j = max(n for n, x in enumerate(lines) if "after the dry run" in x)
+    between = lines[i + 1 : j]
+    assert between, "the dry run logged nothing"
+    assert all("[dry run] " in x for x in between), between
+    assert "[dry run]" not in lines[j]
+    with app.ledger.tx() as tx:
+        assert tx.list_runs() == []
+    import os
+
+    assert not (Path(os.environ["AGENTLINE_HOME"]) / "artifacts").exists()
