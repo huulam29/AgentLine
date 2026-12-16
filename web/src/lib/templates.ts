@@ -32,10 +32,20 @@ function plainDescription(d: string): string {
   return /[.!?]$/.test(t) ? t : `${t}.`;
 }
 
+const ACRONYMS = new Set(["pr", "eod", "ai", "api", "ci", "qa"]);
+
+/** "ticket-to-eod" -> "Ticket to EOD". */
+export function templateTitle(name: string): string {
+  return fieldLabel(name)
+    .split(" ")
+    .map((w) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : w))
+    .join(" ");
+}
+
 export function templateCards(list: TemplateInfo[]): TemplateCard[] {
   const cards = list.map((t) => ({
     name: t.name,
-    title: fieldLabel(t.name),
+    title: templateTitle(t.name),
     description: plainDescription(t.description),
     needsLine: t.needs.length ? `Needs ${listWords(t.needs)}` : "Works with any AI provider",
     simple: t.needs.length === 0,

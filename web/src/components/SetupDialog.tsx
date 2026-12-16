@@ -148,7 +148,7 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
             <h2 id="setup-title">You&apos;re connected</h2>
             <p className="muted">
               {choice
-                ? `The Chat and new pipelines use ${choice.harness.title}${choice.model ? ` with ${choice.model}` : ""}. `
+                ? `The Chat uses ${choice.harness.title}${choice.model ? ` with ${choice.model}` : ""}. `
                 : ""}
               You can change the AI tool and models in Settings.
             </p>

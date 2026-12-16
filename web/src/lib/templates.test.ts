@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findStarter, lastRuns, nameProblem, suggestName, takenNames, templateCards } from "./templates";
+import { findStarter, lastRuns, nameProblem, suggestName, takenNames, templateCards, templateTitle } from "./templates";
 
 const T = (name: string, needs: string[] = [], starter = false, description = "Does a thing") => ({ name, needs, starter, description });
 
@@ -55,5 +55,13 @@ describe("lastRuns", () => {
     ]);
     expect(m.get("x")?.id).toBe("b");
     expect(m.get("y")?.status).toBe("running");
+  });
+});
+
+describe("templateTitle", () => {
+  it("keeps acronyms upper case", () => {
+    expect(templateTitle("ticket-to-eod")).toBe("Ticket to EOD");
+    expect(templateTitle("pr-review")).toBe("PR review");
+    expect(templateTitle("helpdesk")).toBe("Helpdesk");
   });
 });

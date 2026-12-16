@@ -3599,6 +3599,8 @@ button.ri-main:active:not(:disabled) {
 .more-menu {
   position: relative;
   flex: none;
+  /* sits right after the nav links, at their spacing, not the top bar's */
+  margin-left: calc(var(--space-6) * -1 + var(--space-0-5));
 }
 .more-toggle {
   border-color: transparent;
