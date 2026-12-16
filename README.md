@@ -1,5 +1,22 @@
 # agentline
 
+Agentline runs **pipelines of AI steps with you in charge**. You describe a job as a series
+of steps (an AI writes, reviews or codes; an action opens a pull request or updates a ticket;
+a stop waits for your approval), and agentline carries it out reliably, on your own computer.
+Nothing reaches production without your OK, and a crash never makes a step run twice.
+
+It comes as a **Mac app** (Agentline Studio): connect an AI provider, pick a template, run it,
+approve, and read the result. No terminal, code or config files needed.
+
+## Get started
+
+- **Using the app:** read the [user guide](docs/user-guide.md): install, connect an AI
+  provider, run the starter pipeline, approve, read the result.
+- **Building the Mac app:** [macos/README.md](macos/README.md).
+- **What changed:** [CHANGELOG.md](CHANGELOG.md). This is release candidate `1.0.0-rc.1`.
+
+## For developers
+
 Open-source, self-hosted platform for running multi-agent software-delivery pipelines.
 Each box in a pipeline is a step (an AI agent, an action, an approval gate, a router or a
 wait), linked into a graph defined as YAML in your repo, with a visual editor on top. The
@@ -26,7 +43,7 @@ edges:
 Full example: [examples/ticket-to-eod/](examples/ticket-to-eod/). Design:
 [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## What's in v0.1
+### What's in the engine
 - **Durable engine**: per-node state machine on SQLite (or Postgres), leases with fencing,
   retries with backoff, budgets, an effect guard so a crash never opens a second PR or
   deploys twice, waits and human gates that park without holding a worker.
@@ -40,7 +57,7 @@ Full example: [examples/ticket-to-eod/](examples/ticket-to-eod/). Design:
 - **Operations**: `agentline` CLI, audit log, JSON logs, secret redaction, a React Flow
   editor that round-trips YAML with comments, and a live run view.
 
-## Install the `agentline` command
+### Install the `agentline` command
 
 ```bash
 uv tool install --editable '.[server]'   # from the repo root; follows code changes
@@ -49,7 +66,7 @@ uv tool update-shell                     # puts ~/.local/bin on your PATH (new t
 Or run it without installing: `uv run agentline ...` from the repo. The Mac app
 (`macos/README.md`) bundles its own engine and doesn't need either.
 
-## Quickstart
+### Quickstart
 
 ```bash
 uv sync --extra server
@@ -63,7 +80,7 @@ Proof that it holds up: [demo/README.md](demo/README.md) (a naive worker duplica
 under `kill -9`; agentline doesn't) and [docs/phase-9.md](docs/phase-9.md) (the full
 pipeline end to end under chaos). One real Claude Code run: [docs/real-run.md](docs/real-run.md).
 
-## Development
+### Development
 
 ```bash
 uv run pytest                     # ~520 tests (~70 s); chaos and e2e runs included

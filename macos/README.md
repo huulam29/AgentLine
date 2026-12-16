@@ -65,7 +65,7 @@ Variables for development and testing:
 
 | What | Where |
 |---|---|
-| Data folder | `~/Library/Application Support/agentline/` (Settings > General shows it, with a button to open it in Finder) |
+| Data folder | `~/Library/Application Support/agentline/` (Settings > General shows it) |
 | Run history (ledger) | `agentline.db` in the data folder |
 | Settings | `agentline.toml` in the data folder: models, AI tools, MCP servers. It never holds keys. |
 | Keys | `secrets.env` in the data folder (see below) |
