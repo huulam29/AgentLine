@@ -307,7 +307,7 @@ describe("Chat engine actions in a browser (spec 006)", () => {
     expect(r.result).toBe("Saved the Jira API token. ticket is ready to run.");
     const site = act({ type: "setup_fix", pipeline: "ticket", name: "JIRA_BASE_URL", label: "Jira site address", secret: false, value: "https://example.atlassian.net" });
     expect(cardInput(site)).toBe(null); // the value came with it: nothing to type
-    expect(cardInput({ ...site, value: undefined })).toBe("text");
+    expect(cardInput(act({ type: "setup_fix", pipeline: "ticket", name: "JIRA_BASE_URL", secret: false }))).toBe("text");
     await applyAction(site, deps);
     expect(calls).toEqual([
       "putSecret JIRA_API_TOKEN test-token",

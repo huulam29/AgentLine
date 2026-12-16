@@ -37,7 +37,7 @@ export function recheckSummary(status: PreflightStatus | null): string {
   if (!status) return "Couldn't check again. Reload the page to see the current setup.";
   const n = status.issues.length;
   if (status.status === "ready" || n === 0) return "Ready. This pipeline can run on this computer now.";
-  return `Saved. ${n} thing${n === 1 ? "" : "s"} still to set up.`;
+  return `${n} thing${n === 1 ? "" : "s"} still to set up.`;
 }
 
 /** The Settings tab a `settings` fix opens, as a link. */

@@ -289,8 +289,9 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
             try:
                 summary = backup.stage(upload)
             except backup.BackupError as e:
+                why = str(e).replace(f"{upload}: ", "").replace(str(upload), "it")
                 raise HTTPException(
-                    400, f"This file can't be restored: {e}. Nothing was changed."
+                    400, f"This file can't be restored: {why}. Nothing was changed."
                 ) from None
         finally:
             shutil.rmtree(work, ignore_errors=True)

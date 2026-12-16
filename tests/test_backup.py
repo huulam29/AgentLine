@@ -343,6 +343,9 @@ def test_api_restore_stages_checks_and_is_local_only(home: Path, tmp_path: Path)
             r = c.post("/api/app/restore", content=bad.getvalue())
             assert r.status_code == 400 and "Nothing was changed" in r.json()["detail"]
             assert c.post("/api/app/restore", content=b"").status_code == 400
+            junk = c.post("/api/app/restore", content=b"not a zip").json()["detail"]
+            assert junk.startswith("This file can't be restored: it is not an agentline backup")
+            assert "upload" not in junk
             assert c.get("/api/app/restore").json()["pending"] is None
 
             r = c.post("/api/app/restore", content=out.read_bytes())

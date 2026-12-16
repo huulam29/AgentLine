@@ -435,8 +435,7 @@ def _integration_issues(n: Any, registry: Any) -> list[SetupIssue]:
                 SetupIssue(
                     n.id,
                     "integration",
-                    f"{who} ({what}) talks to Jira, but the Jira connection isn't set up"
-                    f" (missing: {missing}).",
+                    f"{who} ({what}) talks to Jira, which isn't connected on this computer.",
                     f"Connect Jira: give the {missing}.",
                     f"{', '.join(unset)} not set",
                     secret_action("Connect Jira", fields, test="jira"),

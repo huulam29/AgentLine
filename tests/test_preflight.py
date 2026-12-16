@@ -118,7 +118,7 @@ def test_jira_pipeline_without_settings_names_them(world: Any) -> None:
     assert issue["node"] == "read" and issue["kind"] == "integration"
     # plain labels as the main text; the variable names only in the Fix form's fields
     assert "JIRA_BASE_URL" not in issue["message"] and "JIRA_BASE_URL" not in issue["fix"]
-    assert "Jira site address" in issue["message"]
+    assert "isn't connected" in issue["message"] and "Jira site address" in issue["fix"]
     action = issue["action"]
     assert action["kind"] == "secret" and action["test"] == "jira"
     assert [f["name"] for f in action["fields"]] == [

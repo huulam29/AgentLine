@@ -29,7 +29,7 @@ describe("setup fix forms", () => {
   it("says Ready, what's left, or that it couldn't check", () => {
     expect(recheckSummary({ status: "ready", issues: [] })).toMatch(/^Ready\./);
     const issue = { node: "a", kind: "key", message: "m", fix: "f" };
-    expect(recheckSummary({ status: "needs_setup", issues: [issue, issue] })).toBe("Saved. 2 things still to set up.");
+    expect(recheckSummary({ status: "needs_setup", issues: [issue, issue] })).toBe("2 things still to set up.");
     expect(recheckSummary(null)).toContain("Couldn't check again");
   });
   it("labels the Fix button by what it does", () => {

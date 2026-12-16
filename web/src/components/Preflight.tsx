@@ -102,7 +102,7 @@ export function FixPanel({ action, ctx, onClose }: { action: SetupAction | null;
     setMsg(null);
     const next = await ctx.recheck();
     setBusy(false);
-    if (next && needsSetup(next)) setMsg("Still not set up on this computer. Check the step above, then try again.");
+    if (next && needsSetup(next)) setMsg("Not set up yet. Do the step above, then check again.");
   };
   const checkAgain = (
     <button type="button" onClick={() => void again()} disabled={busy}>

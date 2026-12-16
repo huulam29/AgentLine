@@ -182,9 +182,9 @@ export function RestoreBanner() {
       {last?.ok && (
         <div className="banner banner-info row" role="status">
           <span className="grow">
-            Restored {describeBackup(last.backup)}. Your data from before is kept in{" "}
-            <span className="mono">{last.previous ?? "a safety copy"}</span>.
-            {last.notes?.length ? ` ${last.notes.join(" ")}` : ""}
+            Restored {describeBackup(last.backup)}.{last.notes?.length ? ` ${last.notes.join(" ")}` : ""} Your data from before is
+            kept as a safety copy{last.previous ? ": " : "."}
+            {last.previous && <span className="mono">{last.previous}</span>}
           </span>
           <button type="button" onClick={dismiss}>
             Dismiss
