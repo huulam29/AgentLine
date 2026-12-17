@@ -12,7 +12,7 @@ from typing import Any
 from agentline.agents import choose, resolve
 from agentline.config import Config
 from agentline.context import StepContext
-from agentline.errors import NeedsReview, PermanentError, ValidationError
+from agentline.errors import NeedsReview, PermanentError, RateLimited, ValidationError
 from agentline.graph import DEFAULT_WHEN, EdgeDef, Graph, Handler, NodeDef
 from agentline.pipeline import schema as jsonschema
 from agentline.pipeline.spec import DefaultsSpec, NodeSpec, PipelineSpec
@@ -135,6 +135,7 @@ async def fan_out(
     }
     results: list[Any] = [None] * len(items)
     failed: list[tuple[int, str]] = []
+    limited: list[float] = []  # reset times of tasks stopped by a usage limit
     sem = asyncio.Semaphore(max(1, n.max_parallel))
 
     def journal(tx: Any, idx: int, message: str, detail: dict[str, Any] | None = None) -> None:
@@ -176,6 +177,8 @@ async def fan_out(
 
                 await asyncio.to_thread(db, fail)
                 failed.append((idx, rec.error))
+                if isinstance(e, RateLimited):
+                    limited.append(e.resume_at)
                 return
             out = clean(out)  # successors see the redacted value anyway
             rec.status, rec.result, rec.finished_at = "done", out, time.time()
@@ -189,6 +192,11 @@ async def fan_out(
 
     await asyncio.gather(*(task(i, item) for i, item in enumerate(items)))
     ctx.notes["tasks"] = {"total": len(items), "failed": len(failed)}
+    if failed and len(limited) == len(failed):  # only limits: wait, the finished tasks stay done
+        raise RateLimited(
+            f"{len(failed)} of {len(items)} tasks hit a usage limit ({failed[0][1][:200]})",
+            max(limited),
+        )
     if failed:
         first = "; ".join(f"task {i}: {err[:200]}" for i, err in sorted(failed)[:3])
         raise RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")

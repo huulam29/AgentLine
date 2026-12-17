@@ -6,6 +6,14 @@ All notable changes to agentline are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A usage limit no longer ends a run.** When Claude Code says you've hit your session or
+  weekly limit, the step now waits until the time the limit resets and then carries on,
+  without using up its retries. Before, a run could stop within seconds and need a manual retry.
+- **Run reviews notice retried tasks.** In a step that runs once per item, each item's own
+  retries and any waits for a usage limit now count as signs of trouble.
+
 ## [1.0.0-rc.2] - 2026-12-16
 
 The second release candidate: fixes from two rounds of independent review. Still no signed

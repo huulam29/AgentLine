@@ -10,7 +10,7 @@ import socket
 from typing import TYPE_CHECKING, Any
 
 from agentline.context import StepContext
-from agentline.errors import NeedsReview, PermanentError, StaleLease
+from agentline.errors import NeedsReview, PermanentError, RateLimited, StaleLease
 from agentline.ids import new_id
 from agentline.incidents import is_bug
 from agentline.ledger.base import Execution
@@ -162,6 +162,9 @@ class Worker:
             if not lost.is_set():
                 raise
             log.warning("%s: lease lost, handler cancelled", ex.key, extra=_ctx(ex, self.id))
+        except RateLimited as e:
+            msg, at = _err(e), e.resume_at
+            await self._commit(lambda tx: sched.wait_for_limit(tx, ex, msg, at, fence=fence))
         except Exception as e:
             msg = _err(e)
             log.warning(

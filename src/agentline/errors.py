@@ -29,6 +29,15 @@ class BudgetExceeded(NeedsReview):
         self.budget = budget
 
 
+class RateLimited(AgentlineError):
+    """A provider's usage or rate limit stopped the step. The execution waits until
+    `resume_at` (epoch seconds) and keeps its attempt: the step did nothing wrong."""
+
+    def __init__(self, message: str, resume_at: float = 0.0) -> None:
+        super().__init__(message)
+        self.resume_at = resume_at
+
+
 class StaleLease(AgentlineError):
     """This worker's lease was reclaimed; its writes are rejected (fencing)."""
 
