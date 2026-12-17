@@ -21,7 +21,7 @@ from agentline.templates import STARTER_TEMPLATE, list_templates
 
 ROOT = Path(__file__).resolve().parents[1]
 # templates whose agents read and edit a repository: they need a coding harness
-NEEDS_CLAUDE_CODE = {"feature-factory", "ticket-to-eod"}
+NEEDS_CLAUDE_CODE = {"feature-factory", "team", "ticket-to-eod"}
 HARNESS_FIX = re.compile(
     r"^Settings → AI tools → Add Claude Code \(it runs the 'claude' program, which must be"
     r" installed on this computer\)\.$"

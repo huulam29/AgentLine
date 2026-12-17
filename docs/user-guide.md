@@ -207,6 +207,13 @@ any AI provider", or for example "Needs Claude Code, GitHub and Jira". Pick one,
 and choose **Create**. The pipeline opens in the editor, where you can see its steps as a
 diagram.
 
+The **Team** template is a small software team for one repository: a manager turns your task
+list into briefs and a checklist for each task, two developers build the tasks at the same time
+(each on its own branch), and QA checks every task against its checklist and its developer's
+report. When QA sends tasks back, only those are redone, at most twice. It needs Claude Code
+and a repository in `agentline.toml` (`[repos.<name>]` with `remote` and `default_branch`);
+"Needs setup" says so if it's missing. Nothing is pushed: the branches stay in agentline's copy.
+
 To change a pipeline, open the **Chat** (the Chat button at the far right of the top bar, or
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.

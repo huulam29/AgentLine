@@ -11,6 +11,17 @@ All notable changes to agentline are listed here. The format follows
 - **Rework only what was sent back.** A step that runs once per item can say which items to
   redo when the pipeline loops back, for example `rerun: review.changes`. Only those run again;
   the others keep their result. In the editor it's under Advanced, as "On rework, redo only".
+- **Team template.** A manager briefs your tasks and writes a checklist for each, two developers
+  build them in parallel, QA checks each task against its checklist and its developer's report,
+  and only what QA sends back is redone. Needs Claude Code and a repository.
+- **A step can read its own item's result from an earlier step.** In a step that runs once per
+  item, `{{each.build}}` is this item's entry of the earlier step's list.
+
+### Changed
+
+- **"Needs setup" names a missing repository.** A pipeline whose steps work on a copy of a code
+  repository now says so before it starts when no repository is set up, instead of failing
+  after it starts.
 
 ### Fixed
 

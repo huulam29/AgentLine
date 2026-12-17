@@ -174,7 +174,8 @@ async def fan_out(
             tctx.effect_prefix = f"task{idx}.{rec.attempts}:"  # a rerun really reruns
             tctx.task = idx
             try:
-                out = await run(tctx, {"item": item, "item_index": idx}, f".task{idx}")
+                extra = {"item": item, "item_index": idx, "each": _each(context, n, idx)}
+                out = await run(tctx, extra, f".task{idx}")
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # recorded; the node fails after all tasks ran
@@ -214,6 +215,25 @@ async def fan_out(
         first = "; ".join(f"task {i}: {err[:200]}" for i, err in sorted(failed)[:3])
         raise RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")
     return results
+
+
+def _each(context: dict[str, Any], n: NodeSpec, idx: int) -> dict[str, Any]:
+    """`{{each.<input>}}`: for every declared input that is a list, its entry at this task's
+    position (a large input stored as an artifact is read from its file)."""
+    from agentline.artifacts import ArtifactRef, is_ref
+    from agentline.graph import parse_input
+
+    out: dict[str, Any] = {}
+    for name in (parse_input(x)[0] for x in n.inputs):
+        value = context.get(name)
+        if is_ref(value):
+            try:
+                value = ArtifactRef.from_value(value).read_file()
+            except (OSError, ValueError):
+                continue
+        if isinstance(value, list) and idx < len(value):
+            out[name] = value[idx]
+    return out
 
 
 async def _kept(
