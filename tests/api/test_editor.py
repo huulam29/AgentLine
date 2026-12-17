@@ -41,6 +41,7 @@ def node(model: dict[str, Any], nid: str) -> dict[str, Any]:
 
 
 @pytest.mark.cli_harnesses
+@pytest.mark.usefixtures("claude_signed_in")
 def test_list_and_get(client: TestClient) -> None:
     r = client.get("/api/pipelines")
     assert r.status_code == 200

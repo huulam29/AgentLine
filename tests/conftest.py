@@ -45,3 +45,25 @@ def _cli_harnesses_set_up(request: pytest.FixtureRequest, monkeypatch: pytest.Mo
     monkeypatch.setattr(
         setup, "read_state", lambda: {"assistant": {"harness": "claude-code"}, **saved()}
     )
+
+
+@pytest.fixture
+def claude_signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude Code installed and signed in, whatever this machine has: tests must not pass only
+    on a computer that happens to have the `claude` CLI (CI has none)."""
+    import shutil
+
+    from agentline import readiness
+
+    real_which = shutil.which
+    fake = "/opt/fake/bin/claude"
+
+    def which(cmd: str, *args: object, **kwargs: object) -> str | None:
+        return fake if cmd == "claude" else real_which(cmd, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(shutil, "which", which)
+    monkeypatch.setattr(
+        readiness,
+        "claude_login",
+        lambda cfg=None, fresh=False: {"cli": fake, "logged_in": True, "method": "claude.ai"},
+    )

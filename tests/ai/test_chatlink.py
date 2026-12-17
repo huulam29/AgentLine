@@ -283,6 +283,7 @@ edges:
 """
 
 
+@pytest.mark.usefixtures("claude_signed_in")
 def test_gatekeeper_talks_in_the_chat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A chat start node over Telegram: /run with words, replies reach the run's thread, its
     messages and the pipeline's notes come back, a card's button confirms a retry."""
