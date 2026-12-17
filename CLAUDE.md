@@ -325,6 +325,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   a workspace step has no `[repos.*]`. `docs/phase-75.md`.
 - Phase 76: a run waiting for a usage limit shows "Waiting for usage limit" and when it resumes
   (`scheduler.limit_wait_until`, `is_limit_wait`, API/web `limit_wait`), not failed. `docs/phase-76.md`.
+- Phase 77: `Scheduler.claim` refreshes the run's status, so a run reads `running` while a step works
+  (not `pending`, nor `waiting (usage limit)` after the reset). `docs/phase-77.md`.
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)
