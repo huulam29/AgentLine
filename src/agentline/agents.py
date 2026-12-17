@@ -100,6 +100,8 @@ KINDS: dict[str, HarnessKind] = {
 # defines an entry with the same name (Settings edits create that override). Model ids checked
 # against the providers' model lists on 2026-10-19; `openrouter/free` routes to whatever free
 # models OpenRouter has, so it doesn't go stale when individual free models come and go.
+# `haiku-openrouter` (checked 2026-12-16) is the OpenRouter default: free models are rate-limited
+# and often fail, so nothing picks `free` unless the user does.
 BUILTIN_PROVIDERS: dict[str, Provider] = {
     p.name: p
     for p in (
@@ -155,7 +157,15 @@ BUILTIN_MODELS: dict[str, ModelProfile] = {
             "openrouter/free",
             input_usd_per_mtok=0.0,
             output_usd_per_mtok=0.0,
-            description="OpenRouter's free models (rate-limited; good for small tasks)",
+            description="OpenRouter's free models (free, may be slow or rate-limited)",
+        ),
+        ModelProfile(
+            "haiku-openrouter",
+            "openrouter",
+            "anthropic/claude-haiku-5.5",
+            input_usd_per_mtok=0.10,
+            output_usd_per_mtok=0.50,
+            description="Claude Haiku through OpenRouter: reliable and low-cost",
         ),
         ModelProfile(
             "auto", "openrouter", "openrouter/auto", description="OpenRouter picks a model"
@@ -164,12 +174,23 @@ BUILTIN_MODELS: dict[str, ModelProfile] = {
     )
 }
 
+
+def recommended_ids(provider: str) -> set[str]:
+    """Model ids of a source that the built-in list recommends: priced and not free (phase 73),
+    listed first in Add models."""
+    return {
+        m.model
+        for m in BUILTIN_MODELS.values()
+        if m.provider == provider and (m.input_usd_per_mtok or 0) > 0
+    }
+
+
 # Only agentline's own harness is built in (phase 44); the CLI harnesses are added by the user
 # (Settings > AI tools, the setup, the Chat), from these presets. An install that relied on a
 # built-in claude-code / codex / aider got it written to agentline.toml once (harness_migration).
 BUILTIN_HARNESSES: dict[str, HarnessProfile] = {
     "builtin": HarnessProfile(
-        "builtin", "builtin", model="free", description="Works with just an API key"
+        "builtin", "builtin", model="haiku-openrouter", description="Works with just an API key"
     ),
 }
 HARNESS_PRESETS: dict[str, HarnessProfile] = {

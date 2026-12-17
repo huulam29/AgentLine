@@ -106,11 +106,11 @@ def test_subscription_provider_only_for_claude_code() -> None:
 @pytest.mark.cli_harnesses
 def test_builtin_defaults_need_only_keys() -> None:
     llm = resolve("builtin", None, None)  # no config at all
-    assert (
-        llm.params["model"] == "openrouter/free"
+    assert (  # a reliable low-cost model, not the rate-limited free ones (phase 73)
+        llm.params["model"] == "anthropic/claude-haiku-5.5"
         and llm.params["api_key_env"] == "OPENROUTER_API_KEY"
     )
-    assert llm.params["input_usd_per_mtok"] == 0.0
+    assert llm.params["input_usd_per_mtok"] == 0.10
     cc = resolve("claude-code", "opus", None)
     assert cc.params == {"env": [], "model": "claude-opus-5-5"}  # your login, no API key
     assert resolve("aider", None, None).params["env_map"] == {
@@ -157,7 +157,7 @@ def test_summary_lists_compatible_models_per_agent() -> None:
     assert set(s["kinds"]) == set(KINDS)
     assert s["compatible_models"]["claude-code"] == ["opus", "sonnet", "sonnet-api", "haiku-api"]
     assert set(s["compatible_models"]["builtin"]) == {
-        "sonnet-api", "haiku-api", "free", "auto", "gpt", "cheap"
+        "sonnet-api", "haiku-api", "free", "haiku-openrouter", "auto", "gpt", "cheap"
     }  # fmt: skip
     assert {m["name"]: m["implicit"] for m in s["models"]}["cheap"] is False
     assert {m["name"]: m["implicit"] for m in s["models"]}["free"] is True
