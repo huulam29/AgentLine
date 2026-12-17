@@ -6,6 +6,7 @@ import type { Run } from "../types";
 const WORDS: Record<string, string> = {
   dead: "Failed",
   failed: "Retrying",
+  "limit-wait": "Waiting for usage limit",
   "needs-review": "Needs you",
   done: "Done",
   running: "Running",

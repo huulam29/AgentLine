@@ -407,3 +407,69 @@ def test_a_reset_too_far_away_is_a_failure(app: App) -> None:
     sub = app.submit_sync("t", {})
     drain(app)
     assert app.get_run(sub.run_id).status == RunStatus.DEAD  # type: ignore[union-attr]
+
+
+def test_a_run_waiting_for_a_usage_limit_says_so(app: App) -> None:
+    import time
+
+    from agentline.errors import RateLimited
+    from agentline.scheduler import is_limit_wait
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RateLimited("You've hit your session limit", time.time() + 3600)
+
+    sub = app.submit_sync("t", {})
+    asyncio.run(app.worker().tick())
+    run = app.get_run(sub.run_id)
+    assert run is not None
+    assert run.status == RunStatus.FAILED  # the engine still retries it later
+    assert run.error and run.error.startswith("Waiting for the usage limit to reset")
+    assert "carries on by itself" in run.error
+    assert is_limit_wait(run)
+    with app.ledger.tx() as tx:
+        notes = [j.message for j in tx.list_journal(sub.run_id) if j.kind == "limit"]
+    assert len(notes) == 1 and "carries on by itself" in notes[0]
+
+
+def test_an_ordinary_retry_is_not_a_limit_wait(app: App) -> None:
+    from agentline.scheduler import is_limit_wait
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=3)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+    sub = app.submit_sync("t", {})
+    asyncio.run(app.worker().tick())
+    run = app.get_run(sub.run_id)
+    assert run is not None and run.status == RunStatus.FAILED
+    assert not is_limit_wait(run)
+
+
+def test_limit_wait_shows_in_the_api_and_cli(app: App) -> None:
+    import time
+
+    from agentline.api.runs import execution_dict, run_dict
+    from agentline.cli import view
+    from agentline.errors import RateLimited
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RateLimited("You've hit your session limit", time.time() + 3600)
+
+    sub = app.submit_sync("t", {})
+    asyncio.run(app.worker().tick())
+    run = app.get_run(sub.run_id)
+    assert run is not None
+    assert run_dict(run)["limit_wait"] is True
+    (ex,) = app.executions(sub.run_id)
+    assert execution_dict(ex)["limit_wait"] is True
+    assert "waiting (usage limit)" in view.render_runs([run])
+    text = view.render_run(view.run_view(app, sub.run_id))
+    assert "waiting (usage limit)" in text and "note: Waiting for the usage limit" in text

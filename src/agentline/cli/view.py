@@ -10,6 +10,7 @@ from agentline.app import App
 from agentline.cli.proposal import proposal_id
 from agentline.errors import ValidationError
 from agentline.ledger.base import AuditEntry, Execution, Run
+from agentline.scheduler import is_limit_wait
 
 EXCERPT_MAX = 160
 
@@ -33,6 +34,7 @@ def run_dict(run: Run) -> dict[str, Any]:
         "id": run.id,
         "pipeline": run.flow,
         "status": run.status,
+        "limit_wait": is_limit_wait(run),
         "cost_usd": round(run.cost_usd, 6),
         "budget_usd": run.budget_usd,
         "dedupe_key": run.dedupe_key,
@@ -178,7 +180,7 @@ def render_runs(runs: list[Run]) -> str:
         (
             r.id,
             r.flow,
-            r.status,
+            "waiting (usage limit)" if is_limit_wait(r) else r.status,
             money(r.cost_usd) + (f"/{money(r.budget_usd)}" if r.budget_usd is not None else ""),
             ts(r.created_at),
             r.dedupe_key or "",
@@ -205,14 +207,16 @@ def _proposal_lines(p: dict[str, Any]) -> list[str]:
 
 def render_run(v: dict[str, Any]) -> str:
     r = v["run"]
-    lines = [f"run {r['id']}  {r['pipeline']}  {r['status']}"]
+    status = "waiting (usage limit)" if r.get("limit_wait") else r["status"]
+    lines = [f"run {r['id']}  {r['pipeline']}  {status}"]
     budget = f" / {money(r['budget_usd'])}" if r["budget_usd"] is not None else ""
     meta = f"  cost {money(r['cost_usd'])}{budget}"
     if r["dedupe_key"]:
         meta += f"   dedupe: {r['dedupe_key']}"
     lines.append(meta + f"   created {ts(r['created_at'])}")
     if r["error"]:
-        lines.append(f"  error: {clip(r['error'], 300)}")
+        label = "note" if r.get("limit_wait") else "error"
+        lines.append(f"  {label}: {clip(r['error'], 300)}")
     lines.append("executions")
     for x in v["executions"]:
         head = (

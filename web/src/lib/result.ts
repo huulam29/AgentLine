@@ -95,6 +95,7 @@ export function runRejection(detail: RunDetail): Rejection | null {
 /** The run's status as shown: an older run that ended "dead" only because a person rejected it
  * shows as rejected too. */
 export function shownStatus(detail: RunDetail): string {
+  if (detail.run.status === "failed" && detail.run.limit_wait) return "limit-wait";
   return detail.run.status === "dead" && runRejection(detail) ? "rejected" : detail.run.status;
 }
 

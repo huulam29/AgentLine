@@ -39,6 +39,7 @@ from agentline.app import App
 from agentline.artifacts import artifact_dict
 from agentline.errors import ValidationError
 from agentline.ledger.base import Execution, Run
+from agentline.scheduler import is_limit_wait, limit_wait_until
 from agentline.states import TERMINAL_RUN
 
 ARTIFACT_CAP = 1024 * 1024
@@ -48,6 +49,7 @@ _HASH = re.compile(r"^[0-9a-f]{16,128}$")
 def run_dict(run: Run) -> dict[str, Any]:
     d = asdict(run)
     d["terminal"] = run.status in TERMINAL_RUN
+    d["limit_wait"] = is_limit_wait(run)
     return d
 
 
@@ -58,6 +60,7 @@ def execution_dict(x: Execution) -> dict[str, Any]:
         "iteration": x.iteration,
         "key": x.key,
         "status": x.status,
+        "limit_wait": limit_wait_until([x]) is not None,
         "attempt": x.attempt,
         "reclaims": x.reclaims,
         "cost_usd": x.cost_usd,
