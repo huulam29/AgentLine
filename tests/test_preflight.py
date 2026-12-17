@@ -249,3 +249,24 @@ def test_kafka_consumes_nothing_until_set_up(tmp_path: Path) -> None:
     assert problem["source"] == {"kind": "setup", "ref": "coder"} and problem["occurrences"] == 1
     broker.close()
     app.ledger.close()
+
+
+def test_claude_bin_env_names_the_program(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`$AGENTLINE_CLAUDE_BIN` (what the claude-code runner runs) counts as Claude Code being
+    installed, so the real-run kit's stand-in passes the setup check."""
+    stand_in = tmp_path / "fake-claude"
+    stand_in.write_text("#!/bin/sh\n", encoding="utf-8")
+    stand_in.chmod(0o755)
+    import shutil
+
+    real_which = shutil.which
+    monkeypatch.setattr(
+        shutil, "which", lambda cmd, *a, **k: None if cmd == "claude" else real_which(cmd, *a, **k)
+    )
+    from agentline import agents as ai
+
+    profile = ai.harnesses(None).get("claude-code")
+    assert ai.program_of(profile, ai.KINDS["claude-code"]) == "claude"
+    monkeypatch.setenv("AGENTLINE_CLAUDE_BIN", str(stand_in))
+    assert ai.program_of(profile, ai.KINDS["claude-code"]) == str(stand_in)
+    assert ai.program_of(profile, ai.KINDS["codex"]) == "codex"

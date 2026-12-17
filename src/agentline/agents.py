@@ -22,6 +22,7 @@ provider.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -38,6 +39,16 @@ class HarnessKind:
     description: str
     default_bin: str | None = None
     subscription: bool = False  # can use a Claude subscription login
+
+
+def program_of(harness: Any, kind: HarnessKind) -> str | None:
+    """The program a harness runs: its `bin`, else (Claude Code) `$AGENTLINE_CLAUDE_BIN`, else
+    the kind's default. The claude-code runner uses the same rule, so setup checks agree."""
+    if getattr(harness, "bin", None):
+        return str(harness.bin)
+    if kind.name == "claude-code" and os.environ.get("AGENTLINE_CLAUDE_BIN"):
+        return os.environ["AGENTLINE_CLAUDE_BIN"]
+    return kind.default_bin
 
 
 KINDS: dict[str, HarnessKind] = {

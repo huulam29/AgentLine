@@ -333,7 +333,7 @@ def _agent_issues(
                 _editor_action(node, "Pick another AI tool"),
             )
         )
-    binary = res.harness.bin or res.kind.default_bin
+    binary = ai.program_of(res.harness, res.kind)
     if binary and not shutil.which(binary):
         out.append(
             SetupIssue(
