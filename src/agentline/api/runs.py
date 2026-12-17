@@ -11,6 +11,8 @@ Routes (under `/api`):
 - `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
                               issues, setup}}` when this computer isn't set up for it (preflight)
+- `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
+                              plus `feedback` (agentline.tryagain); 409 like `POST /runs`
 - `GET /runs/{id}/messages?after=`  the conversation with the chat start node + `thinking`
 - `POST /runs/{id}/messages`  `{text}`; `POST /runs/{id}/messages/{mid}/apply` `{index,
                               dismiss?}` confirms (or dismisses) a proposed action
@@ -206,6 +208,10 @@ class GateBody(BaseModel):
     comment: str = ""
 
 
+class TryAgainBody(BaseModel):
+    feedback: str | None = None
+
+
 class StartBody(BaseModel):
     pipeline: str
     payload: dict[str, Any] = Field(default_factory=dict)
@@ -340,6 +346,17 @@ def create_runs_router(
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
         return {"run_id": run_id, "node": body.node, "retried": n}
+
+    @router.post("/runs/{run_id}/try-again")
+    def try_again(run_id: str, body: TryAgainBody) -> dict[str, Any]:
+        from agentline import preflight, tryagain
+
+        try:
+            return tryagain.try_again(app, run_id, body.feedback)
+        except preflight.SetupNeeded as e:
+            raise HTTPException(409, e.body()) from None
+        except ValidationError as e:
+            raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
 
     @router.get("/approvals")
     def approvals() -> list[dict[str, Any]]:
