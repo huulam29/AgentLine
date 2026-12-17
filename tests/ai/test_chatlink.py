@@ -517,7 +517,18 @@ def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
     asyncio.run(app.reject(run_id, actor="alice", comment="not this week"))
     step(link)
     texts = [m["text"] for m in tg.sent]
-    assert f"🚫 g run {run_id}: Rejected by alice: not this week" in texts
+    assert any(t.startswith(f"🚫 g run {run_id}: Rejected by alice: not this week") for t in texts)
     assert not any(t.startswith("❌") for t in texts)
     last = next(m for m in reversed(tg.sent) if m["text"].startswith("🚫"))
-    assert [label for label, _ in tg.buttons(last)] == ["👍", "👎"]  # no Retry / Fix it
+    assert f"/again {run_id}" in last["text"]
+    # no Retry / Fix it: a Try again that starts a new run with the reason (phase 72)
+    assert [label for label, _ in tg.buttons(last)] == ["Try again with this feedback", "👍", "👎"]
+    tg.tap("ag:1")
+    step(link)
+    assert tg.last()["text"].startswith("Started run ")
+    assert tg.last()["text"].endswith("with your feedback: not this week")
+    new = tg.last()["text"].split()[2]
+    assert app.get_run(new).payload == {"feedback": "not this week"}
+    tg.text(f"/again {new}")
+    step(link)
+    assert "not rejected" in tg.last()["text"]

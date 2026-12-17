@@ -106,6 +106,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |
 | | retry a run / a node | `retry` |
+| | try a rejected run again with feedback (Run view, phase 72) | `try_again` (`feedback` optional) |
 | Approvals | approve / reject a gate | `gate` decision approve / reject |
 | Problems | issue status, add a note | `issue` |
 | | delete a crash report / all | `incident` op delete / clear |
