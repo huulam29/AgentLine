@@ -323,7 +323,8 @@ RULES = """\
 - Parallel branches: several edges out of one node run in parallel; a node with several
   incoming edges waits for all of them (a join). Reduce N reviews to one verdict with a
   shell.run script (`output: json`), then route on it (see the feature-factory reference).
-- for_each: `for_each: plan.steps` + `max_parallel: 3` runs one task per item ({{item}}).
+- for_each: `for_each: plan.steps` + `max_parallel: 3` runs one task per item ({{item}}). On a
+  rework loop, `rerun: review.changes` runs only the items named (by `id` or position).
 - github.merge_pr merges the `pr` input (squash by default) and is guarded to happen once.
   Templates `{{artifact.field}}` and `{{payload.field}}` may only use declared inputs.
 - agent: prompt (file path or inline), agent (from SETTINGS; empty = defaults / claude-code),

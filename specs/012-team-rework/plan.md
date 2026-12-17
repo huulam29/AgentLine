@@ -4,6 +4,8 @@
 
 ## Summary
 
+**Scope (2026-12-17):** gap B only, as the user approved. Design steps 3 and 5 (`each`, Team template) are deferred.
+
 Two opt-in additions to `for_each`, both inside `pipeline/` (no ledger schema, scheduler or API
 change): `rerun:` lets `fan_out` keep earlier iterations' task results, and an `each` template
 namespace gives a task its own entry of a list input. Then a `team` template that uses them.

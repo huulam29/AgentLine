@@ -1,10 +1,10 @@
-# Feature Specification: Rework Only What QA Sent Back, and QA That Sees Its Task
+# Feature Specification: Rework Only What QA Sent Back
 
 **Feature Branch**: `phase-74`
 
 **Created**: 2026-12-17
 
-**Status**: Draft, waiting for the user's approval
+**Status**: Approved for gap B only (user, 2026-12-17: "B"). Gap C (`each.<input>`, User Story 2, FR-004, FR-005's `each` part) and the Team template (User Story 3, FR-008) are deferred: not built.
 
 **Input**: User: "Fix them" (the gaps found by the spike-log comparison of agentline against
 Claude Code subagents, `experiments/spike-log/REPORT.md`). Gaps B and C of `docs/phase-74.md`.
@@ -90,8 +90,8 @@ claims, and rework covers only what was sent back (at most 2 rounds). Needs Clau
 
 ### Key Entities
 
-- **Kept task**: a task record of the new iteration with status done, `attempts` 0 and a
-  `kept_from` iteration number in its detail.
+- **Kept task**: a task record of the new iteration with status done, `attempts` 0 (no new
+  attempt), journalled as "task N kept from iteration M".
 
 ## Success Criteria *(mandatory)*
 

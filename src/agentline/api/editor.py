@@ -74,6 +74,11 @@ FIELD_KINDS: dict[str, dict[str, Any]] = {
         "help": "run one task per item of a list, e.g. plan.steps ({{item}} in templates)",
     },
     "max_parallel": {"kind": "int", "min": 1, "help": "for_each: tasks at a time (default 4)"},
+    "rerun": {
+        "kind": "string",
+        "help": "for_each on a loop back: run only the items this names (an `id` or a position, "
+        "e.g. review.changes); the others keep their last result",
+    },
     "mcp": {
         "kind": "list",
         "source": "mcp",
@@ -117,10 +122,11 @@ _TYPE_ORDER: dict[str, list[str]] = {
         "mcp",
         "for_each",
         "max_parallel",
+        "rerun",
         "with",
         "runner",
     ],
-    "action": ["uses", "with", "effect", "for_each", "max_parallel"],
+    "action": ["uses", "with", "effect", "for_each", "max_parallel", "rerun"],
     "router": ["mode", "switch", "prompt", "model"],
     "gate": ["prompt", "approvers"],
     "wait": ["for", "with", "poll_every"],

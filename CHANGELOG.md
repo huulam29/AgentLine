@@ -6,6 +6,12 @@ All notable changes to agentline are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Rework only what was sent back.** A step that runs once per item can say which items to
+  redo when the pipeline loops back, for example `rerun: review.changes`. Only those run again;
+  the others keep their result. In the editor it's under Advanced, as "On rework, redo only".
+
 ### Fixed
 
 - **A usage limit no longer ends a run.** When Claude Code says you've hit your session or

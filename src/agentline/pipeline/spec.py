@@ -35,9 +35,10 @@ TYPE_FIELDS: dict[str, set[str]] = {
         "mcp",
         "for_each",
         "max_parallel",
+        "rerun",
         "timeout",
     },
-    "action": {"uses", "with", "effect", "for_each", "max_parallel", "timeout"},
+    "action": {"uses", "with", "effect", "for_each", "max_parallel", "rerun", "timeout"},
     "router": {"switch", "mode", "prompt", "model"},
     "gate": {"prompt", "approvers"},
     "wait": {"for", "with", "poll_every"},
@@ -164,6 +165,8 @@ class NodeSpec:
     # agent / action: one task per item of a list (`plan.steps`), `max_parallel` at a time
     for_each: str | None = None
     max_parallel: int = 4
+    # for_each on a loop back: run only the items this names (by `id` or position), keep the rest
+    rerun: str | None = None
     # agent / action / wait
     params: dict[str, Any] = field(default_factory=dict)
     # action
@@ -561,6 +564,13 @@ class _Parser:
                            self.key_pos(raw, "max_parallel"))  # fmt: skip
             else:
                 node.max_parallel = mp
+        if ntype in ("agent", "action") and "rerun" in raw:
+            rr = raw.get("rerun")
+            if not isinstance(rr, str) or not rr.strip():
+                self.issue(f"{p}.rerun", "rerun must be <artifact> or <artifact>.<field>",
+                           self.key_pos(raw, "rerun"))  # fmt: skip
+            else:
+                node.rerun = rr.strip()
         if ntype == "chat":
             if "harness" in raw and "agent" in raw:
                 self.issue(f"{p}.agent", "'agent' is the old name of 'harness': keep one",

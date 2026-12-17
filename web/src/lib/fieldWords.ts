@@ -24,6 +24,7 @@ const FIELDS: Record<string, FieldWord> = {
   mcp: { label: "MCP servers", help: "Outside tools (MCP servers) this step may use." },
   for_each: { label: "Repeat for each", help: "Run the step once per item of this list (artifact.field)." },
   max_parallel: { label: "At most at once", help: "How many of the repeated steps run at the same time." },
+  rerun: { label: "On rework, redo only", help: "When the pipeline loops back, run again only the items listed here (by id or position). The others keep their last result." },
   in: { label: "Reads", help: "The outputs of earlier steps this step reads." },
   out: { label: "Output name", help: "The name other steps use for this step's output." },
   max_attempts: { label: "Tries", help: "How many times to try before it needs you." },

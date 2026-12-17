@@ -1,6 +1,6 @@
 # Phase 74: gaps found by the spike-log comparison
 
-Approach: Direct (Lane 0 bug fixes A and D); spec first for B and C (Lane 1, `specs/012-team-rework`)
+Approach: Direct (Lane 0 bug fixes A and D); Spec Kit for B (Lane 1, `specs/012-team-rework`, approved for B only; C deferred)
 
 The experiment in `experiments/spike-log/` (not in git) ran 5 real spike-log tasks with agentline
 and with Claude Code subagents. It found these gaps in agentline:
@@ -8,8 +8,8 @@ and with Claude Code subagents. It found these gaps in agentline:
 | | Gap | Lane | Status |
 |---|---|---|---|
 | A | A usage limit ("You've hit your session limit · resets 12:30am") used up a node's attempts within seconds; the run went dead and needed a manual retry | 0 (bug) | fixed here |
-| B | A rework loop re-runs every `for_each` task, not only the ones QA sent back | 1 | spec 012 |
-| C | A `for_each` QA step can't see its own task's developer result, so its prompt can't carry task-specific checks (Claude Code's manager wrote one per task, and that caught a bug agentline's QA missed) | 1 | spec 012 |
+| B | A rework loop re-runs every `for_each` task, not only the ones QA sent back | 1 | fixed here (spec 012) |
+| C | A `for_each` QA step can't see its own task's developer result, so its prompt can't carry task-specific checks (Claude Code's manager wrote one per task, and that caught a bug agentline's QA missed) | 1 | deferred (spec 012, not approved yet) |
 | D | The run review never saw the burned attempts: it counted only node attempts, not a `for_each` task's own | 0 (bug) | fixed here |
 
 The run review, failure triage and the effect advisor were off during the experiment
@@ -35,6 +35,27 @@ covers B or C (every task passed; there was no rework).
   latest reset; finished tasks keep their results. A real failure alongside a limit spends an
   attempt as before.
 
+## B. `rerun:` on a for_each node
+
+```yaml
+build:
+  for_each: plan.tasks
+  rerun: review.changes   # on a loop back, only these items run again
+  in: [plan, review?]
+```
+
+- `NodeSpec.rerun` (agent and action nodes). Validation: it needs `for_each`, and its first part
+  must be a declared input (usually the optional `review?`).
+- `compile._kept`: on an iteration after the first, when the `rerun` value exists, each task
+  whose item equals the item an earlier iteration of this node finished at the same position,
+  and which the value doesn't name, keeps that result. Text entries (a dict's keys or a list's
+  strings) name an item's `id`; numbers name a position. No value (first round, or the input is
+  absent): everything runs, as before.
+- A kept task is a new done task record of this execution with `attempts` 0, journalled "task N
+  kept from iteration M". Results stay in item order, so the join step sees every task.
+- Editor: Advanced field "On rework, redo only"; the Chat's node guide mentions it.
+- Without `rerun`, nothing changes.
+
 ## D. Review signals see task retries
 
 `review.signals` adds each `for_each` task with more than one attempt (`{"node", "iteration",
@@ -43,6 +64,11 @@ covers B or C (every task passed; there was no rework).
 limit to reset". Both count towards the run's trouble score.
 
 ## Tests
+
+`tests/pipeline/test_rerun.py`: a build + QA loop with 5 tasks where 2 are sent back makes
+exactly 2 build and 2 QA calls in round 2; an empty value keeps all; positions; no `rerun` reruns
+everything; validation.
+
 
 `tests/runners/test_usage_limit.py` (parsing), `test_claude_code.py` (a `mode:limit` fake
 claude), `tests/core/test_engine.py` (waits keep the attempt; the cap; a reset too far away),
