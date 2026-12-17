@@ -25,6 +25,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **A run's status is current while its steps work.** It used to say "Not started" while the
+  first step ran, and "Waiting for usage limit" after the limit had reset, until a step finished.
 - **A run waiting for a usage limit no longer looks broken.** It shows "Waiting for usage limit"
   and when it carries on by itself, in the app and in `agentline runs list` / `runs show`,
   instead of "Retrying" or "failed". The run's history has a line saying so.

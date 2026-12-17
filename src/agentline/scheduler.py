@@ -432,6 +432,7 @@ class Scheduler:
                            node_id=ex.node_id, iteration=ex.iteration,
                            detail={"attempt": ex.attempt, "lease_owner": owner},
                            at=self.clock())  # fmt: skip
+            self.refresh_run(tx, ex.run_id)  # pending or waiting for a limit -> running
         return ex
 
     def cancel(self, tx: LedgerTx, run_id: str) -> None:

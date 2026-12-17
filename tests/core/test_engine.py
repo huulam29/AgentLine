@@ -473,3 +473,33 @@ def test_limit_wait_shows_in_the_api_and_cli(app: App) -> None:
     assert "waiting (usage limit)" in view.render_runs([run])
     text = view.render_run(view.run_view(app, sub.run_id))
     assert "waiting (usage limit)" in text and "note: Waiting for the usage limit" in text
+
+
+def test_a_run_shows_running_as_soon_as_a_step_starts(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from agentline import scheduler
+    from agentline.errors import RateLimited
+
+    monkeypatch.setattr(scheduler, "LIMIT_WAIT_SLACK_S", 0.0)
+
+    flow = app.flow("t")
+    calls: list[int] = []
+    seen: list[str] = []
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        calls.append(1)
+        seen.append(str(app.get_run(ctx.run_id).status))  # type: ignore[union-attr]
+        if len(calls) == 1:
+            raise RateLimited("limit", time.time() - 1)  # the reset is already past
+        return {"ok": True}
+
+    sub = app.submit_sync("t", {})
+    worker = app.worker()
+    asyncio.run(worker.tick())  # first step: pending -> running while it works
+    asyncio.run(worker.tick())  # after a usage-limit wait: running again, not "waiting"
+    assert seen == [RunStatus.RUNNING, RunStatus.RUNNING]
+    assert app.get_run(sub.run_id).status == RunStatus.DONE  # type: ignore[union-attr]
