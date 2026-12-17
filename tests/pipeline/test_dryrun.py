@@ -188,3 +188,17 @@ def test_dry_run_stays_out_of_the_real_ledger_and_marks_its_logs(tmp_path: Path)
     import os
 
     assert not (Path(os.environ["AGENTLINE_HOME"]) / "artifacts").exists()
+
+
+TEAM = FACTORY.parents[1] / "team/pipeline.yaml"
+
+
+@pytest.mark.cli_harnesses
+def test_team_template_dry_run_loops_once_then_finishes() -> None:
+    routes = {"check": ["CHANGES", "PASS"]}
+    payload = {"text": "1. a\n2. b"}
+    r = asyncio.run(dry_run(load_spec(TEAM), default_registry(), payload=payload, routes=routes))
+    assert r["status"] == "done", r
+    n = nodes(r)
+    assert n["build"][1] == 2 and n["qa"][1] == 2 and n["gather"] == ("done", 2)
+    assert n["finished"] == ("done", 1)

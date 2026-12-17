@@ -319,8 +319,10 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   limit (`errors.RateLimited`; claude-code's "resets 12:30am" via `runners.common.UsageLimited`)
   waits until the reset with the same attempt (`Scheduler.wait_for_limit`, capped), also for
   `for_each`; review signals count task attempts and limit waits; `rerun:` on a for_each node keeps
-  earlier iterations' results for items it doesn't name (spec 012; `each.<input>` deferred).
-  `docs/phase-74.md`.
+  earlier iterations' results for items it doesn't name (spec 012). `docs/phase-74.md`.
+- Phase 75: `{{each.<input>}}` (a for_each task's own entry of a list input), the `team`
+  template (manager → 2 devs → QA with per-task checks, `rerun`), preflight `repository` issue when
+  a workspace step has no `[repos.*]`. `docs/phase-75.md`.
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)

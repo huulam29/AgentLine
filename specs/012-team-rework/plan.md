@@ -4,7 +4,7 @@
 
 ## Summary
 
-**Scope (2026-12-17):** gap B only, as the user approved. Design steps 3 and 5 (`each`, Team template) are deferred.
+**Scope:** all of it. B shipped in phase 74; `each` and the Team template in phase 75 (user: "build all").
 
 Two opt-in additions to `for_each`, both inside `pipeline/` (no ledger schema, scheduler or API
 change): `rerun:` lets `fan_out` keep earlier iterations' task results, and an `each` template

@@ -7,7 +7,7 @@ from typing import Any
 from agentline.config import Config
 from agentline.graph import DEFAULT_WHEN, EdgeDef, Graph, NodeDef, parse_input
 from agentline.pipeline.spec import Issue, NodeSpec, PipelineSpec, SpecError
-from agentline.pipeline.template import references, value_references
+from agentline.pipeline.template import each_references, references, value_references
 from agentline.registry import Registry
 
 BUILTIN_REFS = {"payload", "run", "node", "pipeline"}
@@ -359,10 +359,20 @@ class _Validator:
     def node(self, n: NodeSpec, g: Graph) -> None:
         p = f"nodes.{n.id}"
         available = {parse_input(x)[0] for x in n.inputs} | BUILTIN_REFS
+        declared = {parse_input(x)[0] for x in n.inputs}
+        texts_each = [n.prompt or "", *_strings(n.params)]
+        each_refs = set().union(*(each_references(t) for t in texts_each))
+        uses_each = "each" in set().union(*(references(t) for t in texts_each))
+        if uses_each and not n.for_each:
+            self.add(p, "each.<input> only works in a step with for_each", n.line,
+                     "add for_each, or read the whole input instead")  # fmt: skip
+        for name in sorted(each_refs - declared):
+            self.add(p, f"each.{name} reads {name!r}, which isn't a declared input", n.line,
+                     f"add {name!r} to 'in'")  # fmt: skip
         if n.for_each:
-            available |= {"item", "item_index"}
+            available |= {"item", "item_index", "each"}
             source = n.for_each.split(".")[0]
-            if source not in available - {"item", "item_index"}:
+            if source not in available - {"item", "item_index", "each"}:
                 self.add(
                     f"{p}.for_each",
                     f"for_each reads {source!r}, which isn't a declared input",
@@ -374,7 +384,7 @@ class _Validator:
             if not n.for_each:
                 self.add(f"{p}.rerun", "rerun needs for_each", n.line,
                          "add for_each, or remove rerun")  # fmt: skip
-            elif source not in available - {"item", "item_index"}:
+            elif source not in available - {"item", "item_index", "each"}:
                 self.add(f"{p}.rerun", f"rerun reads {source!r}, which isn't a declared input",
                          n.line, f"add {source!r}? to 'in'")  # fmt: skip
         refs: set[str] = set(value_references(n.params))
@@ -394,7 +404,7 @@ class _Validator:
                     n.line,
                     f"wrap it: {{{{#{ref}?}}}} ... {{{{{ref}.field}}}} ... {{{{/{ref}?}}}}",
                 )
-        for ref in sorted(refs - available):
+        for ref in sorted(refs - available - ({"each"} if uses_each else set())):
             self.add(
                 p,
                 f"template refers to {ref!r}, which isn't a declared input",

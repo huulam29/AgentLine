@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Approved for gap B only (user, 2026-12-17: "B"). Gap C (`each.<input>`, User Story 2, FR-004, FR-005's `each` part) and the Team template (User Story 3, FR-008) are deferred: not built.
+**Status**: Approved (user, 2026-12-17: "B", then "Actually, build all"). B built in phase 74; C and the Team template in phase 75.
 
 **Input**: User: "Fix them" (the gaps found by the spike-log comparison of agentline against
 Claude Code subagents, `experiments/spike-log/REPORT.md`). Gaps B and C of `docs/phase-74.md`.

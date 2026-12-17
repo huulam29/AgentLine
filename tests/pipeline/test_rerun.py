@@ -64,8 +64,8 @@ def make(tmp_path: Path, verdicts: list[dict[str, Any]], spec: str = SPEC) -> tu
 
     async def agent(req: RunRequest) -> RunResult:
         seen["calls"].append(req.prompt)
-        kind, tid = req.prompt.split()
-        round_ = sum(1 for c in seen["calls"] if c == req.prompt)
+        kind, tid = req.prompt.split()[:2]
+        round_ = sum(1 for c in seen["calls"] if c.split()[:2] == [kind, tid])
         return RunResult(output={"of": f"{kind} {tid} r{round_}"})
 
     reg.add_runner(FunctionRunner("fn", agent))
@@ -95,7 +95,7 @@ def test_rework_reruns_only_the_tasks_sent_back(tmp_path: Path) -> None:
         journal = tx.list_journal(sub.run_id, node_id="build")
         kept = [j.message for j in journal if "kept" in j.message]
         tasks = [t for t in tx.list_tasks(sub.run_id) if t.node_id == "build" and t.iteration == 2]
-    assert kept == [f"task {i} kept from iteration 1" for i in (0, 2, 4)]
+    assert sorted(kept) == [f"task {i} kept from iteration 1" for i in (0, 2, 4)]
     assert {t.idx: t.attempts for t in tasks} == {0: 0, 1: 1, 2: 0, 3: 1, 4: 0}
 
 
@@ -132,3 +132,31 @@ def test_validation() -> None:
     bad = SPEC.replace("    for_each: plan.steps\n    rerun", "    rerun", 1)
     msgs = [i.message for i in validate_spec(parse_spec(bad))]
     assert any("rerun needs for_each" in m for m in msgs)
+
+
+QA_EACH = SPEC.replace(
+    'prompt: "qa {{item.id}}"', 'prompt: "qa {{item.id}} sees {{each.built.of}}"'
+)
+
+
+def test_each_gives_a_task_its_own_entry(tmp_path: Path) -> None:
+    app, seen = make(tmp_path, [PASS], QA_EACH)
+    sub = app.submit_sync("team", {})
+    drain(app)
+    assert app.get_run(sub.run_id).status == "done"  # type: ignore[union-attr]
+    qa = sorted(c for c in seen["calls"] if c.startswith("qa"))
+    assert qa == [f"qa {i} sees build {i} r1" for i in IDS]
+
+
+def test_each_validation() -> None:
+    assert not [i for i in validate_spec(parse_spec(QA_EACH)) if "each" in i.message]
+    bad = QA_EACH.replace("{{each.built.of}}", "{{each.nothing}}")
+    msgs = [i.message for i in validate_spec(parse_spec(bad))]
+    assert any("each.nothing reads 'nothing', which isn't a declared input" in m for m in msgs)
+    bad = SPEC.replace(
+        "  gather: { type: action, uses: judge, in: [checked], out: review }",
+        "  gather: { type: action, uses: judge, in: [checked], out: review,"
+        ' with: { note: "{{each.checked}}" } }',
+    )
+    msgs = [i.message for i in validate_spec(parse_spec(bad))]
+    assert any("each.<input> only works in a step with for_each" in m for m in msgs)

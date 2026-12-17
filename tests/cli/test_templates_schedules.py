@@ -19,10 +19,11 @@ TEMPLATES = (
     "nightly-tests",
     "pr-review",
     "summarize-and-approve",
+    "team",
     "ticket-to-eod",
 )
 # coding pipelines: they validate once Claude Code is set up (a clean install: test_clean_install)
-NEEDS_CLAUDE_CODE = {"feature-factory", "ticket-to-eod"}
+NEEDS_CLAUDE_CODE = {"feature-factory", "team", "ticket-to-eod"}
 AS_SET_UP = [
     pytest.param(n, marks=pytest.mark.cli_harnesses) if n in NEEDS_CLAUDE_CODE else n
     for n in TEMPLATES

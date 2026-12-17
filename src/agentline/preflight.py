@@ -149,7 +149,7 @@ def _plain_list(labels: list[str]) -> str:
 @dataclass(frozen=True)
 class SetupIssue:
     """One thing to set up. `node` is the step (None: the pipeline's defaults); `kind` is
-    harness | program | model | key | mcp | integration; `message` and `fix` are plain
+    harness | program | model | key | mcp | integration | repository; `message` and `fix` are plain
     sentences; `detail` is the technical text (the validator's message, logs); `action` the
     machine-readable fix (module docstring)."""
 
@@ -705,6 +705,7 @@ def check(spec: Any, config: Config | None = None, registry: Any = None) -> list
         else:
             out += _integration_issues(n, registry)
         out += _values_issues(n, config)
+    out += _repo_issues(spec, config)
     seen_values = {(i.node, (i.action or {}).get("field")) for i in out if i.kind == "value"}
     out += [
         i
@@ -719,6 +720,26 @@ def check(spec: Any, config: Config | None = None, registry: Any = None) -> list
             if i.detail not in seen and i.kind in ("harness", "model")
         ]
     return out
+
+
+def _repo_issues(spec: Any, config: Config | None) -> list[SetupIssue]:
+    """A step with a code checkout needs a repository in agentline.toml: a run never checks
+    out one that isn't configured (`workspaces.base.select_repo`)."""
+    if config is None or config.repos:
+        return []
+    steps = [n.id for n in spec.nodes.values() if getattr(n, "workspace", None) is not None]
+    if not steps:
+        return []
+    return [
+        SetupIssue(
+            steps[0],
+            "repository",
+            f"Step {steps[0]} works on a copy of a code repository, and none is set up.",
+            "add the repository to agentline.toml: a [repos.<name>] section with"
+            ' remote = "<git URL or folder>" and default_branch = "main", then restart.',
+            "no [repos.*] in agentline.toml",
+        )
+    ]
 
 
 def status(issues: list[SetupIssue]) -> dict[str, Any]:

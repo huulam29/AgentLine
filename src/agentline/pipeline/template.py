@@ -79,6 +79,17 @@ def references(template: str) -> set[str]:
     return {m.group(1).rstrip("?").split(".")[0] for m in _ANY.finditer(template)}
 
 
+def each_references(template: str) -> set[str]:
+    """The input names a for_each template reads through `each`, e.g. {'build'} for
+    `{{each.build.summary}}`: a task's own entry of a list input."""
+    out = set()
+    for m in _ANY.finditer(template):
+        parts = m.group(1).rstrip("?").split(".")
+        if parts[0] == "each" and len(parts) > 1:
+            out.add(parts[1])
+    return out
+
+
 _GUARD = re.compile(r"\{\{#\s*([A-Za-z_][\w.]*)\?\s*\}\}[\s\S]*?\{\{/\s*\1\?\s*\}\}")
 
 

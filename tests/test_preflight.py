@@ -270,3 +270,22 @@ def test_claude_bin_env_names_the_program(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setenv("AGENTLINE_CLAUDE_BIN", str(stand_in))
     assert ai.program_of(profile, ai.KINDS["claude-code"]) == str(stand_in)
     assert ai.program_of(profile, ai.KINDS["codex"]) == "codex"
+
+
+def test_a_code_checkout_needs_a_configured_repository(tmp_path: Path) -> None:
+    from agentline.config import Config
+    from agentline.pipeline.spec import load_spec
+
+    team = load_spec(Path(__file__).parents[1] / "src/agentline/templates/team/pipeline.yaml")
+    bare = tmp_path / "bare.toml"
+    bare.write_text('[harnesses.claude-code]\nkind = "claude-code"\n', encoding="utf-8")
+    issues = [i for i in preflight.check(team, Config.load(bare)) if i.kind == "repository"]
+    assert [(i.node, i.message) for i in issues] == [
+        ("plan", "Step plan works on a copy of a code repository, and none is set up.")
+    ]
+    with_repo = tmp_path / "repo.toml"
+    with_repo.write_text(
+        bare.read_text(encoding="utf-8") + '[repos.app]\nremote = "/tmp/app.git"\n',
+        encoding="utf-8",
+    )
+    assert not [i for i in preflight.check(team, Config.load(with_repo)) if i.kind == "repository"]
