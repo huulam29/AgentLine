@@ -128,8 +128,22 @@ you decide.
 - Optionally add a **Comment**, then choose **Approve** or **Reject**.
 
 Reject is a normal answer, not a failure: the run stops there and shows **Rejected**, with who
-rejected it and your comment. It doesn't open a Problem or start any AI work. **Retry** on a
-rejected run asks for approval again.
+rejected it and your comment. It doesn't open a Problem or start any AI work.
+
+To get a better result, choose **Try again with this feedback** on the rejected run. It starts a
+new run with the same input, and the AI step reads your reason (you can edit it first). The
+rejected run stays as it was. A plain retry from the Chat or the CLI asks the same step again
+without changes.
+
+In your own pipelines, a prompt can use the feedback with an optional block, so a first run
+shows nothing:
+
+```text
+{{#payload.feedback?}}
+## Feedback on an earlier try
+{{payload.feedback}}
+{{/payload.feedback?}}
+```
 
 You can also approve from the run itself (**Waiting for your approval** on the run page) or
 from the notification.
@@ -155,6 +169,9 @@ to run, for example:
 - an **AI tool** it uses isn't added (such as Claude Code, which some templates need);
 - a **model** or the key for that model's provider isn't set;
 - a key for a connected service (Jira, GitHub, or a tool server) isn't set.
+- the pipeline still has a value to fill in: an example from a template (`change-me`), an
+  empty value a step needs, a folder that doesn't exist on this computer, or a program a step
+  runs that isn't installed.
 
 A pipeline that needs setup can't start yet. Nothing is lost and nothing is half-run.
 
@@ -166,13 +183,13 @@ Every missing item has a button that fixes it right there:
    - **Connect Jira**, **Connect GitHub**, **Connect OpenAI** and the like open a small form.
      Type the values (for Jira: your site address, like `https://yourteam.atlassian.net`, your
      account email and an API token; **Get one** links to where you make the token). Choose
-     **Test connection** to check them before saving, then **Save**. Keys are saved on this
+     **Test connection** to check them before saving, then **Save**. If the test failed, Save reads **Save anyway**. Keys are saved on this
      computer only, never in the pipeline.
    - **Add Claude Code** (or another AI tool) opens the Add an AI tool window.
    - **Install …** and **Sign in to Claude** show the one Terminal command to run, with
      **Copy**; run it, then choose **Check again**.
    - Other items open the right Settings page, or show the step in the editor so you can pick
-     another model or AI tool.
+     another model or AI tool, or type your own value (such as the folder of your project).
 3. After each fix the list checks again. When nothing is left it says **Ready**, and you can
    start the run. No restart is needed.
 

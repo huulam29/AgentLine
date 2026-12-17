@@ -289,7 +289,12 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
       </div>
       <p className={`small preflight-msg-line ${msg && !msg.ok ? "issue" : ""}`} role={msg && !msg.ok ? "alert" : "status"}>
         {msg?.text}
-        {after.warning && <> {after.warning}</>}
+        {after.warning && (
+          <>
+            {msg?.text && <br />}
+            <strong>{after.warning}</strong>
+          </>
+        )}
       </p>
     </form>
   );
