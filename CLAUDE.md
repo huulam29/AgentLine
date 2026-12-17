@@ -315,6 +315,12 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `SettingsLogic.swift` removed (73). `agents.program_of` is the one rule for the program a
   harness runs (`bin`, `$AGENTLINE_CLAUDE_BIN`, default). Tests needing Claude Code use the
   `claude_signed_in` fixture: CI has no `claude`. Docs: docs/phase-72.md, docs/phase-73.md.
+- Phase 74 (gaps from the spike-log comparison, `experiments/` is local only): a provider usage
+  limit (`errors.RateLimited`; claude-code's "resets 12:30am" via `runners.common.UsageLimited`)
+  waits until the reset with the same attempt (`Scheduler.wait_for_limit`, capped), also for
+  `for_each`; review signals count task attempts and limit waits; `rerun:` on a for_each node keeps
+  earlier iterations' results for items it doesn't name (spec 012; `each.<input>` deferred).
+  `docs/phase-74.md`.
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)
