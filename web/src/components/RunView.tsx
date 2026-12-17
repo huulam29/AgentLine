@@ -222,6 +222,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         <Status s={status} pill>
           {gates.length ? "Waiting for approval" : undefined}
         </Status>
+        {status === "limit-wait" && r.error && <span className="muted">{r.error}</span>}
         <span className="muted">
           cost {formatCost(r.cost_usd)}
           {r.budget_usd != null ? ` / ${formatCost(r.budget_usd)}` : ""}

@@ -25,6 +25,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **A run waiting for a usage limit no longer looks broken.** It shows "Waiting for usage limit"
+  and when it carries on by itself, in the app and in `agentline runs list` / `runs show`,
+  instead of "Retrying" or "failed". The run's history has a line saying so.
 - **A usage limit no longer ends a run.** When Claude Code says you've hit your session or
   weekly limit, the step now waits until the time the limit resets and then carries on,
   without using up its retries. Before, a run could stop within seconds and need a manual retry.

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { fieldLabel, harnessTitle, plainError, runName, runNumbers, statusWord } from "./words";
 
 describe("statusWord", () => {
+  it("names a usage-limit wait", () => {
+    expect(statusWord("limit-wait")).toBe("Waiting for usage limit");
+  });
   it("uses plain words", () => {
     expect(statusWord("dead")).toBe("Failed");
     expect(statusWord("needs-review")).toBe("Needs you");

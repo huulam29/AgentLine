@@ -3430,6 +3430,19 @@ button.ri-main:active:not(:disabled) {
   display: block;
   font-weight: 500;
 }
+/* a long run id or status word must not run into its neighbour */
+.list-item > .grow {
+  min-width: 0;
+}
+.list-item > .grow > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-item > .small.muted {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 
 /* a run's Result (components/RunResult.tsx) */
 .result {

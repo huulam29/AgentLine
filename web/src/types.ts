@@ -337,6 +337,8 @@ export interface Run {
   created_at: number;
   updated_at: number;
   terminal: boolean;
+  /** Only waiting for a provider's usage limit to reset; `error` says until when. */
+  limit_wait?: boolean;
 }
 
 export interface Execution {
@@ -345,6 +347,7 @@ export interface Execution {
   iteration: number;
   key: string;
   status: string;
+  limit_wait?: boolean;
   attempt: number;
   reclaims: number;
   cost_usd: number;

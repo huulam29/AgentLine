@@ -36,6 +36,33 @@ MAX_LIMIT_WAIT_S = 8 * 24 * 3600  # a weekly limit can reset up to 7 days later
 LIMIT_WAIT_SLACK_S = 60.0  # start a minute after the stated reset
 
 
+LIMIT_NOTE = "Waiting for the usage limit to reset"
+
+
+def limit_note(until: float, now: float) -> str:
+    """What a run waiting for a provider's usage limit says, in plain words."""
+    fmt = "%H:%M" if until - now < 20 * 3600 else "%Y-%m-%d %H:%M"
+    return f"{LIMIT_NOTE}. It carries on by itself at {time.strftime(fmt, time.localtime(until))}."
+
+
+def limit_wait_until(execs: list[Execution]) -> float | None:
+    """When a run whose steps are all backing off only for a usage limit carries on, else None.
+    A step that failed for any other reason since its last limit wait doesn't count."""
+    failed = [x for x in execs if x.status == E.FAILED]
+    if not failed:
+        return None
+    for x in failed:
+        until = x.detail.get("limit_until")
+        if until is None or x.next_attempt_at is None or abs(x.next_attempt_at - until) > 1e-6:
+            return None
+    return max(float(x.next_attempt_at or 0) for x in failed)
+
+
+def is_limit_wait(run: Run) -> bool:
+    """The run is only waiting for a usage limit to reset (shown instead of "failed")."""
+    return run.status == RunStatus.FAILED and (run.error or "").startswith(LIMIT_NOTE)
+
+
 @dataclass(frozen=True)
 class Fence:
     """What the caller believes the execution's state is. The write fails otherwise."""
@@ -201,7 +228,17 @@ class Scheduler:
             error=self.redactor.redact(f"{error} (waiting until {when}, attempt not used)"),
             next_attempt_at=at,
             lease_owner=None,
-            detail={**ex.detail, "limit_waits": waits},
+            detail={**ex.detail, "limit_waits": waits, "limit_until": at},
+        )
+        tx.add_journal(
+            ex.run_id,
+            "limit",
+            limit_note(at, now),
+            execution_id=ex.id,
+            node_id=ex.node_id,
+            iteration=ex.iteration,
+            detail={"until": at},
+            at=now,
         )
         log.warning("%s waits for a usage limit until %s", ex.key, when, extra=_log_ctx(ex))
         self.refresh_run(tx, ex.run_id)
@@ -514,15 +551,22 @@ class Scheduler:
         statuses = [ExecStatus(x.status) for x in execs]
         started = any(x.status not in (E.PENDING, E.READY) or x.attempt > 1 for x in execs)
         status = derive_run_status(statuses, started)
+        until = limit_wait_until(execs) if status == RunStatus.FAILED else None
+        note = limit_note(until, self.clock()) if until is not None else None
+        if status == run.status == RunStatus.FAILED and note != run.error:
+            tx.update_run(run_id, error=note)
         if status != run.status:
-            error = None
+            error = note
             if status == RunStatus.DEAD:
                 dead = [x for x in execs if x.status == E.DEAD]
                 error = "; ".join(f"{x.key}: {x.error}" for x in dead)
             elif status == RunStatus.REJECTED:  # "Rejected by <who>: <reason>", as said
                 error = "; ".join(str(x.error) for x in execs if x.status == E.REJECTED)
             tx.update_run(run_id, status=status, error=error)
-            log.info("run %s: %s -> %s", run_id, run.status, status, extra={"run_id": run_id})
+            why = f" ({note})" if note else ""
+            log.info(
+                "run %s: %s -> %s%s", run_id, run.status, status, why, extra={"run_id": run_id}
+            )
         return status
 
     def _run(self, tx: LedgerTx, run_id: str) -> Run:
