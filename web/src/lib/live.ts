@@ -36,8 +36,23 @@ export function toast(text: string, tone: Toast["tone"] = "done"): void {
   window.dispatchEvent(new CustomEvent<Toast>(TOAST_EVENT, { detail: { id: next++, text, tone } }));
 }
 
-/** The confirmation after a gate decision. */
-export function decisionToast(approve: boolean, runLabel: string, step?: string): string {
+/** The confirmation after a gate decision. `runStatus`: the run's status read after approving;
+ * the sentence about what happens next follows it (an approval of the last step ends the run),
+ * and is left out when it isn't known. */
+export function decisionToast(approve: boolean, runLabel: string, step?: string, runStatus?: string | null): string {
   const at = step ? ` at step ${step}` : "";
-  return approve ? `Approved ${runLabel}${at}. The run goes on.` : `Rejected ${runLabel}${at}. The run stopped.`;
+  if (!approve) return `Rejected ${runLabel}${at}. The run stopped.`;
+  if (!runStatus) return `Approved ${runLabel}${at}.`;
+  if (runStatus === "done") return `Approved ${runLabel}${at}. The run is done.`;
+  if (["dead", "cancelled", "rejected"].includes(runStatus)) return `Approved ${runLabel}${at}.`;
+  return `Approved ${runLabel}${at}. The run goes on.`;
+}
+
+/** The run's status after a decision, for decisionToast; null when it can't be read. */
+export async function statusAfter(read: () => Promise<{ run: { status: string } }>): Promise<string | null> {
+  try {
+    return (await read()).run.status;
+  } catch {
+    return null;
+  }
 }

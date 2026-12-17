@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, type Approval, type ApprovalDecision } from "../api";
 import { ago, decisionDetail, pipelineTitle, promptHasMore, promptSummary } from "../lib/approvals";
-import { decisionToast, onRunsChanged, runsChanged, toast } from "../lib/live";
+import { decisionToast, onRunsChanged, runsChanged, statusAfter, toast } from "../lib/live";
 import { loadAllRuns } from "../lib/runNames";
 import { formatTime } from "../lib/runs";
 import { runNumbers } from "../lib/words";
@@ -56,7 +56,8 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
     try {
       await (approve ? api.approve : api.reject)(a.run_id, a.node_id, (comments[a.execution_id] ?? "").trim());
       setGone((g) => new Set(g).add(a.execution_id));
-      toast(decisionToast(approve, label(a.pipeline, a.run_id)), approve ? "done" : "neutral");
+      const after = approve ? await statusAfter(() => api.run(a.run_id)) : null;
+      toast(decisionToast(approve, label(a.pipeline, a.run_id), undefined, after), approve ? "done" : "neutral");
       onChanged?.();
       runsChanged();
     } catch (e) {

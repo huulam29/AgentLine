@@ -220,3 +220,8 @@ export function takePendingReport(runId: string): ReportFormat | null {
   pending = null;
   return f;
 }
+
+/** The Insights page's first line (phase 72: the rejected runs counted, one article). */
+export function insightsIntro(days: number): string {
+  return `Finished runs (done, failed, rejected or stopped for review) started in the last ${days} days. Rate runs in the Run view: a "Not good" rating or a comment gets the run reviewed, and reviews propose fixes on the`;
+}

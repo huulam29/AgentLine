@@ -124,3 +124,10 @@ export function runSummary(detail: RunDetail): {
 export function canRetry(status: string | undefined): boolean {
   return status === "dead" || status === "needs-review";
 }
+
+/** How long the run view waits before reading its run again: every 2 s while it runs, every 10 s
+ * after it ended, so a retry or new attempt made elsewhere (Chat, CLI, a chat app) still shows
+ * (phase 72). */
+export function pollDelay(status: string): number {
+  return TERMINAL.has(status) ? 10_000 : 2_000;
+}

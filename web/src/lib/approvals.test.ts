@@ -27,6 +27,10 @@ describe("approval words", () => {
   });
   it("confirms a decision", () => {
     expect(decisionToast(false, "Summarize #2", "approve")).toBe("Rejected Summarize #2 at step approve. The run stopped.");
-    expect(decisionToast(true, "Summarize #2")).toBe("Approved Summarize #2. The run goes on.");
+    expect(decisionToast(true, "Summarize #2", undefined, "running")).toBe("Approved Summarize #2. The run goes on.");
+    // phase 72: never "goes on" for a run that already ended
+    expect(decisionToast(true, "Summarize #2", "approve", "done")).toBe("Approved Summarize #2 at step approve. The run is done.");
+    expect(decisionToast(true, "Summarize #2")).toBe("Approved Summarize #2.");
+    expect(decisionToast(true, "Summarize #2", undefined, "dead")).not.toMatch(/goes on/);
   });
 });

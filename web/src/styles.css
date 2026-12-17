@@ -3770,6 +3770,17 @@ button.ri-main:active:not(:disabled) {
   background: var(--surface-raised);
   color: var(--text-primary);
 }
+.banner-rejected {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.try-again {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  width: 100%;
+  max-width: 60ch;
+}
 .banner-neutral .icon,
 .result-rejected h3 .icon {
   color: var(--status-stopped);
