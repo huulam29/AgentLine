@@ -59,6 +59,10 @@ def main() -> int:
     elif mode == "error":
         result.update(subtype="error_max_turns", is_error=True, result="ran out of turns")
         code = 1
+    elif mode == "limit":  # what Claude Code 2.1 printed when a Pro session limit was hit
+        limit = "You've hit your session limit \u00b7 resets 12:30am (America/Chicago)"
+        result.update(is_error=True, num_turns=0, total_cost_usd=0.0, result=limit)
+        code = 1
     elif mode == "missing":
         result["result"] = (
             "Tried to run the migration test.\n"

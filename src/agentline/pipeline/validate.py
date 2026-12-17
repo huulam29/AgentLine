@@ -369,6 +369,14 @@ class _Validator:
                     n.line,
                     f"add {source!r} to 'in'",
                 )
+        if n.rerun:
+            source = n.rerun.split(".")[0]
+            if not n.for_each:
+                self.add(f"{p}.rerun", "rerun needs for_each", n.line,
+                         "add for_each, or remove rerun")  # fmt: skip
+            elif source not in available - {"item", "item_index"}:
+                self.add(f"{p}.rerun", f"rerun reads {source!r}, which isn't a declared input",
+                         n.line, f"add {source!r}? to 'in'")  # fmt: skip
         refs: set[str] = set(value_references(n.params))
         if n.prompt:
             refs |= references(n.prompt)

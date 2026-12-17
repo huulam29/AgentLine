@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from agentline.errors import BudgetExceeded, PermanentError
+from agentline.errors import BudgetExceeded, PermanentError, RateLimited
 from agentline.registry import Limits, RunRequest
 from agentline.runners import ClaudeCodeRunner, RunnerError
 from agentline.runners.claude_code import build_argv, map_tools
-from agentline.runners.common import run_process
+from agentline.runners.common import UsageLimited, run_process
 from tests.fakebin import fake_bin
 
 FAKE = Path(__file__).with_name("fake_claude.py")
@@ -117,6 +118,13 @@ def test_is_error_raises_with_cost(claude_bin: str, log: Path) -> None:
         run(request("mode:error", claude_bin))
     assert ei.value.cost_usd == pytest.approx(0.0123)
     assert ei.value.transcript
+
+
+def test_usage_limit_says_when_to_try_again(claude_bin: str, log: Path) -> None:
+    with pytest.raises(UsageLimited, match="session limit") as ei:
+        run(request("mode:limit", claude_bin))
+    assert isinstance(ei.value, RateLimited)  # the engine waits instead of spending an attempt
+    assert ei.value.resume_at > time.time()
 
 
 def test_garbage_output_is_retryable(claude_bin: str, log: Path) -> None:

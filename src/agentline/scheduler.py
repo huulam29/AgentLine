@@ -31,6 +31,10 @@ from agentline.states import (
 log = logging.getLogger("agentline.scheduler")
 E = ExecStatus
 
+MAX_LIMIT_WAITS = 12  # usage-limit waits per execution before it counts as a failed attempt
+MAX_LIMIT_WAIT_S = 8 * 24 * 3600  # a weekly limit can reset up to 7 days later
+LIMIT_WAIT_SLACK_S = 60.0  # start a minute after the stated reset
+
 
 @dataclass(frozen=True)
 class Fence:
@@ -176,6 +180,32 @@ class Scheduler:
         log.warning("%s %s: %s", ex.key, status, error, extra=_log_ctx(ex))
         self.refresh_run(tx, run.id)
         return status
+
+    def wait_for_limit(
+        self, tx: LedgerTx, ex: Execution, error: str, resume_at: float, *, fence: Fence
+    ) -> ExecStatus:
+        """A provider's usage limit stopped the step: try again after `resume_at` without
+        spending an attempt. Past MAX_LIMIT_WAITS waits, or a reset over MAX_LIMIT_WAIT_S
+        away, it fails like any retryable error."""
+        now = self.clock()
+        waits = int(ex.detail.get("limit_waits") or 0) + 1
+        if waits > MAX_LIMIT_WAITS or resume_at - now > MAX_LIMIT_WAIT_S:
+            return self.fail(tx, ex, error, retryable=True, fence=fence)
+        at = max(now, resume_at) + LIMIT_WAIT_SLACK_S
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
+        self._transition(
+            tx,
+            ex,
+            E.FAILED,
+            fence,
+            error=self.redactor.redact(f"{error} (waiting until {when}, attempt not used)"),
+            next_attempt_at=at,
+            lease_owner=None,
+            detail={**ex.detail, "limit_waits": waits},
+        )
+        log.warning("%s waits for a usage limit until %s", ex.key, when, extra=_log_ctx(ex))
+        self.refresh_run(tx, ex.run_id)
+        return E.FAILED
 
     def needs_review(
         self,

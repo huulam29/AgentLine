@@ -20,6 +20,7 @@ import json
 import os
 import secrets
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +29,13 @@ from agentline.mcp import claude_config as mcp_config
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.common import (
     RunnerError,
+    UsageLimited,
     base_env,
     child_env,
     detect_missing_tools,
     parse_json_text,
     run_process,
+    usage_limit_resume,
     workspace_exec,
 )
 
@@ -165,6 +168,9 @@ class ClaudeCodeRunner:
         data = parse_result(out)
         if data is None:
             tail = (err or out).strip()[-500:]
+            resume = usage_limit_resume(tail, time.time())
+            if resume is not None:
+                raise UsageLimited(f"claude-code hit a usage limit: {tail[-300:]}", resume)
             raise RunnerError(f"claude-code exited {code} without a JSON result: {tail}")
         result_text = str(data.get("result") or "")
         cost = float(data.get("total_cost_usd") or data.get("cost_usd") or 0.0)
@@ -181,6 +187,15 @@ class ClaudeCodeRunner:
         if missing:
             return RunResult(None, transcript, cost, missing_tools=missing, meta=meta)
         if data.get("is_error") or code != 0:
+            resume = usage_limit_resume(result_text or err, time.time())
+            if resume is not None:
+                raise UsageLimited(
+                    f"claude-code hit a usage limit: {(result_text or err).strip()[-300:]}",
+                    resume,
+                    cost_usd=cost,
+                    transcript=transcript,
+                    meta=meta,
+                )
             raise RunnerError(
                 f"claude-code reported an error ({data.get('subtype') or f'exit {code}'}): "
                 f"{result_text[-300:]}",

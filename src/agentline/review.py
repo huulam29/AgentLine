@@ -224,11 +224,17 @@ def signals(
                     if _empty(app.scheduler.artifacts.load(tx, x.result_ref)):
                         empty.append(x.node_id)
         recent = [r for r in tx.list_runs(None, 400) if r.flow == run.flow and r.id != run.id]
+        tasks = tx.list_tasks(run_id)
     retries = [
         {"node": x.node_id, "iteration": x.iteration, "attempts": x.attempt}
         for x in execs
         if x.attempt > 1
+    ] + [  # a for_each task's own attempts (a manual retry of the node does not reset them)
+        {"node": t.node_id, "iteration": t.iteration, "attempts": t.attempts, "task": t.idx}
+        for t in tasks
+        if t.attempts > 1
     ]
+    limit_waits = sum(int(x.detail.get("limit_waits") or 0) for x in execs)
     rejections = [
         {"node": x.node_id, "iteration": x.iteration, "comment": str(x.error or "")[:500]}
         for x in execs
@@ -251,6 +257,7 @@ def signals(
         "loops": loops,
         "retries": retries,
         "manual_retries": sum(1 for j in journal if j.kind == "retry"),
+        "limit_waits": limit_waits,
         "gate_rejections": rejections,
         "needs_review": needs_review,
         "empty": sorted(set(empty)),
@@ -307,7 +314,10 @@ def signal_lines(sig: dict[str, Any]) -> list[str]:
     for x in sig["gate_rejections"]:
         out.append(f"gate {x['node']} rejected" + (f": {x['comment']}" if x["comment"] else ""))
     for x in sig["retries"]:
-        out.append(f"{x['node']} (iteration {x['iteration']}) took {x['attempts']} attempts")
+        what = f"{x['node']} task {x['task']}" if "task" in x else x["node"]
+        out.append(f"{what} (iteration {x['iteration']}) took {x['attempts']} attempts")
+    if sig.get("limit_waits"):
+        out.append(f"waited {sig['limit_waits']} time(s) for a usage limit to reset")
     if sig["manual_retries"]:
         out.append(f"retried by hand {sig['manual_retries']} time(s)")
     for n in sig["needs_review"]:

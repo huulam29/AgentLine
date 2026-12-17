@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from agentline.pipeline import build_pipeline, parse_spec
 from agentline.pipeline.spec import SpecError
 from agentline.pipeline.validate import validate_spec
 from agentline.registry import ActionCall, Registry, RunRequest, RunResult
+from agentline.runners.common import UsageLimited
 from agentline.runners.function import FunctionRunner
 
 SPEC = """\
@@ -34,7 +36,9 @@ edges:
 """
 
 
-def make(tmp_path: Path, flaky: set[int]) -> tuple[App, dict[str, Any]]:
+def make(
+    tmp_path: Path, flaky: set[int], limited: set[int] | None = None
+) -> tuple[App, dict[str, Any]]:
     seen: dict[str, Any] = {"prompts": [], "peak": 0, "live": 0, "calls": {}}
     reg = Registry()
 
@@ -54,6 +58,9 @@ def make(tmp_path: Path, flaky: set[int]) -> tuple[App, dict[str, Any]]:
         seen["prompts"].append(req.prompt)
         idx = int(req.prompt.split("(")[1].rstrip(")"))
         seen["calls"][idx] = seen["calls"].get(idx, 0) + 1
+        if limited and idx in limited:
+            limited.discard(idx)  # stopped once by a usage limit that has already reset
+            raise UsageLimited("You've hit your session limit", time.time())
         if idx in flaky:
             flaky.discard(idx)  # fails once
             raise RuntimeError(f"step {idx} broke")
@@ -186,3 +193,41 @@ edges:
     assert not any(secret in w for w in written)
     assert "[REDACTED:FAKE_TOKEN]" in str(tasks[0].result)
     assert "[REDACTED:FAKE_TOKEN]" in str(tasks[1].error)
+
+
+def test_usage_limit_waits_keeps_done_tasks_and_the_review_sees_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import review, scheduler
+
+    monkeypatch.setattr(scheduler, "LIMIT_WAIT_SLACK_S", 0.0)
+    app, seen = make(tmp_path, flaky=set(), limited={1, 3})
+    sub = app.submit_sync("fan", {})
+    drain(app)
+    assert app.get_run(sub.run_id).status == "done"  # type: ignore[union-attr]
+    assert seen["calls"] == {0: 1, 1: 2, 2: 1, 3: 2, 4: 1}  # only the limited tasks ran again
+    work = next(x for x in app.executions(sub.run_id) if x.node_id == "work")
+    assert work.attempt == 1 and work.detail["limit_waits"] == 1  # max_attempts 2 untouched
+    sig = review.signals(app, sub.run_id, spike=False)
+    assert sig is not None
+    assert {(x["node"], x.get("task"), x["attempts"]) for x in sig["retries"]} == {
+        ("work", 1, 2),
+        ("work", 3, 2),
+    }
+    lines = review.signal_lines(sig)
+    assert "work task 1 (iteration 1) took 2 attempts" in lines
+    assert "waited 1 time(s) for a usage limit to reset" in lines
+
+
+def test_a_real_failure_next_to_a_limit_spends_an_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import scheduler
+
+    monkeypatch.setattr(scheduler, "LIMIT_WAIT_SLACK_S", 0.0)
+    app, _ = make(tmp_path, flaky={2}, limited={1})
+    sub = app.submit_sync("fan", {})
+    drain(app)
+    assert app.get_run(sub.run_id).status == "done"  # type: ignore[union-attr]
+    work = next(x for x in app.executions(sub.run_id) if x.node_id == "work")
+    assert work.attempt == 2 and not work.detail.get("limit_waits")

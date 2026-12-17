@@ -12,7 +12,7 @@ from typing import Any
 from agentline.agents import choose, resolve
 from agentline.config import Config
 from agentline.context import StepContext
-from agentline.errors import NeedsReview, PermanentError, ValidationError
+from agentline.errors import NeedsReview, PermanentError, RateLimited, ValidationError
 from agentline.graph import DEFAULT_WHEN, EdgeDef, Graph, Handler, NodeDef
 from agentline.pipeline import schema as jsonschema
 from agentline.pipeline.spec import DefaultsSpec, NodeSpec, PipelineSpec
@@ -133,8 +133,10 @@ async def fan_out(
     old = {
         t.idx: t for t in await asyncio.to_thread(db, lambda tx: tx.list_tasks(ex.run_id, ex.id))
     }
+    keep = await _kept(ctx, n, context, items, db)
     results: list[Any] = [None] * len(items)
     failed: list[tuple[int, str]] = []
+    limited: list[float] = []  # reset times of tasks stopped by a usage limit
     sem = asyncio.Semaphore(max(1, n.max_parallel))
 
     def journal(tx: Any, idx: int, message: str, detail: dict[str, Any] | None = None) -> None:
@@ -145,6 +147,18 @@ async def fan_out(
         prev = old.get(idx)
         if prev is not None and prev.status == "done":
             results[idx] = prev.result
+            return
+        if (was := keep.get(idx)) is not None:
+            rec = TaskRecord(ex.id, idx, ex.run_id, ex.node_id, ex.iteration, "done",
+                             attempts=0, item=was.item, result=was.result,
+                             started_at=time.time(), finished_at=time.time())  # fmt: skip
+
+            def kept(tx: Any) -> None:
+                tx.put_task(rec)
+                journal(tx, idx, f"task {idx} kept from iteration {was.iteration}")
+
+            await asyncio.to_thread(db, kept)
+            results[idx] = was.result
             return
         async with sem:
             rec = TaskRecord(ex.id, idx, ex.run_id, ex.node_id, ex.iteration, "running",
@@ -176,6 +190,8 @@ async def fan_out(
 
                 await asyncio.to_thread(db, fail)
                 failed.append((idx, rec.error))
+                if isinstance(e, RateLimited):
+                    limited.append(e.resume_at)
                 return
             out = clean(out)  # successors see the redacted value anyway
             rec.status, rec.result, rec.finished_at = "done", out, time.time()
@@ -189,10 +205,55 @@ async def fan_out(
 
     await asyncio.gather(*(task(i, item) for i, item in enumerate(items)))
     ctx.notes["tasks"] = {"total": len(items), "failed": len(failed)}
+    if failed and len(limited) == len(failed):  # only limits: wait, the finished tasks stay done
+        raise RateLimited(
+            f"{len(failed)} of {len(items)} tasks hit a usage limit ({failed[0][1][:200]})",
+            max(limited),
+        )
     if failed:
         first = "; ".join(f"task {i}: {err[:200]}" for i, err in sorted(failed)[:3])
         raise RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")
     return results
+
+
+async def _kept(
+    ctx: StepContext,
+    n: NodeSpec,
+    context: dict[str, Any],
+    items: list[Any],
+    db: Callable[[Callable[[Any], Any]], Any],
+) -> dict[int, Any]:
+    """`rerun:` on a loop back: the earlier task records to keep, by index. A task is kept when
+    an earlier iteration finished the same item and `rerun` doesn't name it: text names an
+    item's `id`, a number its position. No `rerun` value (the first round): keep nothing."""
+    ex = ctx.execution
+    if not n.rerun or ex.iteration <= 1:
+        return {}
+    try:
+        redo = lookup(context, n.rerun)
+    except TemplateError:
+        return {}
+    if redo is MISSING or redo is None:
+        return {}
+    entries = list(redo) if isinstance(redo, (dict, list, tuple, set)) else [redo]
+    positions = {e for e in entries if isinstance(e, int) and not isinstance(e, bool)}
+    ids = {str(e) for e in entries if not (isinstance(e, int) and not isinstance(e, bool))}
+    earlier = await asyncio.to_thread(db, lambda tx: tx.list_tasks(ex.run_id))
+    latest: dict[int, Any] = {}
+    for t in earlier:
+        mine = t.node_id == ex.node_id and t.iteration < ex.iteration and t.status == "done"
+        if mine and (t.idx not in latest or t.iteration > latest[t.idx].iteration):
+            latest[t.idx] = t
+    clean = ctx.app.redactor.redact_value
+    out: dict[int, Any] = {}
+    for idx, item in enumerate(items):
+        prev = latest.get(idx)
+        if prev is None or prev.item != clean(item) or idx in positions:
+            continue
+        if isinstance(item, dict) and "id" in item and str(item["id"]) in ids:
+            continue
+        out[idx] = prev
+    return out
 
 
 def _mcp_servers(n: NodeSpec, config: Config | None) -> dict[str, Any]:
