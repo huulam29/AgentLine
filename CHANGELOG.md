@@ -28,6 +28,11 @@ All notable changes to agentline are listed here. The format follows
 
 ### Changed
 
+- **OpenRouter no longer defaults to a free model.** Free models are rate-limited and often
+  fail, so setup now picks Claude Haiku through OpenRouter (`haiku-openrouter`), a reliable
+  low-cost model. Add models lists the recommended model first and free ones last, labelled
+  "free, may be slow or rate-limited". You can still choose a free model yourself.
+
 - **You see what you approve.** The approval banner shows the whole output of the step before
   it (every field, in the order the step lists them), folded with "Show all" when it is long.
 - **Approve and Reject confirm right away.** A message at the bottom says what happened, and the
@@ -69,6 +74,11 @@ All notable changes to agentline are listed here. The format follows
   `agentline serve`. They explain how to open an unsigned copy someone else built.
 
 ### Fixed
+
+- **A crafted backup can no longer start a second restore.** Restore skips the parts of a data
+  folder that belong to a running engine (a waiting restore, locks, checkouts) and refuses a
+  backup that would unpack to too many files or too much data, so a malicious .zip can't fill
+  your disk. Two restores in the same second keep both safety copies.
 
 - Opening the sign-in link in a tab that already shows the app now signs you in.
 - The Start dialog's text box is announced as "Input", and its error is tied to it.
