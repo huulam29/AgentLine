@@ -47,6 +47,12 @@ log = logging.getLogger("agentline.runchat")
 INTAKE_ACTIONS = ("ask", "handoff", "cancel")
 RUN_ACTIONS = ("approve", "reject", "retry", "cancel")
 LOOP_INTERVAL = 1.0
+RUN_END_NOTES = {  # plain words (agentline.words), never "dead"
+    "done": "The run is done.",
+    "dead": "The run failed.",
+    "rejected": "The run was rejected.",
+    "cancelled": "The run was cancelled.",
+}
 NOTE_EXPLAIN = ("failed", "needs-review", "gate", "done", "dead")  # notes the agent explains
 MAX_THREAD = 60  # messages the prompt carries (older ones are summarized by count)
 
@@ -499,7 +505,7 @@ def _notes_due(
             out.append((key, "gate", text))
     if run.status in ("done", "dead", "rejected", "cancelled"):
         key = f"run:{run.status}:{run.updated_at}"
-        out.append((key, run.status, f"The run is {run.status}."))
+        out.append((key, run.status, RUN_END_NOTES.get(run.status, f"The run is {run.status}.")))
     return [o for o in out if o[0] not in posted]
 
 

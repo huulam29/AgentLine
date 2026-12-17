@@ -147,7 +147,7 @@ def test_loop_reports_failure_and_retry_card(
         asyncio.run(loop.step())
         msgs = runchat.thread(app, run)
         assert [m.role for m in msgs] == ["user", "agent", "system", "system", "agent"]
-        assert msgs[2].text.startswith("work failed") and msgs[3].text == "The run is dead."
+        assert msgs[2].text.startswith("work failed") and msgs[3].text == "The run failed."
         assert "work (action, iteration 1): dead" in st.requests[1]["messages"][-1]["content"]
         card = msgs[4].detail["actions"][0]
         assert card == {"type": "retry", "node": "work", "comment": "flaky", "state": "proposed"}

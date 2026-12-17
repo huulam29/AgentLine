@@ -7,7 +7,7 @@ import { ApiError, api } from "../api";
 import { SETTINGS_CHANGED_EVENT } from "../lib/ai";
 import { copyText } from "../lib/clipboard";
 import { INSTALL_COMMANDS } from "../lib/models";
-import { canSave, fieldProblems, fixButtonLabel, recheckSummary, settingsHref, valuesToSave } from "../lib/setupFix";
+import { canSave, editorFixText, fieldProblems, saveAfterTest, fixButtonLabel, recheckSummary, settingsHref, valuesToSave } from "../lib/setupFix";
 import type { HarnessPreset, PreflightIssue, PreflightStatus, SetupAction, SetupField } from "../types";
 import { AddHarnessDialog } from "./AddHarness";
 import { Status } from "./Icon";
@@ -158,7 +158,7 @@ export function FixPanel({ action, ctx, onClose }: { action: SetupAction | null;
     const node = action.node;
     body = (
       <>
-        <p className="small">{node ? `Select the step "${node}" and change it in the inspector.` : "Change the pipeline's defaults in the inspector."}</p>
+        <p className="small">{editorFixText(action)}</p>
         <div className="row">
           {ctx.onPickNode && node ? (
             <button type="button" onClick={() => ctx.onPickNode?.(node)}>
@@ -218,6 +218,8 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<"save" | "test" | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tested, setTested] = useState<"ok" | "failed" | null>(null);
+  const after = saveAfterTest(tested);
   const problems = fieldProblems(action.fields, values);
   const ready = canSave(action.fields, values);
   const save = async () => {
@@ -241,8 +243,10 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
     setMsg(null);
     try {
       const r = await api.connectionTest(action.test, valuesToSave(action.fields, values));
+      setTested(r.ok ? "ok" : "failed");
       setMsg(r.ok ? { ok: true, text: r.message ?? "It works." } : { ok: false, text: r.error ?? "It didn't work." });
     } catch (e) {
+      setTested("failed");
       setMsg({ ok: false, text: errText(e) });
     } finally {
       setBusy(null);
@@ -258,12 +262,21 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
     >
       <strong>{action.title}</strong>
       {action.fields.map((f) => (
-        <FieldInput key={f.name} field={f} value={values[f.name] ?? ""} problem={problems[f.name]} onChange={(v) => setValues((o) => ({ ...o, [f.name]: v }))} />
+        <FieldInput
+          key={f.name}
+          field={f}
+          value={values[f.name] ?? ""}
+          problem={problems[f.name]}
+          onChange={(v) => {
+            setValues((o) => ({ ...o, [f.name]: v }));
+            setTested(null);
+          }}
+        />
       ))}
       <p className="small muted">Saved on this computer in the secrets file, never in the pipeline or the settings file.</p>
       <div className="row">
         <button type="submit" className="primary" disabled={!ready || busy !== null}>
-          {busy === "save" ? "Saving…" : "Save"}
+          {busy === "save" ? "Saving…" : after.label}
         </button>
         {action.test && (
           <button type="button" onClick={() => void test()} disabled={busy !== null || Object.keys(problems).length > 0}>
@@ -274,11 +287,15 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
           Cancel
         </button>
       </div>
-      {msg && (
-        <p className={msg.ok ? "small" : "small issue"} role={msg.ok ? "status" : "alert"}>
-          {msg.text}
-        </p>
-      )}
+      <p className={`small preflight-msg-line ${msg && !msg.ok ? "issue" : ""}`} role={msg && !msg.ok ? "alert" : "status"}>
+        {msg?.text}
+        {after.warning && (
+          <>
+            {msg?.text && <br />}
+            <strong>{after.warning}</strong>
+          </>
+        )}
+      </p>
     </form>
   );
 }

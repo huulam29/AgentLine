@@ -10,11 +10,15 @@ import {
   latestTriage,
   reportLine,
   triageReply,
+  autoTriageOn,
+  triageIntro,
   triageStatus,
   verdictHelp,
   type GithubStatus,
   type TriageRecord,
 } from "../lib/triage";
+import { jobsApi } from "../lib/jobs";
+import { settingsHref } from "../lib/setupFix";
 import { ActionCard, deps } from "./Assistant";
 import { panels } from "./Chrome";
 import { Status } from "./Icon";
@@ -81,6 +85,19 @@ export function TriagePanel({
   onRunChanged?: () => void;
 }) {
   const rec = latestTriage(records, node);
+  const failed = FAILED.has(status ?? "");
+  const [auto, setAuto] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (rec || !failed) return;
+    let live = true;
+    jobsApi
+      .settings()
+      .then((b) => live && setAuto(autoTriageOn(b)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [rec, failed]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<"" | "copied" | "failed">("");
@@ -104,20 +121,24 @@ export function TriagePanel({
   };
 
   if (!rec) {
-    if (!canTriage(status) && !FAILED.has(status ?? "")) return null;
+    if (!canTriage(status) && !failed) return null;
+    const intro = triageIntro(failed, auto);
     return (
       <section className="triage" aria-label="Triage">
         <div className="triage-head">
           <h4>Triage</h4>
-          <button type="button" disabled={busy} onClick={() => void again()} title="Ask the Chat whose fault this is and what to change">
-            {busy ? "Triaging…" : "Triage"}
-          </button>
         </div>
-        <p className="small muted">
-          {FAILED.has(status ?? "")
-            ? "New failures are triaged automatically. Triage counts against the run's budget."
-            : "Does the result look wrong? Triage finds out whose fault it is and proposes a fix."}
-        </p>
+        <p className="small muted">{intro.text}</p>
+        <div className="row triage-buttons">
+          <button type="button" disabled={busy} onClick={() => void again()} title="Ask the Chat's AI whose fault this is and what to change">
+            {busy ? "Triaging…" : intro.button}
+          </button>
+          {intro.offerTurnOn && (
+            <a className="small" href={settingsHref("general")}>
+              Turn on automatic triage
+            </a>
+          )}
+        </div>
         {error && <p className="issue small">{error}</p>}
       </section>
     );

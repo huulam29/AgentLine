@@ -1,4 +1,6 @@
 # Run the test suite every night; when it fails, comment on a Jira issue with the output.
+# Before it can run, fill in the two values marked "change me" (the editor's Needs setup list
+# shows them): the folder of the repo to test and the Jira issue to comment on.
 version: 1
 name: nightly-tests
 description: Runs the test suite on a schedule and comments on a Jira issue when it fails
@@ -14,7 +16,7 @@ nodes:
     uses: shell.run
     description: Run the tests. Their output goes to stderr; stdout is only the verdict.
     with:
-      cwd: /srv/checkouts/app   # change me: a checkout of the repo to test
+      cwd: change-me            # change me: the folder of your copy of the repo, e.g. ~/code/app
       cmd: "make test >&2 && printf passed || printf failed"
       timeout: 3600
       idempotent: true          # safe to run again after a crash
@@ -30,7 +32,7 @@ nodes:
     uses: jira.comment
     in: [tests]
     with:
-      key: OPS-1                # change me: the issue that collects nightly failures
+      key: CHANGE-ME            # change me: the Jira issue that collects failures, e.g. OPS-1
       body: "Nightly tests failed (scheduled for {{payload.scheduled_for}}).\n\n{{tests.stderr_tail}}"
 
   passed:

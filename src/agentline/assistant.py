@@ -77,6 +77,7 @@ ACTION_TYPES = (
     "start_run",
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
     "retry",
+    "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
     "gate",
     # problems and costs
     "issue",
@@ -185,9 +186,12 @@ gate, delete or restart unless they asked.
 RUNS: a failed run (dead / needs-review) can be retried as a whole or one node at a time with
 a `retry` action; a for_each node then reruns only its failed tasks. Fix the cause first
 (propose the pipeline / setting change) when the failure shows one. A `rejected` run is not a
-failure: a person said no at an approval step (its error says who and why); retrying it asks
-again. When automatic triage is on, failed runs are triaged (TRIAGE in LIVE STATE:
-ai-instruction, infrastructure or external, with its proposals); a `triage` action triages one.
+failure: a person said no at an approval step (its error says who and why). To do better,
+propose `try_again`: a NEW run with the same input plus the reason as `feedback`, which the
+pipeline's prompts read as {{#payload.feedback?}}...{{payload.feedback}}...{{/payload.feedback?}}.
+A plain `retry` of a rejected run asks the same step again without changes. When automatic
+triage is on, failed runs are triaged (TRIAGE in LIVE STATE: ai-instruction, infrastructure or
+external, with its proposals); a `triage` action triages one.
 
 BACKGROUND AI: automatic triage, reviews, probes and the effect advisor run one at a time in a
 queue (BACKGROUND AI in LIVE STATE) with a daily budget (`background` action; 0 turns paid
@@ -222,6 +226,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "key", "name": "OPENROUTER_API_KEY", "why": "..."},
     {"type": "fetch_skills", "why": "the skill library isn't downloaded yet"},
     {"type": "retry", "run": "<run id>", "node": "<node id, optional>", "why": "..."},
+    {"type": "try_again", "run": "<a rejected run id>", "feedback": "<optional; default: the
+     rejection's reason>", "why": "..."},
     {"type": "skill", "name": "our-conventions", "description": "one line: when to use it",
      "body": "markdown instructions", "why": "..."},
     {"type": "pipeline", "path": "<folder>/pipeline.yaml", "summary": "...",
@@ -1193,6 +1199,11 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         return [] if isinstance(text, str) and text.strip() else ["what's the message?"]
     if kind == "retry":
         return [] if _RUN.match(str(a.get("run") or "")) else ["bad run id"]
+    if kind == "try_again":
+        if not _RUN.match(str(a.get("run") or "")):
+            return ["bad run id"]
+        fb = a.get("feedback")
+        return [] if fb is None or isinstance(fb, str) else ["feedback must be text"]
     if kind == "gate":
         run, node = str(a.get("run") or ""), str(a.get("node") or "")
         if not _RUN.match(run) or not node:
@@ -1447,6 +1458,7 @@ def title(a: dict[str, Any]) -> str:
         "start_run": f"start {a.get('pipeline')}",
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
+        "try_again": f"try run {a.get('run')} again with feedback",
         "gate": f"{a.get('decision')} {a.get('node')} in run {a.get('run')}",
         "issue": f"update issue #{a.get('number')}",
         "incident": {"clear": "delete crash reports", "seen": "mark a crash report seen"}.get(

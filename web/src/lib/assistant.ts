@@ -20,6 +20,7 @@ export type KeyAction = { type: "key"; name: string } & Why;
 export type FetchSkillsAction = { type: "fetch_skills" } & Why;
 export type SkillAction = { type: "skill"; name: string; description?: string; body: string } & Why;
 export type RetryAction = { type: "retry"; run: string; node?: string } & Why;
+export type TryAgainAction = { type: "try_again"; run: string; feedback?: string } & Why;
 export type PipelineAction = {
   type: "pipeline";
   path: string;
@@ -104,6 +105,7 @@ export type AssistantAction = (
   | PipelineAction
   | SkillAction
   | RetryAction
+  | TryAgainAction
   | MoreAction
 ) & {
   issues: string[];
@@ -222,6 +224,8 @@ export function actionTitle(a: AssistantAction): string {
       return `Message run ${a.run}`;
     case "retry":
       return `Retry run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
+    case "try_again":
+      return `Try run ${a.run} again with feedback`;
     case "gate":
       return `${a.decision === "approve" ? "Approve" : "Reject"} ${a.node} in run ${a.run}`;
     case "issue":
@@ -455,6 +459,7 @@ export interface ApplyDeps {
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
+  tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
   approve(run: string, node: string, comment: string): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
   updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
@@ -663,6 +668,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "retry": {
       const r = await deps.retryRun(a.run, a.node);
       return { run: a.run, result: `Retried ${r.retried} step${r.retried === 1 ? "" : "s"}` };
+    }
+    case "try_again": {
+      const r = await deps.tryAgain(a.run, a.feedback);
+      return { run: r.run_id, result: `Started a new run with the feedback: ${r.feedback}` };
     }
     case "gate":
       await (a.decision === "approve" ? deps.approve : deps.reject)(a.run, a.node, a.comment ?? "");

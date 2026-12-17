@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
 import {
+  canTryAgain,
+  tryAgainError,
   gateInputs,
   orderFields,
   rejectionOf,
@@ -198,5 +200,19 @@ describe("orderFields", () => {
     ]);
     expect(Object.keys(orderFields(stored, []) as object)).toEqual(["title", "summary", "actions", "key_points"]);
     expect(orderFields("text", ["x"])).toBe("text");
+  });
+});
+
+describe("try again with feedback (phase 72)", () => {
+  it("is offered on rejected runs only", () => {
+    expect(canTryAgain("rejected")).toBe(true);
+    expect(canTryAgain("dead")).toBe(false);
+    expect(canTryAgain("done")).toBe(false);
+  });
+  it("says what to set up when the start is refused", () => {
+    expect(tryAgainError(409, { detail: { message: "x needs setup before it can run." } }, "m")).toBe(
+      "x needs setup before it can run. Open the pipeline to set it up.",
+    );
+    expect(tryAgainError(409, { detail: "run r1 is done, not rejected" }, "run r1 is done")).toBe("run r1 is done");
   });
 });

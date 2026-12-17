@@ -72,3 +72,18 @@ export function fixButtonLabel(a: SetupAction | null | undefined): string {
       return "Check again";
   }
 }
+
+/** What an `editor` fix asks for: which step, and which of its values when the engine named one. */
+export function editorFixText(a: { node: string | null; field?: string }): string {
+  if (!a.node) return "Change the pipeline's defaults in the inspector.";
+  return a.field
+    ? `Select the step "${a.node}" and change ${a.field} in the inspector, then check again.`
+    : `Select the step "${a.node}" and change it in the inspector.`;
+}
+
+/** The Save button after a connection test (phase 72): a failed test turns Save into
+ * "Save anyway" with a warning, so nothing that didn't connect is saved by accident. */
+export function saveAfterTest(test: "ok" | "failed" | null): { label: string; warning: string | null } {
+  if (test === "failed") return { label: "Save anyway", warning: "The connection test failed. Save anyway?" };
+  return { label: "Save", warning: null };
+}

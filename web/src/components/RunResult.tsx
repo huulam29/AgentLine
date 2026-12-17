@@ -16,7 +16,7 @@ import {
   valueToText,
   type WaitingGate,
 } from "../lib/result";
-import { decisionToast, runsChanged, toast } from "../lib/live";
+import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
 import { fieldLabel } from "../lib/words";
 import type { ArtifactValue, RunDetail } from "../types";
 import { Icon } from "./Icon";
@@ -231,7 +231,8 @@ export function GateDecision({
       await (approve ? api.approve : api.reject)(runId, gate.node, comment.trim());
       setComment("");
       setDecided(true);
-      toast(decisionToast(approve, runLabel ?? "the run", gate.node), approve ? "done" : "neutral");
+      const after = approve ? await statusAfter(() => api.run(runId)) : null;
+      toast(decisionToast(approve, runLabel ?? "the run", gate.node, after), approve ? "done" : "neutral");
       runsChanged();
       onDone();
     } catch (e) {

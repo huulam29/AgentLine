@@ -206,3 +206,19 @@ export function orderFields(value: unknown, order: string[]): unknown {
   for (const k of Object.keys(obj)) if (!(k in out)) out[k] = obj[k];
   return out;
 }
+
+/** Whether a run can be tried again with feedback: only a run a person rejected (an older run
+ * that recorded the rejection as `dead` can't: the engine refuses it). */
+export function canTryAgain(status: string): boolean {
+  return status === "rejected";
+}
+
+/** The message when Try again is refused: the setup message for a 409 from preflight, else the
+ * server's words. */
+export function tryAgainError(status: number, body: unknown, message: string): string {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  if (status === 409 && detail && typeof detail === "object" && "message" in detail) {
+    return `${String((detail as { message: unknown }).message)} Open the pipeline to set it up.`;
+  }
+  return message;
+}

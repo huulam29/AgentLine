@@ -8,7 +8,12 @@ Whether it can *run here* depends on this machine's settings, and that is checke
   Claude login signed in, a local server answering);
 - LLM routers' models, the same way;
 - the MCP servers a step names exist, and their `${KEY}`s are set;
-- the integrations a step's action or wait reads (Jira, GitHub) have their settings.
+- the integrations a step's action or wait reads (Jira, GitHub) have their settings;
+- the pipeline's own values are filled in (phase 72, kind `value`): no example values left from
+  a template (`change-me`, or a `# change me` line still holding the template's example), no
+  required `with:` value left empty, a shell step's folder (`cwd`) exists on this computer, the
+  program a shell step runs is installed (kind `program`), and the environment an `env.deploy`
+  / `env.test` step names is in agentline.toml.
 
 A pipeline that fails only here loads, lists, opens in the editor and dry-runs; it carries a
 `setup` status (`ready` or `needs_setup` with issues `{node, kind, message, fix, action}`,
@@ -23,7 +28,8 @@ sentences for someone who isn't a developer). `action` is the machine-readable f
   check again.
 - `{kind: "install", harness, label}`: the program's install command, then check again.
 - `{kind: "settings", tab, label}`: a Settings page (`#/settings?tab=...`).
-- `{kind: "editor", node, label}`: pick something for the step in the editor.
+- `{kind: "editor", node, label, field?}`: pick or type something for the step in the editor
+  (`field`: the `with:` value to change).
 - `{kind: "check", label}`: start something on this computer, then check again.
 
 Starting a run checks first: interactive starts (API, CLI, chat apps, the Chat) are refused
@@ -36,10 +42,13 @@ from __future__ import annotations
 
 import logging
 import os
+import re
+import shlex
 import shutil
 import time
 from dataclasses import dataclass
 from dataclasses import field as field_
+from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
@@ -455,6 +464,234 @@ def _integration_issues(n: Any, registry: Any) -> list[SetupIssue]:
     return []
 
 
+# -- the pipeline's own values (phase 72) ------------------------------------------------------
+PLACEHOLDER = re.compile(r"\bchange[-_ ]?me\b", re.I)
+# Example values older packaged templates shipped on a `# change me` line (nightly-tests had
+# `key: OPS-1`): still the example while that note is there.
+TEMPLATE_EXAMPLES = frozenset({"OPS-1", "/srv/checkouts/app"})
+_CHANGE_ME_LINE = re.compile(r"^\s*-?\s*([\w.-]+):\s*(.*?)\s+#\s*change[-_ ]?me\b", re.I)
+# `with:` values an action can't do without, when the step writes them empty.
+REQUIRED_WITH = {
+    "shell.run": ("cmd",),
+    "jira.comment": ("key", "body"),
+    "jira.get_ticket": ("key",),
+    "env.deploy": ("env",),
+    "env.test": ("env",),
+}
+SHELL_BUILTINS = frozenset(
+    [
+        "echo",
+        "printf",
+        "cd",
+        "test",
+        "true",
+        "false",
+        "exit",
+        "export",
+        "set",
+        "unset",
+        "read",
+        "eval",
+        "exec",
+        "source",
+        ".",
+        ":",
+        "[",
+        "[[",
+        "if",
+        "for",
+        "while",
+        "case",
+        "until",
+        "do",
+        "then",
+        "else",
+        "fi",
+        "done",
+        "esac",
+        "time",
+        "command",
+        "type",
+        "wait",
+        "trap",
+        "shift",
+        "return",
+        "break",
+        "continue",
+        "local",
+        "cmd",
+        "call",
+        "start",
+        "ver",
+        "dir",
+        "copy",
+        "del",
+    ]
+)
+
+
+def _value_issue(node: str, param: str, message: str, fix: str, detail: str) -> SetupIssue:
+    return SetupIssue(
+        node,
+        "value",
+        message,
+        fix,
+        detail,
+        {"kind": "editor", "node": node, "label": f"Change {param}", "field": param},
+    )
+
+
+def _placeholders(value: Any, path: str = "") -> list[tuple[str, str]]:
+    """(param path, value) for every string still holding a `change-me` placeholder."""
+    if isinstance(value, str):
+        return [(path, value)] if PLACEHOLDER.search(value) else []
+    if isinstance(value, dict):
+        return [
+            hit
+            for k, v in value.items()
+            for hit in _placeholders(v, f"{path}.{k}" if path else str(k))
+        ]
+    if isinstance(value, list):
+        return [hit for i, v in enumerate(value) for hit in _placeholders(v, f"{path}[{i}]")]
+    return []
+
+
+def _command(n: Any) -> Any:
+    if n.type == "action" and n.uses == "shell.run":
+        return n.params.get("cmd")
+    if n.type == "agent" and n.runner == "shell":
+        return n.params.get("cmd")
+    return None
+
+
+def _program(cmd: Any) -> str | None:
+    """The program a shell command starts, when it can be told without running anything:
+    None for templated, built-in, path or unparseable commands."""
+    if isinstance(cmd, list):
+        words = [str(c) for c in cmd]
+    elif isinstance(cmd, str):
+        try:
+            words = shlex.split(cmd)
+        except ValueError:
+            return None
+    else:
+        return None
+    words = [w for w in words if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w)]
+    if not words:
+        return None
+    word = words[0]
+    if "{{" in word or "$" in word or "/" in word or "\\" in word or word in SHELL_BUILTINS:
+        return None
+    if not re.match(r"^[A-Za-z0-9_.+-]+$", word):
+        return None
+    return word
+
+
+def _values_issues(n: Any, config: Config | None) -> list[SetupIssue]:
+    who = _who(n.id)
+    out: list[SetupIssue] = []
+    for param, value in _placeholders(n.params):
+        out.append(
+            _value_issue(
+                n.id,
+                param,
+                f"{who} still has an example value for {param} ({value!r}).",
+                f"Open the step in the editor and put in your own {param}.",
+                f"placeholder in with.{param}",
+            )
+        )
+    for param in REQUIRED_WITH.get(n.uses or "", ()) if n.type == "action" else ():
+        if param in n.params and (n.params[param] is None or str(n.params[param]).strip() == ""):
+            out.append(
+                _value_issue(
+                    n.id,
+                    param,
+                    f"{who} needs a value for {param}, and it's empty.",
+                    f"Open the step in the editor and fill in {param}.",
+                    f"with.{param} is empty",
+                )
+            )
+    shell = (n.type == "action" and n.uses == "shell.run") or (
+        n.type == "agent" and n.runner == "shell"
+    )
+    cwd = n.params.get("cwd") if shell else None
+    if isinstance(cwd, str) and cwd.strip() and "{{" not in cwd and not PLACEHOLDER.search(cwd):
+        folder = Path(os.path.expandvars(os.path.expanduser(cwd.strip())))
+        if folder.is_absolute() and not folder.is_dir():
+            out.append(
+                _value_issue(
+                    n.id,
+                    "cwd",
+                    f"{who} runs in the folder {cwd}, which doesn't exist on this computer.",
+                    "Open the step in the editor and set its folder (cwd) to one on this"
+                    " computer, such as your copy of the project.",
+                    f"cwd {cwd!r} is not a directory",
+                )
+            )
+    program = _program(_command(n))
+    if program and not shutil.which(program):
+        out.append(
+            SetupIssue(
+                n.id,
+                "program",
+                f"{who} runs the '{program}' program, which isn't installed on this computer.",
+                f"Install {program}, then check again. Or change the step's command.",
+                f"{program!r} isn't installed or not on PATH",
+                {"kind": "check", "label": f"Install {program}, then check again"},
+            )
+        )
+    deploys = n.type == "action" and n.uses in ("env.deploy", "env.test")
+    env = n.params.get("env") if deploys else None
+    if config is not None and isinstance(env, str) and env.strip() and "{{" not in env:
+        try:
+            config.environment(env)
+        except ValidationError as e:
+            out.append(
+                SetupIssue(
+                    n.id,
+                    "value",
+                    f"{who} uses the environment '{env}', which isn't in the settings file.",
+                    f"Add an [environments.{env}] table with its deploy command to"
+                    " agentline.toml, then check again.",
+                    str(e),
+                    {"kind": "check", "label": f"Add the {env} environment, then check again"},
+                )
+            )
+    return out
+
+
+def _example_lines(spec: Any) -> list[SetupIssue]:
+    """`# change me` lines that still hold the template's example value."""
+    source = getattr(spec, "source", "") or ""
+    if "change" not in source.lower():
+        return []
+    starts = sorted(
+        ((n.line, n.id) for n in spec.nodes.values() if n.line is not None), key=lambda t: t[0]
+    )
+    out: list[SetupIssue] = []
+    for no, text in enumerate(source.splitlines(), start=1):
+        m = _CHANGE_ME_LINE.match(text)
+        if not m:
+            continue
+        value = m.group(2).strip().strip("'\"")
+        if value not in TEMPLATE_EXAMPLES:
+            continue
+        owner = [nid for line, nid in starts if line <= no]
+        if not owner:
+            continue
+        node, param = owner[-1], m.group(1)
+        out.append(
+            _value_issue(
+                node,
+                param,
+                f"{_who(node)} still has the template's example {param} ({value}).",
+                f"Open the step in the editor and put in your own {param}.",
+                f"line {no}: example value {value!r} marked 'change me'",
+            )
+        )
+    return out
+
+
 def check(spec: Any, config: Config | None = None, registry: Any = None) -> list[SetupIssue]:
     """Everything this computer still needs before `spec` can run (empty: ready)."""
     out: list[SetupIssue] = []
@@ -467,6 +704,13 @@ def check(spec: Any, config: Config | None = None, registry: Any = None) -> list
             out += _agent_issues(n.id, "builtin", n.model or d.model, config, registry)
         else:
             out += _integration_issues(n, registry)
+        out += _values_issues(n, config)
+    seen_values = {(i.node, (i.action or {}).get("field")) for i in out if i.kind == "value"}
+    out += [
+        i
+        for i in _example_lines(spec)
+        if (i.node, (i.action or {}).get("field")) not in seen_values
+    ]
     if d.harness is not None or d.model is not None:
         seen = {i.detail for i in out}
         out += [

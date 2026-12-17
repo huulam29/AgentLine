@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { assistantInbox } from "./assistant";
 import {
   appReportSource,
+  autoTriageOn,
+  triageIntro,
   canTriage,
   githubIssueMarkdown,
   latestTriage,
@@ -120,5 +122,26 @@ describe("triage", () => {
       "Chat harness report, seen 3×",
     );
     expect(appReportSource(INFRA)).toBe("Run r1 at build");
+  });
+});
+
+describe("triage intro follows the real setting (phase 72)", () => {
+  it("never says automatic when automatic triage is off", () => {
+    const off = triageIntro(true, false);
+    expect(off.text).toMatch(/Automatic triage is off/);
+    expect(off.text).not.toMatch(/triaged automatically/);
+    expect(off.button).toBe("Triage this failure");
+    expect(off.offerTurnOn).toBe(true);
+    expect(triageIntro(true, true).text).toMatch(/triaged automatically/);
+    expect(triageIntro(true, true).offerTurnOn).toBe(false);
+    expect(triageIntro(true, null).text).not.toMatch(/automatically/);
+  });
+  it("reads the switch, the budget and the environment", () => {
+    const b = { triage: true, daily_budget_usd: 1, env_off: { triage: false, reviews: false, advisor: false } };
+    expect(autoTriageOn(b)).toBe(true);
+    expect(autoTriageOn({ ...b, triage: false })).toBe(false);
+    expect(autoTriageOn({ ...b, daily_budget_usd: 0 })).toBe(false);
+    expect(autoTriageOn({ ...b, env_off: { ...b.env_off, triage: true } })).toBe(false);
+    expect(autoTriageOn(null)).toBeNull();
   });
 });

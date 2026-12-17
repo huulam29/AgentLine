@@ -3,6 +3,15 @@ Summarize the text below for someone who has not read it.
 ## Text
 {{payload.text}}
 
+{{#payload.feedback?}}
+## Feedback on an earlier try
+A person rejected the last summary of this text and said:
+
+{{payload.feedback}}
+
+Follow this feedback in your new answer.
+{{/payload.feedback?}}
+
 ## How to answer
 - Use the same language as the text.
 - Keep the summary to three sentences at most. Do not add facts that are not in the text.

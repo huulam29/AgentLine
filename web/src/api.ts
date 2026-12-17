@@ -322,7 +322,10 @@ export interface IssueRecord {
   title: string;
   status: string;
   source: { kind: string; ref: string };
+  /** the technical text (a run's raw error) */
   detail?: string;
+  /** one plain line saying what went wrong (phase 72; older issues have none) */
+  summary?: string;
   created_at: number;
   updated_at: number;
   occurrences?: number;
@@ -395,6 +398,13 @@ export const api = {
   issueFix: (n: number) => call<{ prompt: string; pipeline: string | null }>("GET", `/issues/${n}/fix`),
   retryRun: (id: string, node?: string) =>
     call<{ retried: number }>("POST", `/runs/${encodeURIComponent(id)}/retry`, { node }),
+  /** a rejected run as a NEW run with the same input plus `feedback` (agentline.tryagain) */
+  tryAgain: (id: string, feedback?: string) =>
+    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>(
+      "POST",
+      `/runs/${encodeURIComponent(id)}/try-again`,
+      feedback === undefined ? {} : { feedback },
+    ),
   artifact: (hash: string) => call<ArtifactValue>("GET", `/artifacts/${hash}`),
 
   // Settings: harnesses, model sources (providers), models, keys. See api/settings.py.

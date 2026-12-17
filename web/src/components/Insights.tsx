@@ -8,6 +8,7 @@ import {
   barHeights,
   feedbackApi,
   formatDuration,
+  insightsIntro,
   percent,
 } from "../lib/feedback";
 import { formatCost } from "../lib/runs";
@@ -60,8 +61,7 @@ export function Insights() {
       </div>
       <div className="costs-body">
         <p className="small muted">
-          Finished runs (done, failed, stopped for review) started in the last {r.days} days. Rate runs in the Run view; a
-          A Not good rating or a comment gets the run reviewed, and reviews propose the fixes on the <a href="#/lessons">Lessons</a> page.
+          {insightsIntro(r.days)} <a href="#/lessons">Lessons</a> page.
         </p>
         {r.pipelines.length === 0 ? (
           <p className="muted">No finished runs in this window.</p>

@@ -11,9 +11,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { toFlow, type FlowEdge, type FlowNode } from "../lib/graph";
 import {
-  TERMINAL,
+
   canRetry,
   colorGroup,
+  pollDelay,
   type ColorGroup,
   formatCost,
   formatTime,
@@ -49,11 +50,12 @@ import { nodeTypes } from "./PipelineNode";
 import { RunChat } from "./RunChat";
 import { GateDecision, RunResult, useGateOutput } from "./RunResult";
 import { StartRunButton } from "./StartRun";
+import { TryAgain } from "./TryAgain";
 import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { TriageChip, TriagePanel, useTriage } from "./Triage";
 import { latestReview } from "../lib/review";
 import { latestTriage } from "../lib/triage";
-import { rejectionSentence, runFailure, runRejection, shownStatus, waitingGates } from "../lib/result";
+import { canTryAgain, rejectionSentence, runFailure, runRejection, shownStatus, waitingGates } from "../lib/result";
 import { pipelineTitle } from "../lib/approvals";
 import { onRunsChanged, runStamp, runsChanged } from "../lib/live";
 import { loadAllRuns, useRunNumber } from "../lib/runNames";
@@ -164,7 +166,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           telling.current = false;
         }
         stamp.current = now;
-        if (!TERMINAL.has(d.run.status)) timer = setTimeout(tick, 2000); // poll while live
+        timer = setTimeout(tick, pollDelay(d.run.status)); // slowly once ended: it can change elsewhere
       } catch (e) {
         if (live) setError((e as Error).message);
         timer = setTimeout(tick, 2000);
@@ -258,9 +260,12 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         </div>
       )}
       {rejection && (
-        <div className="banner banner-neutral" role="status">
-          <Icon name="ban" />
-          {rejectionSentence(rejection)}
+        <div className="banner banner-neutral banner-rejected" role="status">
+          <span className="row">
+            <Icon name="ban" />
+            {rejectionSentence(rejection)}
+          </span>
+          {canTryAgain(r.status) && <TryAgain key={r.id} runId={r.id} reason={rejection.comment} runLabel={name} />}
         </div>
       )}
       {gates.length > 0 && (

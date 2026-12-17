@@ -61,7 +61,7 @@ def test_list_says_whether_each_template_can_run_here(tmp_path: Path, monkeypatc
     items = {t["name"]: t for t in c.get("/api/templates").json()}
     for t in items.values():
         assert t["ready"] in (True, False, None)
-        assert set(t["missing"]) <= set(t["needs"]) | {"an AI provider"}
+        assert set(t["missing"]) <= set(t["needs"]) | {"an AI provider", "your own values"}
     nightly = items.get("nightly-tests")
     if nightly is not None:  # Jira not set: the gallery says so, live
         assert nightly["ready"] is False and "Jira" in nightly["missing"]

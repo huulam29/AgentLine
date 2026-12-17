@@ -2,12 +2,22 @@
 
 All notable changes to agentline are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/) (the Python package spells this release `1.0.0rc1`).
+[Semantic Versioning](https://semver.org/) (the Python package spells release candidates like `1.0.0rc2`).
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-16
+
+The second release candidate: fixes from two rounds of independent review. Still no signed
+Mac build (there is no Apple Developer account yet); see the user guide for how to get the app.
+
 ### Added
 
+- **Try again with this feedback.** A rejected run's page has a button that starts a new run
+  with the same input plus the reason you gave, so the AI step can do better. You can edit the
+  feedback first. The rejected run stays as it was. The Chat can do it too, and in chat apps a
+  rejection notice has a **Try again** button (or send `/again <run> [what to change]`). Your own
+  pipelines can use the feedback in a prompt with `{{payload.feedback}}`; see the user guide.
 - **Recent decisions on Approvals.** Below what is waiting, Approvals lists the latest approvals
   and rejections: which run, who decided, and the reason they gave.
 - **Light mode.** The app follows your system's light or dark setting, and switches when you
@@ -32,7 +42,22 @@ All notable changes to agentline are listed here. The format follows
   fail, so setup now picks Claude Haiku through OpenRouter (`haiku-openrouter`), a reliable
   low-cost model. Add models lists the recommended model first and free ones last, labelled
   "free, may be slow or rate-limited". You can still choose a free model yourself.
-
+- **Problems speak plain words.** A failed run's problem reads like "Nightly tests failed at
+  step tests" with one plain sentence about the cause. The raw error is under **Technical
+  details**. Chat apps and the CLI use the same words.
+- **The triage panel tells the truth.** When automatic triage is off it says so, offers
+  **Triage this failure** for just this one, and links to the setting that turns it on.
+- **"Ready" means ready.** A pipeline that still holds a template's example values, an empty
+  required value, a folder that doesn't exist on this computer, a program that isn't installed,
+  or an environment missing from the settings file now shows **Needs setup** with a Fix item that
+  points at the step and the value. Starting it is refused the same way. The Nightly tests
+  template now marks its two values to fill in with `change-me`.
+- **Save anyway?** After a failed **Test connection**, the Save button reads **Save anyway** and
+  says the test failed. Messages in Fix forms no longer move the buttons under the pointer.
+- **An open run page notices changes made elsewhere.** After a run ends, its page still checks
+  every 10 seconds, so a retry from the Chat, the CLI or a chat app shows up.
+- **The approval message matches the run.** Approving the last step says "The run is done."
+  instead of "The run goes on."
 - **You see what you approve.** The approval banner shows the whole output of the step before
   it (every field, in the order the step lists them), folded with "Show all" when it is long.
 - **Approve and Reject confirm right away.** A message at the bottom says what happened, and the

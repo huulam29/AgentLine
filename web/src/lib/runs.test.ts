@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
+import { pollDelay } from "./runs";
 import { toFlow } from "./graph";
 import { exampleModel } from "./fixtures";
 import { canRetry, colorGroup, shownStatusOf, formatCost, latestByNode, runSummary, withRunState } from "./runs";
@@ -91,5 +92,14 @@ describe("shownStatusOf", () => {
     expect(shownStatusOf({ status: "dead", error: "boom" })).toBe("dead");
     expect(shownStatusOf({ status: "rejected" })).toBe("rejected");
     expect(shownStatusOf({ status: "done", error: null })).toBe("done");
+  });
+});
+
+describe("run view polling (phase 72)", () => {
+  it("keeps reading an ended run, slowly", () => {
+    expect(pollDelay("running")).toBe(2000);
+    expect(pollDelay("waiting")).toBe(2000);
+    expect(pollDelay("rejected")).toBe(10000);
+    expect(pollDelay("done")).toBe(10000);
   });
 });

@@ -1,6 +1,7 @@
 // Failure triage (engine: agentline/triage.py): the record's types and the pure helpers the
 // run view, Problems and the Chat card share (tested in triage.test.ts).
 import type { AssistantAction, ChatReply } from "./assistant";
+import type { BackgroundSettings } from "./jobs";
 
 export type Verdict = "ai-instruction" | "infrastructure" | "external";
 
@@ -136,4 +137,38 @@ export function appReportSource(r: TriageRecord): string {
   if (r.incident && r.trigger === "chat-harness") return `Chat harness report${seen}`;
   if (r.incident) return `Crash report (${r.trigger})${seen}`;
   return `Run ${r.run}${r.node ? ` at ${r.node}` : ""}`;
+}
+
+/** Whether failures are triaged on their own: the `[background] triage` switch, a budget above
+ * $0, and not turned off for the engine by AGENTLINE_TRIAGE=off. */
+export function autoTriageOn(b: Pick<BackgroundSettings, "triage" | "daily_budget_usd" | "env_off"> | null): boolean | null {
+  if (!b) return null;
+  return b.triage && b.daily_budget_usd > 0 && !b.env_off.triage;
+}
+
+/** What the triage panel says before anything was triaged, true to the real setting (phase 72):
+ * `auto` null while the setting is loading. `offerTurnOn`: link to Settings → General. */
+export function triageIntro(failed: boolean, auto: boolean | null): { text: string; button: string; offerTurnOn: boolean } {
+  if (!failed) {
+    return {
+      text: "Does the result look wrong? Triage finds out whose fault it is and proposes a fix.",
+      button: "Triage",
+      offerTurnOn: false,
+    };
+  }
+  if (auto === true) {
+    return {
+      text: "Failures are triaged automatically, so a verdict appears here soon. Triage costs a little, counted against this run's budget.",
+      button: "Triage now",
+      offerTurnOn: false,
+    };
+  }
+  return {
+    text:
+      auto === false
+        ? "Automatic triage is off, so nothing has looked at this failure yet. Triage it now: one AI call, counted against this run's budget."
+        : "Triage finds out why this failed and proposes a fix: one AI call, counted against this run's budget.",
+    button: "Triage this failure",
+    offerTurnOn: auto === false,
+  };
 }

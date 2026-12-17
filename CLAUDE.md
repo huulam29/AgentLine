@@ -304,6 +304,17 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   (`POST /api/app/restore` stages, `backup.apply_pending()` runs first in `serve`), Chat
   `setup_fix` / `restore_backup` (71). `tests/test_page_names.py` guards Settings page names in
   engine messages. Docs: docs/phase-69..71.md.
+- Phases 72-73 (round-2 review fixes): Problems titles/summary in plain words (`words.py`,
+  `issues.py`), Triage panel follows `[background] triage`; preflight also checks the
+  pipeline's own values (`change-me`, template examples, empty required `with:`, missing
+  `cwd`/program/environment); Try again with feedback on rejected runs (`tryagain.py`,
+  `POST /api/runs/{id}/try-again`, `payload.feedback`, `{{#payload.feedback?}}` blocks, Chat
+  `try_again`, `/again`) (72). Restore skips engine files in a backup and has zip-bomb limits;
+  Playwright golden-path test (`web/e2e/`, `npm run test:e2e`, CI job `e2e`, stand-in model
+  API `web/e2e/fake_llm.py`); built-in default model `haiku-openrouter`, not `free`;
+  `SettingsLogic.swift` removed (73). `agents.program_of` is the one rule for the program a
+  harness runs (`bin`, `$AGENTLINE_CLAUDE_BIN`, default). Tests needing Claude Code use the
+  `claude_signed_in` fixture: CI has no `claude`. Docs: docs/phase-72.md, docs/phase-73.md.
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)

@@ -41,8 +41,10 @@ def input_kind(spec: PipelineSpec) -> str:
 
 def payload_fields(spec: PipelineSpec) -> list[str]:
     from agentline.dryrun import referenced_paths
+    from agentline.tryagain import FEEDBACK_FIELD
 
-    return sorted(referenced_paths(spec).get("payload", set()))
+    paths = referenced_paths(spec).get("payload", set())
+    return sorted(p for p in paths if p.split(".")[0] != FEEDBACK_FIELD)  # set by Try again
 
 
 def default_template(spec: PipelineSpec) -> dict[str, Any]:
