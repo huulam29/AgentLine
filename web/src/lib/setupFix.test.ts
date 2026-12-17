@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SetupField } from "../types";
-import { canSave, fieldProblems, fixButtonLabel, recheckSummary, settingsHref, tabFromHash, valuesToSave } from "./setupFix";
+import { canSave, editorFixText, fieldProblems, fixButtonLabel, recheckSummary, saveAfterTest, settingsHref, tabFromHash, valuesToSave } from "./setupFix";
 
 const JIRA: SetupField[] = [
   { name: "JIRA_BASE_URL", label: "Jira site address", secret: false, placeholder: "https://yourteam.atlassian.net" },
@@ -44,5 +44,19 @@ describe("setup fix forms", () => {
     expect(settingsHref("mcp")).toBe("#/settings?tab=mcp");
     expect(tabFromHash("#/settings?tab=mcp")).toBe("mcp");
     expect(tabFromHash("#/settings")).toBe(null);
+  });
+});
+
+describe("fix forms (phase 72)", () => {
+  it("asks before saving after a failed connection test", () => {
+    expect(saveAfterTest(null)).toEqual({ label: "Save", warning: null });
+    expect(saveAfterTest("ok")).toEqual({ label: "Save", warning: null });
+    expect(saveAfterTest("failed").label).toBe("Save anyway");
+    expect(saveAfterTest("failed").warning).toMatch(/test failed/);
+  });
+  it("names the value an editor fix asks for", () => {
+    expect(editorFixText({ node: "tests", field: "cwd" })).toContain("change cwd");
+    expect(editorFixText({ node: "tests" })).toContain('"tests"');
+    expect(editorFixText({ node: null })).toMatch(/defaults/);
   });
 });

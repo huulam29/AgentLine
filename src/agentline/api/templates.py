@@ -2,7 +2,8 @@
 
 GET  /templates                    [{name, description, needs, starter, ready, missing}], the
                                    starter first; `ready`: this computer can run it now
-                                   (preflight), `missing`: the `needs` labels not set up yet
+                                   (preflight), `missing`: the `needs` labels not set up yet,
+                                   plus "your own values" while it holds example values
 POST /templates/{template}/create  {name} -> {name, path}: the new pipeline's editor name
 """
 
@@ -57,6 +58,8 @@ def readiness(files: Any, text: str, path: Any, needs: list[str]) -> tuple[bool 
     missing = [n for n in needs if n.lower() in words.lower()]
     if any(i.get("kind") in ("model", "key") for i in issues) and not missing:
         missing.append("an AI provider")
+    if any(i.get("kind") == "value" for i in issues):
+        missing.append("your own values")  # example values left from the template (phase 72)
     return False, missing
 
 

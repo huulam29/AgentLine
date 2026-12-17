@@ -3728,6 +3728,15 @@ button.ri-main:active:not(:disabled) {
 .preflight-fixbox .field {
   margin: 0;
 }
+/* the test / save message: its line is kept even when empty, so the form doesn't move under
+   the pointer as messages come and go (phase 72) */
+.preflight-msg-line {
+  min-height: calc(var(--fs-sm) * var(--lh-body) * 2);
+  margin: 0;
+}
+.preflight-fixbox .field .help {
+  min-height: calc(var(--fs-sm) * var(--lh-body) * 2);
+}
 .preflight-cmd code {
   padding: var(--space-1) var(--space-2);
   background: var(--surface-page);

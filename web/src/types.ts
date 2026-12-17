@@ -49,7 +49,7 @@ export type SetupAction =
   | { kind: "sign_in"; provider: string; label: string; command: string }
   | { kind: "install"; harness: string; label: string }
   | { kind: "settings"; tab: string; label: string }
-  | { kind: "editor"; node: string | null; label: string }
+  | { kind: "editor"; node: string | null; label: string; field?: string }
   | { kind: "check"; label: string };
 
 export interface PreflightStatus {
