@@ -143,7 +143,7 @@ def list_models(provider: Any, timeout: float = 15) -> list[dict[str, Any]]:
     if provider.type == "anthropic":
         if provider.auth == "subscription":
             return [
-                {"id": i, "name": n, "free": False, "context_length": None}
+                {"id": i, "name": n, "free": False, "recommended": False, "context_length": None}
                 for i, n in SUBSCRIPTION_MODELS
             ]
         env = provider.api_key_env or "ANTHROPIC_API_KEY"
@@ -176,6 +176,7 @@ def list_models(provider: Any, timeout: float = 15) -> list[dict[str, Any]]:
     else:
         raise ProviderProblem("bad_response", f"{provider.name} didn't return a model list")
     out = []
+    recommended = ai.recommended_ids(provider.name)
     for m in items:
         if not isinstance(m, dict) or "id" not in m:
             continue
@@ -190,10 +191,12 @@ def list_models(provider: Any, timeout: float = 15) -> list[dict[str, Any]]:
                 "id": m["id"],
                 "name": m.get("name") or m.get("display_name") or m["id"],
                 "free": free,
+                "recommended": m["id"] in recommended,
                 "context_length": m.get("context_length"),
             }
         )
-    return sorted(out, key=lambda x: (not x["free"], str(x["id"])))
+    # recommended first, free ones last: they are rate-limited and often fail (phase 73)
+    return sorted(out, key=lambda x: (not x["recommended"], x["free"], str(x["id"])))
 
 
 def provider_failure(provider: Any, e: BaseException) -> dict[str, Any]:

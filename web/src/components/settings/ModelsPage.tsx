@@ -286,7 +286,11 @@ function ModelRow({
     <li className={`model-row${hidden ? " hidden" : ""}`}>
       <span className="model-name">{m.name}</span>
       <code className="model-id">{m.model}</code>
-      {isFree(m) && <span className="badge badge-free">free</span>}
+      {isFree(m) && (
+        <span className="badge badge-free" title="Free models may be slow or rate-limited">
+          free
+        </span>
+      )}
       {hidden && <span className="small muted">hidden from pickers</span>}
       <span className="spacer" />
       <button

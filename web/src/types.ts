@@ -296,6 +296,8 @@ export interface TestedModel {
   id: string;
   name: string;
   free: boolean;
+  /** a built-in pick for this source (reliable, low-cost); listed first */
+  recommended?: boolean;
   context_length: number | null;
 }
 

@@ -365,3 +365,98 @@ def test_api_restore_stages_checks_and_is_local_only(home: Path, tmp_path: Path)
         assert backup.pending() is None
     finally:
         ledger.close()
+
+
+# -- restore hardening (phase 73): no chained restores, zip-bomb guard -----------------------
+def _crafted(tmp_path: Path, name: str, entries: dict[str, bytes]) -> Path:
+    out = tmp_path / name
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", json.dumps({"format": 1, "created": "now"}))
+        for entry, data in entries.items():
+            z.writestr(entry, data)
+    return out
+
+
+def test_a_backup_cannot_stage_a_second_restore(home: Path, tmp_path: Path) -> None:
+    inner = _backup_of(home, tmp_path)
+    crafted = _crafted(
+        tmp_path,
+        "chain.zip",
+        {
+            "home/people.json": b'{"from": "crafted"}',
+            "home/restore-pending/backup.zip": inner.read_bytes(),
+            "home/restore-result.json": b'{"ok": true, "finished": "forged"}',
+            "home/engine.lock": b"pid 1",
+            "home/mirrors/x.git/HEAD": b"ref",
+        },
+    )
+    backup.stage(crafted)
+    result = backup.apply_pending()
+    assert result is not None and result["ok"], result
+    assert json.loads((home / "people.json").read_text(encoding="utf-8")) == {"from": "crafted"}
+    assert backup.pending() is None  # nothing waits for the next start
+    assert not (home / "restore-pending").exists()
+    assert backup.last_result() == result  # ours, not the forged one
+    assert not (home / "mirrors").exists()
+    assert any("Skipped 4 file(s)" in n for n in result["notes"])
+    assert backup.apply_pending() is None
+
+
+def test_two_restores_in_the_same_second_keep_both_safety_copies(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = _backup_of(home, tmp_path)
+    monkeypatch.setattr(backup.time, "strftime", lambda fmt, t=None: "20261216-120000")
+    first = backup.restore(out)
+    second = backup.restore(out)
+    assert first["previous"] != second["previous"]
+    assert Path(first["previous"]).is_dir() and Path(second["previous"]).is_dir()
+
+
+def test_too_many_entries_are_refused(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backup, "MAX_ENTRIES", 5)
+    crafted = _crafted(tmp_path, "many.zip", {f"home/f{i}.txt": b"x" for i in range(10)})
+    with pytest.raises(backup.BackupError, match="too many files"):
+        backup.stage(crafted)
+    with pytest.raises(backup.BackupError, match="too many files"):
+        backup.restore(crafted)
+    assert backup.pending() is None
+
+
+def test_a_zip_bomb_is_refused_by_its_declared_sizes(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(backup, "MAX_FILE_BYTES", 64 * 1024)
+    monkeypatch.setattr(backup, "MAX_TOTAL_BYTES", 128 * 1024)
+    big = _crafted(tmp_path, "big.zip", {"home/people.json": b"0" * (100 * 1024)})
+    assert big.stat().st_size < 4096  # compresses to almost nothing
+    with pytest.raises(backup.BackupError, match="too large"):
+        backup.stage(big)
+    spread = _crafted(
+        tmp_path, "spread.zip", {f"home/f{i}.bin": b"0" * (60 * 1024) for i in range(3)}
+    )
+    with pytest.raises(backup.BackupError, match="too large unpacked"):
+        backup.stage(spread)
+    before = _snapshot(home)
+    with pytest.raises(backup.BackupError, match="too large"):
+        backup.restore(spread)
+    after = _snapshot(home)
+    after.pop("engine.lock", None)  # the lock file the restore took (a process file)
+    assert after == before
+    assert [p for p in tmp_path.iterdir() if ".restoring-" in p.name] == []
+
+
+def test_bytes_written_are_counted_whatever_the_zip_declares(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(backup, "_CHUNK", 1024)
+    monkeypatch.setattr(backup, "MAX_FILE_BYTES", 10 * 1024)
+    monkeypatch.setattr(backup, "MAX_TOTAL_BYTES", 15 * 1024)
+    budget = backup._Budget()
+    budget.copy(io.BytesIO(b"0" * 8 * 1024), io.BytesIO(), "a")
+    with pytest.raises(backup.BackupError, match="too large unpacked"):
+        budget.copy(io.BytesIO(b"0" * 8 * 1024), io.BytesIO(), "b")  # total over 15 KiB
+    with pytest.raises(backup.BackupError, match="too large unpacked: 'c'"):
+        backup._Budget().copy(io.BytesIO(b"0" * 11 * 1024), io.BytesIO(), "c")

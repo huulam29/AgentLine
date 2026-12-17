@@ -332,7 +332,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
       api_key_env: "OPENROUTER_API_KEY",
       description: "OpenRouter: many models, some free (:free)",
     },
-    help: "Many models behind one key; ids ending in :free cost nothing.",
+    help: "Many models behind one key; ids ending in :free cost nothing but may be slow or rate-limited.",
   },
   {
     label: "Ollama",
