@@ -7,16 +7,17 @@ Nothing reaches production without your OK, and a crash never makes a step run t
 
 It comes as a **Mac app** (Agentline Studio) and the same screens in a web browser: connect an
 AI provider, pick a template, run it, approve, and read the result, with no code or config files.
-There is no signed download yet (no Apple Developer account so far): build the Mac app from
-source with `macos/scripts/build_app.sh --backend --install`, or run `agentline serve` and use
-a browser. The [user guide](docs/user-guide.md) has both.
+**Download:** [Agentline for Mac](https://github.com/huulam29/AgentLine/releases/latest) (Apple
+silicon, macOS 15+; not signed by Apple yet, so macOS asks you once to allow it), or
+`pip install` the package from the same page and use it in a browser. The
+[user guide](docs/user-guide.md) has the steps.
 
 ## Get started
 
-- **Using the app:** read the [user guide](docs/user-guide.md): install (build the Mac app or
-  use a browser), connect an AI provider, run the starter pipeline, approve, read the result.
+- **Using the app:** read the [user guide](docs/user-guide.md): install (download the Mac app,
+  build it, or use a browser), connect an AI provider, run the starter pipeline, approve, read the result.
 - **Building the Mac app:** [macos/README.md](macos/README.md).
-- **What changed:** [CHANGELOG.md](CHANGELOG.md). This is release candidate `1.0.0-rc.3`.
+- **What changed:** [CHANGELOG.md](CHANGELOG.md). This is version `1.0.0`.
 
 ## Results on a real project
 

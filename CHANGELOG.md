@@ -6,6 +6,25 @@ All notable changes to agentline are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
+### Added
+
+- **Mac app download.** `Agentline-1.0.0-mac.zip` on the release page, for Apple silicon Macs
+  with macOS 15 or later. It isn't signed by Apple yet, so macOS asks you once to allow it
+  (System Settings > Privacy & Security > Open Anyway); the user guide has the steps.
+
+### Changed
+
+- **Install from the release page.** The user guide installs the Mac app from the download and
+  the browser version with `pip install` of the release's package; building from source is
+  still there, for Intel Macs.
+
+### Fixed
+
+- **No build-machine paths in the Mac app.** The bundled engine no longer carries the folder it
+  was built in, and the build stops if any is left.
+
 ## [1.0.0-rc.3] - 2026-12-17
 
 ### Added

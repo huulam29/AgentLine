@@ -6,8 +6,8 @@ approve the result. For example, "summarize this text, then let me approve the s
 deploying".
 
 This guide covers the Mac app, and the same screens in a web browser. Once Agentline is running
-you don't need a terminal, code or config files for everyday use. Getting it onto your Mac
-takes a few Terminal commands for now (section 1), because there is no ready-made download yet.
+you don't need a terminal, code or config files for everyday use, and the Mac app installs
+without one.
 
 - [1. Install](#1-install)
 - [2. Connect an AI provider](#2-connect-an-ai-provider)
@@ -23,13 +23,27 @@ takes a few Terminal commands for now (section 1), because there is no ready-mad
 
 ## 1. Install
 
-There is no signed download (`.dmg`) of Agentline yet: signing it needs an Apple Developer
-account, which the project doesn't have yet. Until then there are two ways to get it.
+Agentline for Mac is a free download, but it isn't signed by Apple yet (that needs an Apple
+Developer account, which the project doesn't have). macOS asks you once to confirm you want to
+open it.
 
-### Option A: build the Mac app yourself
+### Option A: download the Mac app
 
-You need a Mac with macOS 15 (Sequoia) or later, with Xcode (from the App Store),
-[uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) installed.
+You need a Mac with Apple silicon (M1 or later) and macOS 15 (Sequoia) or later.
+
+1. Go to the [latest release](https://github.com/huulam29/AgentLine/releases/latest) and
+   download **Agentline-1.0.0-mac.zip**.
+2. Open the downloaded file. Drag **Agentline** into your **Applications** folder.
+3. Open Agentline. macOS says it can't check the app for malicious software. Choose **Done**.
+4. Open **System Settings > Privacy & Security**, scroll down to the message about Agentline and
+   choose **Open Anyway**, then confirm with your password or Touch ID.
+
+You only do steps 3 and 4 once. Only open a copy you downloaded from the release page above.
+
+### Option B: build the Mac app yourself
+
+For an Intel Mac, or if you'd rather build it. You need macOS 15 or later, with Xcode (from the
+App Store), [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) installed.
 
 1. Get the agentline source code (for example `git clone` the repository) and open Terminal in
    its folder.
@@ -40,19 +54,8 @@ You need a Mac with macOS 15 (Sequoia) or later, with Xcode (from the App Store)
    ```
 
    This takes a few minutes. It builds **Agentline** and copies it into your Applications
-   folder (or `~/Applications` if you can't write to Applications).
-3. Open Agentline from Applications.
-
-An app you build on your own Mac opens normally. If someone gives you a copy they built (for
-example a `.zip`), macOS blocks it the first time with a message that it is from an
-"unidentified developer" or "can't be checked". To open it anyway, once:
-
-- In Finder, right-click (or Control-click) **Agentline** and choose **Open**, then **Open**
-  again; or
-- Try to open it, then go to **System Settings > Privacy & Security**, scroll down to the
-  message about Agentline and choose **Open Anyway**.
-
-Only do this for a copy from someone you trust.
+   folder (or `~/Applications` if you can't write to Applications). An app you build yourself
+   opens without the steps above.
 
 The app opens one window, **Agentline Studio**. Agentline also shows an icon in the menu bar.
 Closing the window keeps Agentline running there, so approvals can still reach you. To stop it,
@@ -61,15 +64,16 @@ choose **Quit agentline** from that icon (or press ⌘Q).
 When macOS asks whether Agentline may send notifications, choose **Allow**. Notifications tell
 you when a run is waiting for your approval, and you can approve straight from them.
 
-### Option B: use it in a web browser
+### Option C: use it in a web browser
 
 The same screens run in any browser, on a Mac, Linux or Windows computer. You need Python 3.11
-or later and [uv](https://docs.astral.sh/uv/). In the agentline source folder:
+or later. Download **agentline-1.0.0-py3-none-any.whl** from the
+[latest release](https://github.com/huulam29/AgentLine/releases/latest), then in a terminal, in
+the folder you downloaded it to:
 
 ```bash
-uv sync --extra server
-(cd web && npm ci && npm run build)
-uv run agentline serve
+python3 -m pip install "agentline-1.0.0-py3-none-any.whl[server]"
+agentline serve
 ```
 
 `serve` prints an address ending in `#token=…`. Open that address in your browser; it signs you
