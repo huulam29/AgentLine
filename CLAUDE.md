@@ -333,6 +333,9 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 79: **1.0.0 released**, not signed (user: "Release it without signed"). Release assets:
   `Agentline-<v>-mac.zip` (ad-hoc signed, arm64, macOS 15+), wheel, sdist. `build_backend.sh` strips
   build-machine paths (step 3b) and fails if any is left. `docs/phase-79.md`.
+- Phase 80: Homebrew tap `huulam29/homebrew-agentline` (cask `agentline`, the release's Mac zip;
+  `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
+  each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.

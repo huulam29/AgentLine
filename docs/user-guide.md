@@ -40,6 +40,16 @@ You need a Mac with Apple silicon (M1 or later) and macOS 15 (Sequoia) or later.
 
 You only do steps 3 and 4 once. Only open a copy you downloaded from the release page above.
 
+**With Homebrew:** if you use [Homebrew](https://brew.sh), this one Terminal command does steps
+1 and 2:
+
+```bash
+brew install --cask huulam29/agentline/agentline
+```
+
+Then do steps 3 and 4 the first time you open it. `brew upgrade --cask agentline` updates it.
+`brew uninstall --cask agentline` removes the app and keeps your pipelines and settings.
+
 ### Option B: build the Mac app yourself
 
 For an Intel Mac, or if you'd rather build it. You need macOS 15 or later, with Xcode (from the
