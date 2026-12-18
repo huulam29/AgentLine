@@ -16,7 +16,7 @@ a browser. The [user guide](docs/user-guide.md) has both.
 - **Using the app:** read the [user guide](docs/user-guide.md): install (build the Mac app or
   use a browser), connect an AI provider, run the starter pipeline, approve, read the result.
 - **Building the Mac app:** [macos/README.md](macos/README.md).
-- **What changed:** [CHANGELOG.md](CHANGELOG.md). This is release candidate `1.0.0-rc.2`.
+- **What changed:** [CHANGELOG.md](CHANGELOG.md). This is release candidate `1.0.0-rc.3`.
 
 ## Results on a real project
 

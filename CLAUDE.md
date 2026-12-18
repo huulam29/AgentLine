@@ -327,6 +327,9 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   (`scheduler.limit_wait_until`, `is_limit_wait`, API/web `limit_wait`), not failed. `docs/phase-76.md`.
 - Phase 77: `Scheduler.claim` refreshes the run's status, so a run reads `running` while a step works
   (not `pending`, nor `waiting (usage limit)` after the reset). `docs/phase-77.md`.
+- Phase 78: release `1.0.0rc3` (user: rc.3 until a non-developer test; 1.0 needs that and a signed
+  download). The wheel carries the web UI (`agentline/web`, hatch `force-include`; build `web/`
+  first), `api/server.default_static`. `docs/phase-78.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
