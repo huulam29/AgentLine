@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from agentline.ledger.base import (
     ArtifactLink,
     Effect,
     Execution,
+    Job,
     Ledger,
     LedgerTx,
     Run,
@@ -670,3 +672,174 @@ def test_run_messages(ledger: Ledger) -> None:
     with ledger.tx() as tx:
         assert tx.list_run_messages("r1", after=a)[0].detail["actions"] == [{"type": "retry"}]
         assert tx.list_run_messages("nope") == []
+
+
+# -- read-only transactions ---------------------------------------------------------------
+
+
+def test_read_sees_committed_rows_with_every_read_operation(ledger: Ledger) -> None:
+    seed(ledger, mk_exec("e1"))
+    with ledger.tx() as tx:
+        tx.add_journal("r1", "note", "hello", at=T0)
+        tx.put_effect(Effect("r1", "a", 1, "pr", "committed", result={"n": 1}, updated_at=T0))
+    with ledger.read() as tx:
+        assert tx.get_run("r1") is not None
+        assert [x.id for x in tx.list_executions("r1")] == ["e1"]
+        assert tx.count_active() == 1
+        assert [e.message for e in tx.list_journal("r1")] == ["hello"]
+        assert tx.get_effect("r1", "a", 1, "pr").result == {"n": 1}  # type: ignore[union-attr]
+        assert [r.id for r in tx.list_runs()] == ["r1"]
+
+
+def test_read_refuses_writes_and_keeps_nothing(ledger: Ledger) -> None:
+    # each backend raises its own read-only error
+    with pytest.raises(Exception), ledger.read() as tx:  # noqa: B017
+        tx.insert_run(mk_run("r1"))
+    with ledger.read() as tx:
+        assert tx.get_run("r1") is None
+    with ledger.tx() as tx:  # the thread's connection is usable for writes again
+        tx.insert_run(mk_run("r1"))
+    with ledger.read() as tx:
+        assert tx.get_run("r1") is not None
+
+
+def test_read_propagates_errors(ledger: Ledger) -> None:
+    with pytest.raises(KeyError), ledger.read() as tx:
+        tx.get_run("r1")
+        raise KeyError("boom")
+    seed(ledger)  # and the ledger still works
+    with ledger.read() as tx:
+        assert tx.get_run("r1") is not None
+
+
+def test_read_is_one_snapshot(backend: Backend) -> None:
+    reader, writer = backend.open(), backend.open()
+    seed(writer)
+    with reader.read() as tx:
+        assert tx.get_run("r1").status == "running"  # type: ignore[union-attr]
+
+        def write() -> None:
+            with writer.tx() as wtx:
+                wtx.update_run("r1", status="done")
+
+        t = threading.Thread(target=write)
+        t.start()
+        t.join(10)
+        assert not t.is_alive(), "a writer waited for a reader"
+        assert tx.get_run("r1").status == "running"  # type: ignore[union-attr]
+    with reader.read() as tx:
+        assert tx.get_run("r1").status == "done"  # type: ignore[union-attr]
+
+
+def test_read_does_not_wait_for_an_open_write(backend: Backend) -> None:
+    reader, writer = backend.open(), backend.open()
+    seed(writer)
+    holding, release = threading.Event(), threading.Event()
+
+    def hold_write() -> None:
+        with writer.tx() as tx:
+            tx.update_run("r1", status="done")
+            holding.set()
+            release.wait(10)
+
+    t = threading.Thread(target=hold_write)
+    t.start()
+    try:
+        assert holding.wait(10)
+        started = time.monotonic()
+        with reader.read() as tx:
+            assert tx.get_run("r1").status == "running"  # type: ignore[union-attr]
+        assert time.monotonic() - started < 2
+    finally:
+        release.set()
+        t.join(10)
+    with reader.read() as tx:
+        assert tx.get_run("r1").status == "done"  # type: ignore[union-attr]
+
+
+def test_readers_and_writers_from_many_threads(backend: Backend) -> None:
+    """Several threads read while others write, on one ledger and on two: no `database is
+    locked`, no lost update, and every read sees a consistent count."""
+    shared, other = backend.open(), backend.open()
+    seed(shared, mk_exec("e1"))
+    errors: list[BaseException] = []
+    stop = threading.Event()
+
+    def write(lg: Ledger) -> None:
+        try:
+            for _ in range(25):
+                with lg.tx() as tx:
+                    ex = tx.get_execution("e1")
+                    assert ex is not None
+                    tx.update_execution("e1", tokens_live=ex.tokens_live + 1)
+        except BaseException as e:
+            errors.append(e)
+
+    def read(lg: Ledger) -> None:
+        try:
+            last = 0
+            while not stop.is_set():
+                with lg.read() as tx:
+                    n = tx.get_execution("e1").tokens_live  # type: ignore[union-attr]
+                    assert tx.list_executions("r1")[0].tokens_live == n
+                assert n >= last
+                last = n
+        except BaseException as e:
+            errors.append(e)
+
+    writers = [threading.Thread(target=write, args=(lg,)) for lg in (shared, other, shared)]
+    readers = [threading.Thread(target=read, args=(lg,)) for lg in (shared, other, shared, other)]
+    for t in readers + writers:
+        t.start()
+    for t in writers:
+        t.join(60)
+    stop.set()
+    for t in readers:
+        t.join(60)
+    assert not errors, errors
+    with shared.read() as tx:
+        assert tx.get_execution("e1").tokens_live == 75  # type: ignore[union-attr]
+
+
+# -- background jobs (schema version 2) -------------------------------------------------------
+def mk_job(job_id: str, dedupe: str | None = None, **kw: Any) -> Job:
+    base: dict[str, Any] = dict(id=job_id, kind="triage", subject="t1", status="queued",
+                                dedupe_key=dedupe, created_at=T0, updated_at=T0)  # fmt: skip
+    base.update(kw)
+    return Job(**base)
+
+
+def test_jobs_dedupe_claim_order_and_lease(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        assert tx.insert_job(mk_job("j1", "triage:a", payload={"run": "r1"}))
+        assert not tx.insert_job(mk_job("j9", "triage:a"))  # the same subject: not again
+        assert tx.insert_job(mk_job("j2", None, created_at=T0 + 1))
+        assert tx.insert_job(mk_job("j3", None, created_at=T0 + 2, interactive=True))
+        assert tx.insert_job(mk_job("j4", None, created_at=T0 + 3))  # no key: never a clash
+    with ledger.tx() as tx:
+        assert tx.get_job("j9") is None
+        got = tx.get_job_by_dedupe("triage:a")
+        assert got is not None and got.id == "j1" and got.payload == {"run": "r1"}
+        first = tx.claim_job("w1", T0 + 10, 30.0)
+        second = tx.claim_job("w1", T0 + 10, 30.0)
+    assert first is not None and first.id == "j3" and first.interactive  # interactive first
+    assert second is not None and second.id == "j1"
+    assert (second.status, second.owner, second.attempts) == ("running", "w1", 1)
+    assert second.lease_expires == T0 + 40
+    with ledger.tx() as tx:
+        assert [j.id for j in tx.expired_jobs(T0 + 41)] == ["j1", "j3"]
+        assert tx.expired_jobs(T0 + 39) == []
+        assert not tx.update_job("j1", expect_status="queued", status="done")
+        assert tx.update_job("j1", expect_status="running", status="done", cost_usd=0.25,
+                             finished_at=T0 + 20, result={"record": "t1"})  # fmt: skip
+        assert tx.update_job("j3", status="done", cost_usd=0.5, finished_at=T0 + 20)
+        assert tx.job_cost_since(T0) == 0.25  # background only
+        assert tx.job_cost_since(T0, interactive=True) == 0.5
+        assert tx.job_cost_since(T0 + 30) == 0.0
+        assert [j.id for j in tx.list_jobs(limit=10)] == ["j4", "j3", "j2", "j1"]
+        assert [j.id for j in tx.list_jobs("queued")] == ["j4", "j2"]
+        assert [j.id for j in tx.list_jobs(kind="probe")] == []
+        done = tx.get_job("j1")
+        assert done is not None and done.result == {"record": "t1"} and not done.interactive
+        assert tx.prune_jobs(T0 + 100) == 2  # finished ones only
+        assert sorted(j.id for j in tx.list_jobs()) == ["j2", "j4"]

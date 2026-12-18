@@ -1,5 +1,6 @@
 // Harness and model selects, used by agent nodes, LLM routers and the pipeline defaults.
 
+import { harnessTitle } from "../lib/words";
 import { useEffect, useState } from "react";
 import { ADD_HARNESS, harnessOptions, type Option } from "../lib/ai";
 import type { AiSummary, Issue } from "../types";
@@ -43,7 +44,7 @@ export function HarnessSelect({
       <select
         value={value ?? ""}
         disabled={disabled}
-        aria-label="harness"
+        aria-label="AI tool"
         onChange={(e) => {
           if (e.target.value === ADD_HARNESS) setAdding(value ?? "");
           else onChange(e.target.value || undefined);
@@ -52,7 +53,7 @@ export function HarnessSelect({
         <option value="">{emptyLabel}</option>
         {unknown && (
           <option value={value}>
-            {value} ({notSetUp ? "not set up" : "unknown"})
+            {harnessTitle(value)} ({notSetUp ? "not set up" : "unknown"})
           </option>
         )}
         {options.map((o) => (
@@ -64,7 +65,7 @@ export function HarnessSelect({
       </select>
       {notSetUp && !adding && (
         <button type="button" className="link small" onClick={() => setAdding(value ?? "")}>
-          Set up {value}
+          Set up {harnessTitle(value)}
         </button>
       )}
       {adding !== null && (

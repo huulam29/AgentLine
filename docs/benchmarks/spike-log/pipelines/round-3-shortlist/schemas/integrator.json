@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "required": ["status", "merged", "tests", "pr_title", "pr_body"],
+  "properties": {
+    "status": { "enum": ["DONE", "BLOCKED"] },
+    "merged": { "type": "array", "items": { "type": "string" } },
+    "skipped": { "type": "array", "items": { "type": "string" } },
+    "tests": { "type": "string" },
+    "lint": { "type": "string" },
+    "pr_title": { "type": "string" },
+    "pr_body": { "type": "string" }
+  }
+}

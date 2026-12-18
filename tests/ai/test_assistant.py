@@ -18,6 +18,8 @@ from agentline.registry import RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 from tests.fakebin import WINDOWS
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 GOOD = """\
 version: 1
 name: dev-cycle

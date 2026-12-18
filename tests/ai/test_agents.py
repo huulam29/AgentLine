@@ -51,16 +51,19 @@ def test_bad_config_is_rejected(toml: str, error: str) -> None:
         Config.from_dict(tomllib.loads(toml))
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_default_uses_its_own_model() -> None:
     r = resolve("claude-code", None, None)
     assert r.runner == "claude-code" and r.model is None and r.params == {}
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_with_subscription_model_passes_no_api_key() -> None:
     r = resolve("claude-code", "opus", cfg())
     assert r.params == {"env": [], "model": "claude-opus-5-5"}
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_with_api_key_provider_maps_the_key() -> None:
     c = cfg('\n[providers.work]\ntype = "anthropic"\napi_key_env = "WORK_ANTHROPIC_KEY"\n')
     r = resolve("claude-code", "work:claude-sonnet-5-5", c)
@@ -68,6 +71,7 @@ def test_claude_code_with_api_key_provider_maps_the_key() -> None:
     assert r.params["model"] == "claude-sonnet-5-5"
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_respects_configured_subscription_without_a_model() -> None:
     c = Config.from_dict(
         tomllib.loads('[providers.anthropic]\ntype = "anthropic"\nauth = "subscription"\n')
@@ -75,6 +79,7 @@ def test_claude_code_respects_configured_subscription_without_a_model() -> None:
     assert resolve("claude-code", None, c).params == {"env": []}
 
 
+@pytest.mark.cli_harnesses
 def test_claude_code_rejects_openrouter_models() -> None:
     with pytest.raises(ValidationError, match="Claude Code uses Anthropic models only"):
         resolve("claude-code", "cheap", cfg())
@@ -98,13 +103,14 @@ def test_subscription_provider_only_for_claude_code() -> None:
         resolve("builtin", "opus", cfg())
 
 
+@pytest.mark.cli_harnesses
 def test_builtin_defaults_need_only_keys() -> None:
     llm = resolve("builtin", None, None)  # no config at all
-    assert (
-        llm.params["model"] == "openrouter/free"
+    assert (  # a reliable low-cost model, not the rate-limited free ones (phase 73)
+        llm.params["model"] == "anthropic/claude-haiku-5.5"
         and llm.params["api_key_env"] == "OPENROUTER_API_KEY"
     )
-    assert llm.params["input_usd_per_mtok"] == 0.0
+    assert llm.params["input_usd_per_mtok"] == 0.10
     cc = resolve("claude-code", "opus", None)
     assert cc.params == {"env": [], "model": "claude-opus-5-5"}  # your login, no API key
     assert resolve("aider", None, None).params["env_map"] == {
@@ -125,6 +131,7 @@ def test_llm_unknown_names() -> None:
         resolve("builtin", "nope", cfg())
 
 
+@pytest.mark.cli_harnesses
 def test_aider_and_codex_with_openrouter() -> None:
     a = resolve("aider", "cheap", cfg())
     assert a.params["model"] == "openai/meta-llama/llama-3.3-70b-instruct:free"
@@ -144,13 +151,58 @@ def test_agent_profile_default_model_and_bin() -> None:
     assert resolve("cc", None, c).params["bin"] == "/opt/claude"
 
 
+@pytest.mark.cli_harnesses
 def test_summary_lists_compatible_models_per_agent() -> None:
     s = summary(cfg())
     assert set(s["kinds"]) == set(KINDS)
     assert s["compatible_models"]["claude-code"] == ["opus", "sonnet", "sonnet-api", "haiku-api"]
     assert set(s["compatible_models"]["builtin"]) == {
-        "sonnet-api", "haiku-api", "free", "auto", "gpt", "cheap"
+        "sonnet-api", "haiku-api", "free", "haiku-openrouter", "auto", "gpt", "cheap"
     }  # fmt: skip
     assert {m["name"]: m["implicit"] for m in s["models"]}["cheap"] is False
     assert {m["name"]: m["implicit"] for m in s["models"]}["free"] is True
     assert {p["name"]: p["implicit"] for p in s["providers"]}["anthropic"] is True
+
+
+def _pick_in_setup(harness: str, model: str | None = None) -> None:
+    import json
+
+    from agentline import paths
+
+    paths.setup_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.setup_file().write_text(json.dumps({"assistant": {"harness": harness, "model": model}}))
+
+
+def test_a_step_naming_no_harness_follows_the_setup_choice() -> None:
+    """Setup says "the Chat uses Claude Code"; a Claude-subscription-only user's starter
+    pipeline (no harness, no model) must run on it too, not on the built-in harness that needs
+    an OpenRouter key (found in the 1.0 release-candidate run)."""
+    c = cfg('\n[harnesses.claude-code]\nkind = "claude-code"\n')
+    assert resolve(None, None, c).runner == "llm"  # nothing picked yet: the built-in harness
+    _pick_in_setup("claude-code")
+    assert resolve(None, None, c).runner == "claude-code"
+    assert resolve(None, "cheap", c).runner == "llm"  # a step that names its model keeps it
+    assert resolve("builtin", None, c).runner == "llm"  # and one that names its harness
+
+
+def test_a_setup_choice_that_is_no_longer_set_up_falls_back_to_builtin() -> None:
+    _pick_in_setup("claude-code")
+    assert resolve(None, None, cfg()).runner == "llm"
+
+
+def test_preflight_uses_the_setup_choice_for_a_step_naming_no_harness() -> None:
+    from agentline import preflight
+
+    c = cfg('\n[harnesses.claude-code]\nkind = "claude-code"\n')
+    _pick_in_setup("claude-code")
+    issues = preflight._agent_issues("summarize", None, None, c, None)
+    assert not any("OPENROUTER" in i.message for i in issues), issues
+
+
+def test_summary_names_the_harness_a_step_with_no_choice_runs_on() -> None:
+    from agentline.agents import summary
+
+    c = cfg('\n[harnesses.claude-code]\nkind = "claude-code"\n')
+    assert summary(c)["default_harness"] == "builtin"
+    _pick_in_setup("claude-code")
+    assert summary(c)["default_harness"] == "claude-code"

@@ -31,3 +31,7 @@ id_ed25519
 
 # design-gate receipts (ux-ui kit gate.mjs): local, machine-specific
 web/.ds-receipts/
+
+# Playwright (web/e2e)
+web/test-results/
+web/playwright-report/

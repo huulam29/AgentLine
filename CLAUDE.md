@@ -106,8 +106,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 9 (end-to-end acceptance): `python -m demo.e2e.run --tickets 10 --expect-clean` is clean
   under SIGKILL chaos. `docs/phase-9.md`.
 - Phase 10: real-run kit (`scripts/real_run.sh`, `examples/real-run/`) dry-runs clean with
-  `scripts/dry_claude.py`. **The real Claude Code run is still to do** (no `claude` CLI on the
-  build machine); record it in `docs/real-run.md`.
+  `scripts/dry_claude.py`. Real Claude Code runs done since: the spike-log benchmark
+  (`docs/benchmarks/spike-log/`, 3 rounds, ending in a real PR, spike-log#29).
 - Phase 11 (agents vs model sources): backend done on `phase-11` (providers/models/agents
   config, `agent:`/`model:` per node, `defaults:`, LLM routers, `llm` runner, secrets file,
   Settings API) and GUI (Settings page, pickers, defaults, LLM routers): merged.
@@ -276,7 +276,62 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 59 (chat-link identity, spec 011, decision 94): chat links name who acted in audit rows
   (`chatlink.service.link_actor`): the person who made the pairing code (`pair.person` in
   `chatlink.json`) while in `people.json`, else `<platform>:@<user>`; `approvers:` lists are
-  checked against it. `GET /api/chat` `acts_as`. `docs/phase-59.md`. Tested with fake chat APIs.- Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
+  checked against it. `GET /api/chat` `acts_as`. `docs/phase-59.md`. Tested with fake chat APIs.
+- Phases 60-68 (1.0 release candidate, `1.0.0rc1`; user: make it usable by non-developers,
+  work without waiting for approval): tests run on the real defaults (`@pytest.mark.cli_harnesses`
+  opts in; `builtin_only` is gone), `summarize-and-approve` starter seeded on first run, clean-
+  install + layering tests (60); versioned ledger migrations with a backup before upgrading,
+  per-thread SQLite connections that `close()` never pulls from under a busy thread, `read()`
+  transactions, `synchronous=FULL` (61); dry run without harnesses, 60 s model timeout
+  (`AGENTLINE_MODEL_TIMEOUT`), config failures triaged with no model call, localhost `serve`
+  always has a token (`/#token=` sign-in) plus Host/Origin checks (62); run view Approve/Reject,
+  Result, start form, Markdown, plain words (`lib/words.ts`) (63); `preflight.py`: validity
+  depends only on the files, setup problems refuse a start with a plain fix (64); background AI
+  job queue (`jobs.py`, ledger migration 2, `[background]` budget/triage/reviews; reviews off by
+  default) (65); Pipelines home, template gallery, 1.0 top bar + More, one-step setup (66); Mac
+  Keychain fix, `sign_and_notarize.sh`, user guide, CHANGELOG (67); `paths.py` is the only reader
+  of `AGENTLINE_HOME`, backup/restore (68). A step naming no harness and no model runs on the AI
+  tool picked in setup (`agents.effective`; summary `default_harness`). Notes: docs/phase-60..68.md.- Phases 69-71 (rc.1 peer-review fixes; no Apple Developer account, so no signed DMG): run and
+  node status `rejected` (a person rejected a gate: no triage, Problem or failure count;
+  retry asks again); `[background] triage` off by default, `job_timeout_s` 180, timed-out jobs
+  counted at an estimate (`cost_estimated`); `serve` defaults to `<home>/agentline.toml` and
+  `<home>/pipelines` unless the cwd has an agentline.toml; too-new DB is one line; nested
+  SQLite reads reuse the tx; Postgres experimental (69). Web: neutral Rejected, toasts +
+  `lib/live.ts` runs-changed signal, full approval output, `GET /api/approvals/history`, editor
+  Advanced sections (`lib/fieldWords.ts`), light theme (`lib/theme.ts`), Menu under 640 px,
+  template readiness in `/api/templates` (70). Preflight items carry a fix `action` with Fix
+  buttons (`lib/setupFix.ts`), `POST /api/connections/{jira|github}/test`, restore from the GUI
+  (`POST /api/app/restore` stages, `backup.apply_pending()` runs first in `serve`), Chat
+  `setup_fix` / `restore_backup` (71). `tests/test_page_names.py` guards Settings page names in
+  engine messages. Docs: docs/phase-69..71.md.
+- Phases 72-73 (round-2 review fixes): Problems titles/summary in plain words (`words.py`,
+  `issues.py`), Triage panel follows `[background] triage`; preflight also checks the
+  pipeline's own values (`change-me`, template examples, empty required `with:`, missing
+  `cwd`/program/environment); Try again with feedback on rejected runs (`tryagain.py`,
+  `POST /api/runs/{id}/try-again`, `payload.feedback`, `{{#payload.feedback?}}` blocks, Chat
+  `try_again`, `/again`) (72). Restore skips engine files in a backup and has zip-bomb limits;
+  Playwright golden-path test (`web/e2e/`, `npm run test:e2e`, CI job `e2e`, stand-in model
+  API `web/e2e/fake_llm.py`); built-in default model `haiku-openrouter`, not `free`;
+  `SettingsLogic.swift` removed (73). `agents.program_of` is the one rule for the program a
+  harness runs (`bin`, `$AGENTLINE_CLAUDE_BIN`, default). Tests needing Claude Code use the
+  `claude_signed_in` fixture: CI has no `claude`. Docs: docs/phase-72.md, docs/phase-73.md.
+- Phase 74 (gaps from the spike-log comparison, `experiments/` is local only): a provider usage
+  limit (`errors.RateLimited`; claude-code's "resets 12:30am" via `runners.common.UsageLimited`)
+  waits until the reset with the same attempt (`Scheduler.wait_for_limit`, capped), also for
+  `for_each`; review signals count task attempts and limit waits; `rerun:` on a for_each node keeps
+  earlier iterations' results for items it doesn't name (spec 012). `docs/phase-74.md`.
+- Phase 75: `{{each.<input>}}` (a for_each task's own entry of a list input), the `team`
+  template (manager → 2 devs → QA with per-task checks, `rerun`), preflight `repository` issue when
+  a workspace step has no `[repos.*]`. `docs/phase-75.md`.
+- Phase 76: a run waiting for a usage limit shows "Waiting for usage limit" and when it resumes
+  (`scheduler.limit_wait_until`, `is_limit_wait`, API/web `limit_wait`), not failed. `docs/phase-76.md`.
+- Phase 77: `Scheduler.claim` refreshes the run's status, so a run reads `running` while a step works
+  (not `pending`, nor `waiting (usage limit)` after the reset). `docs/phase-77.md`.
+- Phase 78: release `1.0.0rc3` (user: rc.3 until a non-developer test; 1.0 needs that and a signed
+  download). The wheel carries the web UI (`agentline/web`, `hatch_build.py`; build `web/`
+  first), `api/server.default_static`. `docs/phase-78.md`.
+- Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
+- Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
 - Phase 28 (failure triage): `triage.py` classifies each failed run / node (auto, in `serve`)
   as ai-instruction / infrastructure / external with the Chat's agent; proposals are cards
@@ -294,7 +349,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 ## Commands
 ```bash
 uv sync                                    # .venv + dev deps (pytest, ruff)
-uv run pytest                              # all tests (~15 s; chaos ones are marked slow)
+uv run pytest                              # all tests (~3 min; addopts has -q, don't add another)
 uv run pytest -m "not slow"                # fast subset
 uv run ruff check . && uv run ruff format --check .
 git config core.hooksPath .githooks         # once per clone: pre-commit refuses secrets, formats staged files + ruff check

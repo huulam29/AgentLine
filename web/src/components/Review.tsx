@@ -121,7 +121,7 @@ export function ReviewPanel({
         </div>
         <p className="small muted">
           {config?.auto === "off"
-            ? "Automatic reviews are off ([review] auto in agentline.toml)."
+            ? "Automatic reviews are off: click Review to have this run looked at (Settings → General → Background AI turns them on)."
             : "Runs that went the hard way (loops, rejections, retries, cost spikes) are reviewed automatically."}{" "}
           A review counts against the run's budget.
         </p>

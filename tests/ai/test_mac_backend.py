@@ -84,7 +84,9 @@ def test_reject_and_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     run_id = c.post("/api/runs", json=body).json()["run_id"]
     drain(app)
     assert c.post(f"/api/runs/{run_id}/reject", json={"comment": "no"}).status_code == 200
-    assert app.get_run(run_id).status == "dead"  # type: ignore[union-attr]
+    assert app.get_run(run_id).status == "rejected"  # type: ignore[union-attr]
+    run = c.get(f"/api/runs/{run_id}").json()
+    assert run["run"]["status"] == "rejected" and run["run"]["terminal"] is True
     s = c.get("/api/status").json()
     assert s["pipelines"] == ["gated"] and s["keys_managed"] == "keychain"
     assert s["jira_poll"] == {"enabled": False}

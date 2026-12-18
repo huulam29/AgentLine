@@ -5,15 +5,17 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from agentline import App, SqliteLedger, triage
+from agentline import App, SqliteLedger, jobs, triage
 from agentline.api.editor import PipelineFiles
 from agentline.api.server import create_server
 from agentline.assistant import Live, check_actions, title
@@ -25,9 +27,12 @@ from agentline.pipeline import build_pipeline, parse_spec
 from agentline.registry import ActionCall, RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 SPEC = """\
 version: 1
 name: p
+defaults: { harness: claude-code }  # the fake agent below
 nodes:
   plan: { type: agent, prompt: prompts/plan.md, out: plan }
   build: { type: action, uses: boom, in: [plan], max_attempts: 1 }
@@ -85,6 +90,9 @@ class World:
     def __init__(self, tmp_path: Path, toml: str = "", error: str = "the plan has no steps"):
         self.tmp = tmp_path
         cfg_path = tmp_path / "agentline.toml"
+        if "triage =" not in toml:  # automatic triage is opt-in (phase 69): these tests opt in
+            toml = toml.replace("[background]\n", "") if "[background]" in toml else toml
+            toml = "[background]\ntriage = true\n" + toml
         cfg_path.write_text(toml)
         self.cfg = Config.load(cfg_path)
         self.reg = default_registry(self.cfg)
@@ -529,3 +537,196 @@ def test_live_state_lists_app_reports() -> None:
     assert "APP REPORTS (agentline's own problems; not on Problems):" in text
     assert "t0123456789ab: crash report abc: Crash: SIGTRAP (not reported yet)" in text
     assert "t0123456789ac: run r1 node b: ai-instruction no steps" in text
+
+
+@pytest.mark.parametrize(
+    ("error", "verdict", "in_summary", "in_fix"),
+    [
+        ("MissingCredentials: JIRA_BASE_URL is not set", "external", "JIRA_BASE_URL",
+         "Settings → General → Other keys"),
+        ("MissingCredentials: JIRA_EMAIL and JIRA_API_TOKEN must be set to call Jira", "external",
+         "JIRA_EMAIL and JIRA_API_TOKEN", "JIRA_API_TOKEN under"),
+        ("MissingCredentials: GITHUB_TOKEN must be set to call GitHub", "external", "GITHUB_TOKEN",
+         "Settings → General → GitHub"),
+        ("PermanentError: llm runner: OPENROUTER_API_KEY is not set (add it in Settings)",
+         "external", "OPENROUTER_API_KEY", "Settings → Models"),
+        ("ValidationError: harness 'claude-code' isn't set up: add it under Settings > Harnesses",
+         "external", "claude-code", "Settings → AI tools"),
+        ("ValidationError: harness 'builtin' (builtin) needs a model", "external", "model",
+         "Settings → Models"),
+        ("ValidationError: unknown flow 'ghost'", "external", "ghost", "pipelines folder"),
+        ("SpecError: p.yaml:3:1: nodes.x: unknown node 'y'", "ai-instruction", "validate",
+         "editor"),
+        ("PermanentApiError: GET https://acme.atlassian.net/rest/api/3/issue/X-1 -> HTTP 401: no",
+         "external", "Jira", "JIRA_API_TOKEN"),
+        ("PermanentError: model API 403 at https://openrouter.ai/api/v1: denied", "external",
+         "refused the key", "Settings → Models"),
+    ],
+)  # fmt: skip
+def test_known_errors_are_classified_without_a_model(
+    error: str, verdict: str, in_summary: str, in_fix: str
+) -> None:
+    got = triage.classify_locally(error)
+    assert got is not None
+    assert got["verdict"] == verdict
+    assert in_summary in got["summary"], got
+    assert in_fix in got["fix"], got
+
+
+def test_unknown_errors_go_to_the_model() -> None:
+    assert triage.classify_locally("RuntimeError: the plan has no steps") is None
+    assert triage.classify_locally("") is None
+
+
+def test_missing_setting_is_triaged_at_once_with_no_model_call(tmp_path: Path) -> None:
+    w = World(tmp_path, error="JIRA_BASE_URL is not set")
+    run_id = w.run()
+    rec = w.triage(run_id)
+    assert w.seen == []  # no model call
+    assert rec["status"] == "done" and rec["verdict"] == "external" and rec["local"] is True
+    assert "JIRA_BASE_URL" in rec["summary"] and "Other keys" in rec["fix"]
+    assert rec["cost_usd"] == 0.0 and rec["harness"] is None
+    assert [a["type"] for a in rec["actions"]] == ["retry"]
+
+
+def test_model_triage_has_an_overall_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import assistant
+
+    async def never(*a: Any, **k: Any) -> Any:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(assistant, "_ask", never)
+    monkeypatch.setenv("AGENTLINE_TRIAGE_TIMEOUT", "0.2")
+    w = World(tmp_path)
+    rec = w.triage(w.run())
+    assert rec["status"] == "failed" and "didn't finish within 0.2 s" in rec["error"]
+    assert w.store.get(rec["id"])["status"] == "failed"
+
+
+def test_a_running_record_left_behind_counts_as_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    monkeypatch.setenv("AGENTLINE_TRIAGE_TIMEOUT", "1")
+    store = triage.TriageStore(tmp_path / "t")
+    rec = {"id": "t0123456789ab", "key": "k", "status": "running", "created_at": 0}
+    store.save(rec)
+    assert store.get("t0123456789ab")["status"] == "running"
+    path = tmp_path / "t" / "t0123456789ab.json"
+    data = json.loads(path.read_text())
+    data["updated_at"] = time.time() - 120
+    path.write_text(json.dumps(data))
+    got = store.get("t0123456789ab")
+    assert got["status"] == "failed" and "interrupted" in got["error"]
+    assert store.list()[0]["status"] == "failed"
+
+
+# -- the background job queue (phase 65) ------------------------------------------------------
+def _loop_until(w: World, done: Any, timeout: float = 10.0) -> None:
+    """Run the triage loop (with its own job runner) until `done()`."""
+
+    async def go() -> None:
+        stop = asyncio.Event()
+        loop = asyncio.create_task(
+            triage.run_triage_loop(
+                w.app, w.files, stop, store=w.store, issues=w.issues, interval=0.05
+            )
+        )
+        for _ in range(int(timeout / 0.05)):
+            if done():
+                break
+            await asyncio.sleep(0.05)
+        stop.set()
+        await loop
+
+    asyncio.run(go())
+
+
+def _jobs(w: World) -> list[Any]:
+    with w.app.ledger.read() as tx:
+        return tx.list_jobs()
+
+
+def _fresh_failure(w: World) -> str:
+    w.store.since()  # automatic triage began before the failure
+    sub = w.app.submit_sync("p", {})
+    asyncio.run(w.app.worker(concurrency=1).run_until_idle())
+    return sub.run_id
+
+
+def test_the_loop_queues_triage_and_the_runner_does_it(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    run_id = _fresh_failure(w)
+    w.replies.append(AI_REPLY)
+    _loop_until(w, lambda: any(r.get("status") == "done" for r in w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "done" and rec["verdict"] == "ai-instruction"
+    assert "queued" not in rec  # the job's record replaced the placeholder
+    [job] = _jobs(w)
+    assert (job.kind, job.subject, job.status, job.cost_usd) == ("triage", rec["id"], "done", 0.02)
+    assert job.result == {"record": rec["id"]} and len(w.seen) == 1
+
+
+def test_queued_triage_shows_as_running_and_is_never_stale(tmp_path: Path) -> None:
+    w = World(tmp_path)
+    f = triage.failure_for(w.app, w.run())
+    assert f is not None
+
+    class Runner:
+        def enqueue(self, *a: Any) -> Any:
+            return SimpleNamespace(id="j000000000001")
+
+    rec = asyncio.run(triage.enqueue(w.app, w.files, f, Runner(), store=w.store))
+    assert rec is not None and rec["status"] == "running" and rec["queued"]
+    rec["updated_at"] = 0  # long ago: still waiting in the queue, not "interrupted"
+    assert not triage.is_stale({**rec, "updated_at": time.time() - 3600})
+    assert triage.is_stale({**rec, "updated_at": time.time() - 2 * 86400})
+
+
+def test_a_used_up_daily_budget_skips_triage_with_the_reason(tmp_path: Path) -> None:
+    w = World(tmp_path, "[background]\ndaily_budget_usd = 0\n")
+    run_id = _fresh_failure(w)
+    _loop_until(w, lambda: any(r.get("status") == "skipped" for r in w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "skipped" and "Background AI is off" in rec["error"]
+    assert w.seen == [] and [j.status for j in _jobs(w)] == ["skipped"]
+
+
+def test_triage_switched_off_queues_nothing(tmp_path: Path) -> None:
+    w = World(tmp_path, "[background]\ntriage = false\n")
+    _fresh_failure(w)
+    _loop_until(w, lambda: False, timeout=0.4)
+    assert w.store.list() == [] and _jobs(w) == [] and w.seen == []
+
+
+def test_configuration_failures_are_classified_even_with_triage_off(tmp_path: Path) -> None:
+    """Off by default (phase 69): no model triage, but a configuration failure still gets its
+    free, local verdict."""
+    cfg = tmp_path / "agentline.toml"
+    cfg.write_text("")
+    assert jobs.settings(Config.load(cfg))["triage"] is False
+    w = World(
+        tmp_path,
+        "[background]\ntriage = false\n",
+        error="MissingCredentials: JIRA_BASE_URL is not set",
+    )
+    run_id = _fresh_failure(w)
+    _loop_until(w, lambda: bool(w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "done" and rec["local"] and _jobs(w) == [] and w.seen == []
+    (tmp_path / "b").mkdir()
+    other = World(tmp_path / "b", "[background]\ntriage = false\n")
+    _fresh_failure(other)
+    _loop_until(other, lambda: False, timeout=0.4)
+    assert other.store.list() == [] and _jobs(other) == [] and other.seen == []
+
+
+def test_configuration_failures_are_triaged_at_once_without_a_job(tmp_path: Path) -> None:
+    w = World(tmp_path, error="MissingCredentials: JIRA_BASE_URL is not set")
+    run_id = _fresh_failure(w)
+    _loop_until(w, lambda: bool(w.store.list(run_id)))
+    [rec] = w.store.list(run_id)
+    assert rec["status"] == "done" and rec["local"] and _jobs(w) == [] and w.seen == []

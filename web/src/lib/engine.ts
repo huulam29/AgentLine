@@ -85,6 +85,11 @@ export async function restartEngine(): Promise<void> {
     return;
   }
   await api.restartEngine();
+  expectRestart();
+}
+
+/** The engine was asked to restart some other way (a restore): show "Restarting…". */
+export function expectRestart(): void {
   tracker.restarting = true;
   tracker.state = "restarting";
   publish("restarting");

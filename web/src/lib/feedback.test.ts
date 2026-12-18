@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  insightsIntro,
   OPEN_REPORT_EVENT,
   adoptionDays,
   barHeights,
@@ -87,5 +88,14 @@ describe("feedback helpers", () => {
     expect(takePendingReport("r1")).toBe("json");
     expect(takePendingReport("r1")).toBeNull();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("insights copy (phase 72)", () => {
+  it("has one article and counts rejected runs", () => {
+    const t = insightsIntro(30);
+    expect(t).not.toMatch(/\ba A\b/);
+    expect(t).toContain("rejected");
+    expect(t).toContain('a "Not good" rating');
   });
 });

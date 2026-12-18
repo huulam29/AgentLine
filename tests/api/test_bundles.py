@@ -102,6 +102,7 @@ def test_export_has_files_and_manifest_without_secrets(source: tuple[TestClient,
     assert c.get("/api/export/nope").status_code == 404
 
 
+@pytest.mark.cli_harnesses
 def test_import_reports_missing_then_adds_settings(
     source: tuple[TestClient, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -114,7 +115,9 @@ def test_import_reports_missing_then_adds_settings(
     body = r.json()
     assert body["name"] == "review/pipeline" and body["applied"] == []
     assert body["missing"]["models"] == ["small"] and body["missing"]["mcp"] == ["gh"]
-    assert body["issues"]  # unknown model / MCP server until the settings exist
+    assert body["issues"] == []  # valid: the missing settings are setup, not validity
+    needs = body["setup"]["issues"]  # unknown model / MCP server until the settings exist
+    assert body["setup"]["status"] == "needs_setup" and {i["kind"] for i in needs} >= {"mcp"}
     if not WINDOWS:  # no executable bit there
         assert (pipelines2 / "review/scripts/lint.sh").stat().st_mode & 0o111
     assert c2.post("/api/import", content=data).status_code == 409

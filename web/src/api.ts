@@ -5,6 +5,7 @@ import type { ChatMessage, ChatReply } from "./lib/assistant";
 import type { ConversationSummary } from "./lib/conversations";
 import type { GithubLogin, GithubSetup, GithubTest } from "./lib/github";
 import type { Identity, Person } from "./lib/people";
+import type { TemplateInfo } from "./lib/templates";
 import type { GithubStatus, TriageRecord } from "./lib/triage";
 import type { Adoption, Lesson, LessonStatus, Probe, ReviewConfig, ReviewRecord } from "./lib/review";
 import type {
@@ -20,6 +21,7 @@ import type {
   PipelineSummary,
   ProviderTest,
   SetupStatus,
+  PreflightStatus,
   Run,
   RunCard,
   RunDetail,
@@ -68,6 +70,49 @@ export function clearToken(): void {
 }
 
 export const hasToken = (): boolean => !!token();
+
+/**
+ * `agentline serve` prints a sign-in address ending in `#token=...`. Take the token from the
+ * address once (stored like a typed one) and strip it from the address bar and history, so it
+ * isn't left on screen or in a bookmark. Returns whether a token was taken.
+ */
+export function takeTokenFromUrl(loc: Pick<Location, "hash" | "pathname" | "search"> = window.location): boolean {
+  const m = /^#token=([^&]+)(?:&(.*))?$/.exec(loc.hash || "");
+  if (!m) return false;
+  let value = m[1];
+  try {
+    value = decodeURIComponent(value);
+  } catch {
+    /* use it as it is */
+  }
+  if (value.trim()) setToken(value);
+  const rest = m[2] ? `#${m[2]}` : "";
+  try {
+    window.history.replaceState(null, "", `${loc.pathname}${loc.search}${rest}`);
+  } catch {
+    /* no history API (tests) */
+  }
+  return !!value.trim();
+}
+
+/** The message to show for an error body: FastAPI's `detail` as a string, `detail.message`
+ * (dry run, validation), or the first item of a request-validation list. */
+export function errorMessage(data: unknown, fallback: string): string {
+  const detail = (data as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const m = (detail as { message?: unknown }).message;
+    if (typeof m === "string" && m) return m;
+  }
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0] as { msg?: unknown; loc?: unknown };
+    if (typeof first?.msg === "string") {
+      const loc = Array.isArray(first.loc) ? first.loc.filter((x) => x !== "body").join(".") : "";
+      return loc ? `${loc}: ${first.msg}` : first.msg;
+    }
+  }
+  return fallback;
+}
 
 function authNeeded(): void {
   clearToken();
@@ -120,11 +165,14 @@ async function call<T>(
   });
   if (res.status === 401) authNeeded();
   const text = await res.text();
-  const data = text ? (JSON.parse(text) as unknown) : null;
-  if (!res.ok) {
-    const detail = (data as { detail?: unknown } | null)?.detail;
-    throw new ApiError(res.status, typeof detail === "string" ? detail : res.statusText, data);
+  let data: unknown = null;
+  try {
+    data = text ? (JSON.parse(text) as unknown) : null;
+  } catch {
+    if (res.ok) throw new ApiError(res.status, "the engine sent a reply that isn't JSON", text);
+    data = { detail: text.slice(0, 300) };
   }
+  if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.statusText), data);
   return data as T;
 }
 
@@ -140,14 +188,41 @@ async function raw(method: string, path: string, body?: Blob): Promise<Response>
     const text = await res.text();
     let detail = res.statusText;
     try {
-      const d = (JSON.parse(text) as { detail?: unknown }).detail;
-      if (typeof d === "string") detail = d;
+      detail = errorMessage(JSON.parse(text) as unknown, detail);
     } catch {
       /* not JSON */
     }
     throw new ApiError(res.status, detail, text);
   }
   return res;
+}
+
+export interface RestoreSummary {
+  created: string | null;
+  version: string | null;
+  from_home: string | null;
+  secrets: boolean;
+  notes: string[];
+}
+
+export interface RestoreStaged {
+  staged: RestoreSummary;
+  /** restarting: serve restarts itself; app: ask the Mac app; manual: restart by hand */
+  restart: "restarting" | "app" | "manual";
+}
+
+export interface RestoreResult {
+  ok: boolean;
+  finished: string;
+  error?: string;
+  previous?: string | null;
+  notes?: string[];
+  backup?: RestoreSummary;
+}
+
+export interface RestoreStatus {
+  pending: RestoreSummary | null;
+  last: RestoreResult | null;
 }
 
 export interface McpTest {
@@ -209,6 +284,18 @@ export interface Approval {
   payload?: unknown;
 }
 
+/** GET /api/approvals/history: a recent gate decision. */
+export interface ApprovalDecision {
+  run_id: string | null;
+  pipeline: string | null;
+  node_id: string | null;
+  decision: "approved" | "rejected";
+  by: string;
+  comment: string;
+  at: number;
+  via?: string | null;
+}
+
 export interface IncidentSummary {
   id: string;
   source: string;
@@ -235,7 +322,10 @@ export interface IssueRecord {
   title: string;
   status: string;
   source: { kind: string; ref: string };
+  /** the technical text (a run's raw error) */
   detail?: string;
+  /** one plain line saying what went wrong (phase 72; older issues have none) */
+  summary?: string;
   created_at: number;
   updated_at: number;
   occurrences?: number;
@@ -308,6 +398,13 @@ export const api = {
   issueFix: (n: number) => call<{ prompt: string; pipeline: string | null }>("GET", `/issues/${n}/fix`),
   retryRun: (id: string, node?: string) =>
     call<{ retried: number }>("POST", `/runs/${encodeURIComponent(id)}/retry`, { node }),
+  /** a rejected run as a NEW run with the same input plus `feedback` (agentline.tryagain) */
+  tryAgain: (id: string, feedback?: string) =>
+    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>(
+      "POST",
+      `/runs/${encodeURIComponent(id)}/try-again`,
+      feedback === undefined ? {} : { feedback },
+    ),
   artifact: (hash: string) => call<ArtifactValue>("GET", `/artifacts/${hash}`),
 
   // Settings: harnesses, model sources (providers), models, keys. See api/settings.py.
@@ -500,6 +597,10 @@ export const api = {
   setBudget: (monthly_usd: number | null) =>
     call<{ budget_usd: number | null }>("PUT", "/budget", { monthly_usd }),
   approvals: () => call<Approval[]>("GET", "/approvals"),
+  approvalHistory: (limit = 20) => call<ApprovalDecision[]>("GET", `/approvals/history?limit=${limit}`),
+  templates: () => call<TemplateInfo[]>("GET", "/templates"),
+  createFromTemplate: (template: string, name: string) =>
+    call<{ name: string; path: string }>("POST", `/templates/${encodeURIComponent(template)}/create`, { name }),
   approve: (runId: string, node: string, comment: string) =>
     call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment }),
   reject: (runId: string, node: string, comment: string) =>
@@ -541,6 +642,30 @@ export const api = {
   /** Show in the system file manager (only on the engine's own machine). */
   reveal: (where: { path?: string; target?: "data" | "pipelines" | "config" | "incidents" }) =>
     call<{ revealed: string }>("POST", "/app/reveal", where),
+  /** The data folder as one .zip (never secrets.env); only on the engine's own machine. */
+  backup: async (): Promise<{ blob: Blob; filename: string; notes: string }> => {
+    const res = await raw("POST", "/app/backup");
+    const m = /filename="?([^";]+)"?/.exec(res.headers.get("content-disposition") ?? "");
+    return {
+      blob: await res.blob(),
+      filename: m?.[1] ?? "agentline-backup.zip",
+      notes: res.headers.get("x-agentline-notes") ?? "",
+    };
+  },
+  /** Stage a backup .zip; the engine restarts and restores it before it opens the data. */
+  restoreBackup: async (file: Blob): Promise<RestoreStaged> => {
+    const res = await raw("POST", "/app/restore", file);
+    return (await res.json()) as RestoreStaged;
+  },
+  restoreStatus: () => call<RestoreStatus>("GET", "/app/restore"),
+  restoreCancel: () => call<{ cancelled: boolean }>("DELETE", "/app/restore"),
+  restoreSeen: () => call<{ ok: boolean }>("DELETE", "/app/restore/result"),
+  /** What this computer still needs before the pipeline file `name` can run. */
+  preflight: (name: string) =>
+    call<PreflightStatus & { valid: boolean }>("GET", `/pipelines/${name.split("/").map(encodeURIComponent).join("/")}/preflight`),
+  /** Test a Jira / GitHub connection; typed `values` are used for this test only. */
+  connectionTest: (kind: "jira" | "github", values: Record<string, string>) =>
+    call<{ ok: boolean; message?: string; error?: string }>("POST", `/connections/${kind}/test`, { values }),
   /** Every report as one .zip (the Mac app's Export report layout). */
   exportReports: async (): Promise<{ blob: Blob; filename: string }> => {
     const res = await raw("GET", "/incidents/export");

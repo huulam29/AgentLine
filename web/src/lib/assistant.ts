@@ -5,6 +5,7 @@ import { VERDICT_LABEL, type TriageRecord } from "./triage";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import { feedbackApi, requestReport, type Rating, type ReportFormat, type TelemetryStatus } from "./feedback";
 import { isMacApp } from "./native";
+import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
 
 
@@ -19,6 +20,7 @@ export type KeyAction = { type: "key"; name: string } & Why;
 export type FetchSkillsAction = { type: "fetch_skills" } & Why;
 export type SkillAction = { type: "skill"; name: string; description?: string; body: string } & Why;
 export type RetryAction = { type: "retry"; run: string; node?: string } & Why;
+export type TryAgainAction = { type: "try_again"; run: string; feedback?: string } & Why;
 export type PipelineAction = {
   type: "pipeline";
   path: string;
@@ -59,6 +61,9 @@ export type MoreAction = (
   | { type: "chat_app"; platform: string; op: "pair" | "test" | "unlink" }
   | { type: "chat_notify"; gates?: boolean; failures?: boolean; done?: boolean; questions?: boolean; reviews?: boolean }
   | { type: "engine"; op: "restart" | "choose_folder" | "reveal" | "export_reports"; path?: string; target?: "data" | "pipelines" | "config" }
+  | { type: "backup" }
+  | { type: "restore_backup" }
+  | { type: "setup_fix"; pipeline: string; name: string; label?: string; secret?: boolean; value?: string; placeholder?: string; help?: string; link?: string }
   | { type: "export"; pipeline: string }
   | { type: "import"; folder?: string; overwrite?: boolean; apply_settings?: boolean }
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
@@ -87,6 +92,8 @@ export type MoreAction = (
       service_name?: string;
       headers_secret?: string;
     }
+  | { type: "background"; daily_budget_usd?: number; triage?: boolean; reviews?: boolean }
+  | { type: "background_job"; op?: "cancel"; id: string }
   | { type: "person"; op: "add" | "token" | "admin" | "revoke"; name: string; admin?: boolean }
   | PipelineLessonAction
 ) &
@@ -98,6 +105,7 @@ export type AssistantAction = (
   | PipelineAction
   | SkillAction
   | RetryAction
+  | TryAgainAction
   | MoreAction
 ) & {
   issues: string[];
@@ -192,6 +200,12 @@ export function actionTitle(a: AssistantAction): string {
             : a.path
               ? `Use ${a.path} as the pipelines folder`
               : "Choose the pipelines folder";
+    case "backup":
+      return "Back up the data folder";
+    case "restore_backup":
+      return "Restore the data folder from a backup";
+    case "setup_fix":
+      return `Set the ${a.label ?? a.name} for ${a.pipeline}`;
     case "pipeline":
       return `${a.exists ? "Update" : "Create"} pipeline ${a.path}`;
     case "export":
@@ -210,6 +224,8 @@ export function actionTitle(a: AssistantAction): string {
       return `Message run ${a.run}`;
     case "retry":
       return `Retry run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
+    case "try_again":
+      return `Try run ${a.run} again with feedback`;
     case "gate":
       return `${a.decision === "approve" ? "Approve" : "Reject"} ${a.node} in run ${a.run}`;
     case "issue":
@@ -235,9 +251,15 @@ export function actionTitle(a: AssistantAction): string {
     case "conversation":
       return `${a.op === "archive" ? "Archive" : "Unarchive"} the conversation ${a.id}`;
     case "feedback":
-      return `Rate ${a.node ? `${a.node} of ` : ""}run ${a.run} ${a.rating === "up" ? "👍" : a.rating === "down" ? "👎" : "(withdraw)"}`;
+      return `Rate ${a.node ? `${a.node} of ` : ""}run ${a.run} ${a.rating === "up" ? "good" : a.rating === "down" ? "not good" : "(withdraw)"}`;
     case "run_report":
       return `Open the report of run ${a.run}`;
+    case "background":
+      return a.daily_budget_usd !== undefined
+        ? `Set the background AI budget to $${a.daily_budget_usd} a day`
+        : "Change background AI settings";
+    case "background_job":
+      return `Cancel background job ${a.id}`;
     case "telemetry":
       return a.op === "test" ? "Test telemetry" : a.enabled === undefined ? "Change telemetry settings" : `Turn telemetry ${a.enabled ? "on" : "off"}`;
     case "person":
@@ -259,6 +281,17 @@ export function actionDetails(a: AssistantAction): string[] {
       return settingLines(a.body);
     case "source_models":
       return a.models;
+    case "restore_backup":
+      return [
+        "replaces everything in the data folder with the backup",
+        "your current data is kept as a safety copy next to the data folder",
+        "the engine restarts; runs going now stop and stay in the safety copy",
+      ];
+    case "setup_fix":
+      return [
+        ...(a.secret === false && a.value ? [`${a.label ?? a.name}: ${a.value}`] : []),
+        "saved on this computer in the secrets file",
+      ];
     case "chat_instructions":
       return a.text.trimEnd().split("\n");
     case "chat_notify":
@@ -319,6 +352,14 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.headers_secret ? [`headers from the secret ${a.headers_secret}`] : []),
         ...(a.enabled ? ["finished runs are sent there: ids, statuses, times, costs and tokens; never prompts, outputs or comments"] : []),
       ];
+    case "background":
+      return [
+        ...(a.daily_budget_usd === 0 ? ["paid background AI stops: automatic triage, reviews, probes and the advisor are skipped"] : []),
+        ...(a.triage !== undefined ? [`automatic failure triage ${a.triage ? "on" : "off"}`] : []),
+        ...(a.reviews !== undefined ? [`automatic run reviews ${a.reviews ? "on" : "off"}`] : []),
+      ];
+    case "background_job":
+      return ["the job stops; its triage, review or probe shows it was cancelled"];
     case "person":
       return a.op === "add" || a.op === "token"
         ? ["the token is shown here once, in a popup; it never goes to the Chat"]
@@ -338,6 +379,9 @@ const OWN_CLICK = new Set([
   "import",
   "export",
   "engine",
+  "backup",
+  "restore_backup",
+  "setup_fix",
   "gate",
   "delete_setting",
   "claude_logout",
@@ -356,14 +400,18 @@ const OWN_CLICK = new Set([
   "review",
   "probe",
   "telemetry",
+  "background",
+  "background_job",
 ]);
 export function needsOwnClick(a: AssistantAction): boolean {
   return OWN_CLICK.has(a.type);
 }
 
 /** What applying needs from the user on the card: a key's value, or a .zip to import. */
-export function cardInput(a: AssistantAction): "secret" | "file" | "path" | null {
+export function cardInput(a: AssistantAction): "secret" | "file" | "path" | "text" | null {
   if (a.type === "engine" && a.op === "choose_folder" && !a.path && !isMacApp()) return "path";
+  if (a.type === "restore_backup") return "file";
+  if (a.type === "setup_fix") return a.secret === false ? (a.value ? null : "text") : "secret";
   return a.type === "key" ? "secret" : a.type === "import" ? "file" : null;
 }
 
@@ -395,6 +443,12 @@ export interface ApplyDeps {
   setPipelinesDir(path: string): Promise<{ pipelines_dir: string; note: string | null; seeded: boolean }>;
   reveal(where: { target: "data" | "pipelines" | "config" }): Promise<unknown>;
   exportReports(): Promise<unknown>;
+  /** Settings > General > Back up now: the data folder as a .zip, saved like any download */
+  backup(): Promise<{ filename: string; notes?: string }>;
+  /** Restore from backup: stage the .zip, the engine restarts and restores it */
+  restoreBackup?(file: Blob): Promise<{ result: string }>;
+  /** what a loaded pipeline still needs (GET /runs/start-info), after a setup_fix */
+  startInfo?(pipeline: string): Promise<{ setup?: { status: string; issues: unknown[] } }>;
   incidentSeen(id: string): Promise<unknown>;
   assistantApply(path: string, yaml: string, files: Record<string, string>): Promise<{ name: string }>;
   exportPipeline(name: string): Promise<{ filename: string }>;
@@ -405,6 +459,7 @@ export interface ApplyDeps {
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
+  tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
   approve(run: string, node: string, comment: string): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
   updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
@@ -425,6 +480,9 @@ export interface ApplyDeps {
   rate?(run: string, rating: Rating, comment?: string, node?: string | null): Promise<unknown>;
   setTelemetry?(body: Partial<Pick<TelemetryStatus, "enabled" | "endpoint" | "service_name" | "headers_secret">>): Promise<TelemetryStatus>;
   testTelemetry?(): Promise<{ ok: boolean; error?: string; status?: number }>;
+  // phase 65 (default: lib/jobs.ts's client)
+  setBackground?(body: BackgroundChange): Promise<BackgroundSettings>;
+  cancelJob?(id: string): Promise<{ job: BackgroundJob }>;
   openReport?(run: string, format: ReportFormat): void;
   addPerson(name: string, admin: boolean): Promise<{ person: Person; token: string }>;
   reissuePerson(name: string): Promise<{ person: Person; token: string }>;
@@ -550,6 +608,28 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       const r = await deps.setPipelinesDir(path);
       return { changed: "pipelines", result: [`Pipelines folder: ${r.pipelines_dir}`, r.note].filter(Boolean).join(". ") };
     }
+    case "restore_backup": {
+      if (!input.file) throw new Error("choose the backup .zip first");
+      if (!deps.restoreBackup) throw new Error("restore isn't available here");
+      const r = await deps.restoreBackup(input.file);
+      return { result: r.result };
+    }
+    case "setup_fix": {
+      const value = (a.secret === false && a.value ? a.value : input.value ?? "").trim();
+      if (!value) throw new Error(`type the ${a.label ?? a.name} first`);
+      await deps.putSecret(a.name, value);
+      let left: number | null = null;
+      if (deps.startInfo) {
+        const info = await deps.startInfo(a.pipeline).catch(() => null);
+        left = info?.setup?.status === "needs_setup" ? info.setup.issues.length : info ? 0 : null;
+      }
+      const tail = left === null ? "" : left === 0 ? ` ${a.pipeline} is ready to run.` : ` ${a.pipeline} still needs ${left} thing${left === 1 ? "" : "s"}.`;
+      return { changed: "settings", result: `Saved the ${a.label ?? a.name}.${tail}` };
+    }
+    case "backup": {
+      const r = await deps.backup();
+      return { result: [`Saved ${r.filename} (no API keys in it)`, r.notes].filter(Boolean).join(". ") };
+    }
     case "pipeline": {
       const r = await deps.assistantApply(a.path, a.yaml, a.files ?? {});
       return { changed: "pipelines", pipeline: r.name };
@@ -588,6 +668,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "retry": {
       const r = await deps.retryRun(a.run, a.node);
       return { run: a.run, result: `Retried ${r.retried} step${r.retried === 1 ? "" : "s"}` };
+    }
+    case "try_again": {
+      const r = await deps.tryAgain(a.run, a.feedback);
+      return { run: r.run_id, result: `Started a new run with the feedback: ${r.feedback}` };
     }
     case "gate":
       await (a.decision === "approve" ? deps.approve : deps.reject)(a.run, a.node, a.comment ?? "");
@@ -663,6 +747,18 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       );
       const r = await (deps.setTelemetry ?? feedbackApi.setTelemetry)(body);
       return { changed: "settings", result: r.enabled ? `Telemetry on: ${r.endpoint}` : "Telemetry off" };
+    }
+    case "background": {
+      const body: BackgroundChange = {};
+      if (a.daily_budget_usd !== undefined) body.daily_budget_usd = a.daily_budget_usd;
+      if (a.triage !== undefined) body.triage = a.triage;
+      if (a.reviews !== undefined) body.reviews = a.reviews;
+      const r = await (deps.setBackground ?? jobsApi.save)(body);
+      return { changed: "settings", result: `Background AI: $${r.daily_budget_usd} a day, triage ${r.triage ? "on" : "off"}, reviews ${r.reviews ? "on" : "off"}` };
+    }
+    case "background_job": {
+      const r = await (deps.cancelJob ?? jobsApi.cancel)(a.id);
+      return { result: `Job ${r.job.id}: ${r.job.status}` };
     }
     case "person": {
       if (a.op === "add" || a.op === "token") {

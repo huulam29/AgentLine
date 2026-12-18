@@ -47,6 +47,12 @@ log = logging.getLogger("agentline.runchat")
 INTAKE_ACTIONS = ("ask", "handoff", "cancel")
 RUN_ACTIONS = ("approve", "reject", "retry", "cancel")
 LOOP_INTERVAL = 1.0
+RUN_END_NOTES = {  # plain words (agentline.words), never "dead"
+    "done": "The run is done.",
+    "dead": "The run failed.",
+    "rejected": "The run was rejected.",
+    "cancelled": "The run was cancelled.",
+}
 NOTE_EXPLAIN = ("failed", "needs-review", "gate", "done", "dead")  # notes the agent explains
 MAX_THREAD = 60  # messages the prompt carries (older ones are summarized by count)
 
@@ -485,6 +491,10 @@ def _notes_due(
             key = f"dead:{x.id}:{x.detail.get('retries', 0)}:{x.attempt}"
             text = f"{x.node_id} failed: {_short(x.error or 'no error message', 800)}"
             out.append((key, "failed", text))
+        elif x.status == "rejected":
+            key = f"rejected:{x.id}:{x.detail.get('retries', 0)}"
+            text = f"{x.node_id}: {_short(x.error or 'Rejected', 800)}"
+            out.append((key, "rejected", text))
         elif x.status == "needs-review":
             key = f"review:{x.id}:{x.detail.get('retries', 0)}:{x.attempt}"
             text = f"{x.node_id} needs review ({x.reason or 'see the run'})"
@@ -493,28 +503,31 @@ def _notes_due(
             key = f"gate:{x.id}"
             text = f"{x.node_id} waits for approval: {_short(x.detail.get('prompt', ''), 400)}"
             out.append((key, "gate", text))
-    if run.status in ("done", "dead", "cancelled"):
+    if run.status in ("done", "dead", "rejected", "cancelled"):
         key = f"run:{run.status}:{run.updated_at}"
-        out.append((key, run.status, f"The run is {run.status}."))
+        out.append((key, run.status, RUN_END_NOTES.get(run.status, f"The run is {run.status}.")))
     return [o for o in out if o[0] not in posted]
 
 
 class RunChatLoop:
     """Notes and answers for runs whose intake is over (see the module docstring)."""
 
-    def __init__(self, app: Any, files: Any) -> None:
+    def __init__(self, app: Any, files: Any, runner: Any = None) -> None:
         self.app = app
         self.files = files  # .registry / .config follow live reloads
+        self.runner = runner  # agentline.jobs.JobRunner: replies take one of its slots
         self.busy: set[str] = set()  # runs with a turn in flight (the API shows "thinking")
 
     def candidates(self) -> list[Any]:
-        statuses = ("running", "waiting", "failed", "needs-review", "dead", "done", "cancelled")
+        statuses = (
+            "running", "waiting", "failed", "needs-review", "dead", "rejected", "done", "cancelled"
+        )  # fmt: skip
         cutoff = time.time() - 2 * 24 * 3600
         out = []
         with self.app.ledger.tx() as tx:
             for s in statuses:
                 for r in tx.list_runs(s, 200):
-                    if r.updated_at >= cutoff or s not in ("done", "dead", "cancelled"):
+                    if r.updated_at >= cutoff or s not in ("done", "dead", "rejected", "cancelled"):
                         out.append(r)
         return out
 
@@ -598,8 +611,13 @@ class RunChatLoop:
 
             await asyncio.to_thread(rec)
 
-        try:
-            reply = await call_harness(
+        async def reply_job(ctx: Any = None) -> dict[str, Any]:
+            async def spend_and_count(usd: float) -> None:
+                if ctx is not None:
+                    ctx.cost += usd
+                await spend(usd)
+
+            return await call_harness(
                 n,
                 spec,
                 prompt,
@@ -607,8 +625,14 @@ class RunChatLoop:
                 registry=self.files.registry,
                 config=self.files.config,
                 run_id=run.id,
-                spend=spend,
+                spend=spend_and_count,
             )
+
+        try:
+            if self.runner is None:
+                reply = await reply_job()
+            else:  # interactive: ahead of queued background work, not in its daily budget
+                reply = await self.runner.call("runchat", run.id, reply_job, interactive=True)
         except Exception as e:
             await asyncio.to_thread(
                 post,

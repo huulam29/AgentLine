@@ -338,3 +338,168 @@ def test_retry_refuses_a_cancelled_run_and_the_journal_shows_claims_and_cancels(
         lines = [j.message for j in tx.list_journal(sub2.run_id)]
     assert lines == ["created (ready)", "claimed -> running", "running -> waiting",
                      "waiting -> cancelled"]  # fmt: skip
+
+
+def test_usage_limit_waits_without_spending_attempts(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from agentline import scheduler
+    from agentline.errors import RateLimited
+
+    monkeypatch.setattr(scheduler, "LIMIT_WAIT_SLACK_S", 0.0)
+    flow = app.flow("t")
+    calls = []
+
+    @flow.step("a", max_attempts=2)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        calls.append(ctx.attempt)
+        if len(calls) <= 3:  # more limit hits than the node has attempts
+            raise RateLimited("You've hit your session limit", time.time())
+        return {"ok": True}
+
+    sub = app.submit_sync("t", {})
+    drain(app)
+    assert calls == [1, 1, 1, 1]
+    assert app.get_run(sub.run_id).status == RunStatus.DONE  # type: ignore[union-attr]
+    (ex,) = app.executions(sub.run_id)
+    assert ex.detail["limit_waits"] == 3
+    with app.ledger.tx() as tx:
+        journal = tx.list_journal(sub.run_id)
+    waits = [j for j in journal if "attempt not used" in str(j.detail)]
+    assert len(waits) == 3
+
+
+def test_usage_limit_waits_are_capped(app: App, monkeypatch: pytest.MonkeyPatch) -> None:
+    import time
+
+    from agentline import scheduler
+    from agentline.errors import RateLimited
+
+    monkeypatch.setattr(scheduler, "LIMIT_WAIT_SLACK_S", 0.0)
+    monkeypatch.setattr(scheduler, "MAX_LIMIT_WAITS", 2)
+    flow = app.flow("t")
+    calls = []
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        calls.append(ctx.attempt)
+        raise RateLimited("limit", time.time())
+
+    sub = app.submit_sync("t", {})
+    drain(app)
+    assert len(calls) == 3  # two waits, then it counts as a failed attempt
+    assert app.get_run(sub.run_id).status == RunStatus.DEAD  # type: ignore[union-attr]
+
+
+def test_a_reset_too_far_away_is_a_failure(app: App) -> None:
+    import time
+
+    from agentline.errors import RateLimited
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RateLimited("limit", time.time() + 30 * 24 * 3600)
+
+    sub = app.submit_sync("t", {})
+    drain(app)
+    assert app.get_run(sub.run_id).status == RunStatus.DEAD  # type: ignore[union-attr]
+
+
+def test_a_run_waiting_for_a_usage_limit_says_so(app: App) -> None:
+    import time
+
+    from agentline.errors import RateLimited
+    from agentline.scheduler import is_limit_wait
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RateLimited("You've hit your session limit", time.time() + 3600)
+
+    sub = app.submit_sync("t", {})
+    asyncio.run(app.worker().tick())
+    run = app.get_run(sub.run_id)
+    assert run is not None
+    assert run.status == RunStatus.FAILED  # the engine still retries it later
+    assert run.error and run.error.startswith("Waiting for the usage limit to reset")
+    assert "carries on by itself" in run.error
+    assert is_limit_wait(run)
+    with app.ledger.tx() as tx:
+        notes = [j.message for j in tx.list_journal(sub.run_id) if j.kind == "limit"]
+    assert len(notes) == 1 and "carries on by itself" in notes[0]
+
+
+def test_an_ordinary_retry_is_not_a_limit_wait(app: App) -> None:
+    from agentline.scheduler import is_limit_wait
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=3)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("boom")
+
+    sub = app.submit_sync("t", {})
+    asyncio.run(app.worker().tick())
+    run = app.get_run(sub.run_id)
+    assert run is not None and run.status == RunStatus.FAILED
+    assert not is_limit_wait(run)
+
+
+def test_limit_wait_shows_in_the_api_and_cli(app: App) -> None:
+    import time
+
+    from agentline.api.runs import execution_dict, run_dict
+    from agentline.cli import view
+    from agentline.errors import RateLimited
+
+    flow = app.flow("t")
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        raise RateLimited("You've hit your session limit", time.time() + 3600)
+
+    sub = app.submit_sync("t", {})
+    asyncio.run(app.worker().tick())
+    run = app.get_run(sub.run_id)
+    assert run is not None
+    assert run_dict(run)["limit_wait"] is True
+    (ex,) = app.executions(sub.run_id)
+    assert execution_dict(ex)["limit_wait"] is True
+    assert "waiting (usage limit)" in view.render_runs([run])
+    text = view.render_run(view.run_view(app, sub.run_id))
+    assert "waiting (usage limit)" in text and "note: Waiting for the usage limit" in text
+
+
+def test_a_run_shows_running_as_soon_as_a_step_starts(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from agentline import scheduler
+    from agentline.errors import RateLimited
+
+    monkeypatch.setattr(scheduler, "LIMIT_WAIT_SLACK_S", 0.0)
+
+    flow = app.flow("t")
+    calls: list[int] = []
+    seen: list[str] = []
+
+    @flow.step("a", max_attempts=1)
+    async def a(ctx: StepContext, inputs: dict[str, Any]) -> dict[str, Any]:
+        calls.append(1)
+        seen.append(str(app.get_run(ctx.run_id).status))  # type: ignore[union-attr]
+        if len(calls) == 1:
+            raise RateLimited("limit", time.time() - 1)  # the reset is already past
+        return {"ok": True}
+
+    sub = app.submit_sync("t", {})
+    worker = app.worker()
+    asyncio.run(worker.tick())  # first step: pending -> running while it works
+    asyncio.run(worker.tick())  # after a usage-limit wait: running again, not "waiting"
+    assert seen == [RunStatus.RUNNING, RunStatus.RUNNING]
+    assert app.get_run(sub.run_id).status == RunStatus.DONE  # type: ignore[union-attr]

@@ -16,6 +16,8 @@ from agentline.config import Config
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.function import FunctionRunner
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 CFG = Config.from_dict(
     {
         "providers": {"or": {"type": "openai-compatible", "base_url": "http://x/v1"}},
@@ -166,6 +168,9 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "run_message", "run": "r1", "text": "retry qa"}, ""),
     ({"type": "run_message", "run": "r1", "text": " "}, "what's the message?"),
     ({"type": "retry", "run": "r1", "node": "plan"}, ""),
+    ({"type": "try_again", "run": "r1", "feedback": "shorter"}, ""),
+    ({"type": "try_again", "run": "bad id!"}, "bad run id"),
+    ({"type": "try_again", "run": "r1", "feedback": 3}, "feedback must be text"),
     ({"type": "gate", "run": "r1", "node": "approve", "decision": "approve"}, ""),
     ({"type": "gate", "run": "r1", "node": "approve", "decision": "maybe"}, "approve or reject"),
     ({"type": "gate", "run": "r2", "node": "approve", "decision": "reject"}, "no gate"),
@@ -244,6 +249,17 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "telemetry", "endpoint": "ftp://x"}, "http://"),
     ({"type": "telemetry", "headers_secret": "bad name"}, "not a secret name"),
     ({"type": "telemetry"}, "give enabled"),
+    ({"type": "background", "daily_budget_usd": 2.5, "reviews": True}, ""),
+    ({"type": "background", "daily_budget_usd": -1}, "daily_budget_usd must be"),
+    ({"type": "background", "triage": "yes"}, "triage must be"),
+    ({"type": "background"}, "give daily_budget_usd"),
+    ({"type": "background_job", "op": "cancel", "id": "j0123456789ab"}, ""),
+    ({"type": "background_job", "op": "cancel", "id": "x"}, "bad job id"),
+    ({"type": "background_job", "op": "retry", "id": "j0123456789ab"}, "op must be cancel"),
+    ({"type": "backup"}, ""),
+    ({"type": "restore_backup"}, ""),
+    ({"type": "setup_fix", "pipeline": "dev-cycle", "name": "JIRA_BASE_URL"}, "doesn't need"),
+    ({"type": "setup_fix", "pipeline": "dev-cycle", "name": "bad name"}, "bad name"),
 ]
 
 
@@ -269,6 +285,29 @@ def test_key_actions_never_carry_a_value(tmp_path: Path) -> None:
     for t in ("key", "delete_key"):
         [out] = check_actions([{"type": t, "name": "K", "value": "sk-x"}], tmp_path, None, CFG)
         assert "value" not in out
+
+
+def test_setup_fix_fills_only_what_the_pipeline_needs(tmp_path: Path) -> None:
+    from agentline import preflight
+
+    live = Live(
+        flows=["jira-sync"],
+        setup={"jira-sync": ["Step 'read' talks to Jira ... Fix: Connect Jira"]},
+        setup_fields={
+            "jira-sync": [preflight.field("JIRA_BASE_URL"), preflight.field("JIRA_API_TOKEN")]
+        },
+    )
+    assert "jira-sync fill (setup_fix): JIRA_BASE_URL (Jira site address)" in live_text(live)
+    site = {"type": "setup_fix", "pipeline": "jira-sync", "name": "JIRA_BASE_URL",
+            "value": "https://example.atlassian.net"}  # fmt: skip
+    token = {"type": "setup_fix", "pipeline": "jira-sync", "name": "JIRA_API_TOKEN",
+             "value": "made-up"}  # fmt: skip
+    other = {"type": "setup_fix", "pipeline": "jira-sync", "name": "GITHUB_TOKEN"}
+    a, b, c = check_actions([site, token, other], tmp_path, None, CFG, live)
+    assert a["issues"] == [] and a["value"] == "https://example.atlassian.net"
+    assert a["label"] == "Jira site address" and a["secret"] is False
+    assert b["issues"] == [] and b["secret"] is True and "value" not in b  # typed on the card
+    assert c["issues"] and "doesn't ask for GITHUB_TOKEN" in c["issues"][0]
 
 
 def test_unknown_live_state_isnt_checked(tmp_path: Path) -> None:

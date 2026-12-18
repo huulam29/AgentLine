@@ -1,0 +1,318 @@
+# Agentline user guide
+
+Agentline runs **pipelines**: a series of steps that AI does for you, with a stop where you
+approve the result. For example, "summarize this text, then let me approve the summary", or
+"turn this ticket into a code change, open a pull request, and wait for my OK before
+deploying".
+
+This guide covers the Mac app, and the same screens in a web browser. Once Agentline is running
+you don't need a terminal, code or config files for everyday use. Getting it onto your Mac
+takes a few Terminal commands for now (section 1), because there is no ready-made download yet.
+
+- [1. Install](#1-install)
+- [2. Connect an AI provider](#2-connect-an-ai-provider)
+- [3. Run the starter pipeline](#3-run-the-starter-pipeline)
+- [4. Approve](#4-approve)
+- [5. Read the result](#5-read-the-result)
+- [6. "Needs setup": what it means and how to fix it](#6-needs-setup-what-it-means-and-how-to-fix-it)
+- [7. Make more pipelines](#7-make-more-pipelines)
+- [8. Problems, Logs and the rest of More](#8-problems-logs-and-the-rest-of-more)
+- [9. Costs and the background AI budget](#9-costs-and-the-background-ai-budget)
+- [10. Get help and send a report](#10-get-help-and-send-a-report)
+- [11. Your data](#11-your-data)
+
+## 1. Install
+
+There is no signed download (`.dmg`) of Agentline yet: signing it needs an Apple Developer
+account, which the project doesn't have yet. Until then there are two ways to get it.
+
+### Option A: build the Mac app yourself
+
+You need a Mac with macOS 15 (Sequoia) or later, with Xcode (from the App Store),
+[uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org) installed.
+
+1. Get the agentline source code (for example `git clone` the repository) and open Terminal in
+   its folder.
+2. Run:
+
+   ```bash
+   macos/scripts/build_app.sh --backend --install
+   ```
+
+   This takes a few minutes. It builds **Agentline** and copies it into your Applications
+   folder (or `~/Applications` if you can't write to Applications).
+3. Open Agentline from Applications.
+
+An app you build on your own Mac opens normally. If someone gives you a copy they built (for
+example a `.zip`), macOS blocks it the first time with a message that it is from an
+"unidentified developer" or "can't be checked". To open it anyway, once:
+
+- In Finder, right-click (or Control-click) **Agentline** and choose **Open**, then **Open**
+  again; or
+- Try to open it, then go to **System Settings > Privacy & Security**, scroll down to the
+  message about Agentline and choose **Open Anyway**.
+
+Only do this for a copy from someone you trust.
+
+The app opens one window, **Agentline Studio**. Agentline also shows an icon in the menu bar.
+Closing the window keeps Agentline running there, so approvals can still reach you. To stop it,
+choose **Quit agentline** from that icon (or press ⌘Q).
+
+When macOS asks whether Agentline may send notifications, choose **Allow**. Notifications tell
+you when a run is waiting for your approval, and you can approve straight from them.
+
+### Option B: use it in a web browser
+
+The same screens run in any browser, on a Mac, Linux or Windows computer. You need Python 3.11
+or later and [uv](https://docs.astral.sh/uv/). In the agentline source folder:
+
+```bash
+uv sync --extra server
+(cd web && npm ci && npm run build)
+uv run agentline serve
+```
+
+`serve` prints an address ending in `#token=…`. Open that address in your browser; it signs you
+in. Keep the Terminal window open while you use Agentline; press Ctrl+C there to stop it. A few
+things only the Mac app does: the menu bar icon, the Dock badge and Finder windows.
+
+## 2. Connect an AI provider
+
+The first time you open the app, it asks you to **Connect an AI provider**. You need one. Pick
+whichever you have:
+
+| Choice | What you need |
+|---|---|
+| **OpenRouter** | A key from openrouter.ai. One key gives you many models, and some are free. |
+| **Anthropic API** | A key from console.anthropic.com (Claude models, paid per use). |
+| **OpenAI** | A key from platform.openai.com (GPT models, paid per use). |
+| **Claude subscription** | Your Claude Pro or Max login. It needs the Claude Code program on this Mac. |
+| **Local server** | Ollama (or a similar program) running on this Mac. No key, no cost. |
+
+Steps:
+
+1. Pick a provider.
+2. Paste the key (or sign in, or check the local server) and choose **Next: choose models**.
+3. Tick the models you want and choose **Add N models**.
+4. Choose **Continue**. You see **You're connected**.
+
+Keys stay on this Mac and are never shown again. To add another provider or more models later,
+go to **Settings > Models > Add models**.
+
+> Tip: the starter pipeline runs on Agentline's built-in AI tool, which needs an API key
+> (OpenRouter, Anthropic, OpenAI) or a local server. A Claude subscription on its own works for
+> the Chat, but may leave the starter showing **Needs setup**. See section 6.
+
+## 3. Run the starter pipeline
+
+The app comes with one pipeline, **summarize-and-approve**: you paste some text, AI writes a
+short summary, and you approve it.
+
+1. On **You're connected**, choose **Try the starter pipeline**. If you closed that window, go
+   to **Pipelines** and choose **Run** on the summarize-and-approve card.
+2. **Start a run** opens. Under **What should this run do?**, paste any text: an email, meeting
+   notes, an article.
+3. Choose **Start** (or press ⌘Return).
+
+The app goes to **Runs** and shows the run. Each step shows its status as it goes: the
+summarize step runs, then the run stops at the approval step.
+
+## 4. Approve
+
+A run that reaches an **approval step** waits for you. Nothing after that step happens until
+you decide.
+
+- Go to **Approvals** in the top bar. The number next to it is how many runs are waiting.
+- Each card shows the pipeline, the step it stopped at and what to check: here, the summary's
+  title and text.
+- Optionally add a **Comment**, then choose **Approve** or **Reject**.
+
+Reject is a normal answer, not a failure: the run stops there and shows **Rejected**, with who
+rejected it and your comment. It doesn't open a Problem or start any AI work.
+
+To get a better result, choose **Try again with this feedback** on the rejected run. It starts a
+new run with the same input, and the AI step reads your reason (you can edit it first). The
+rejected run stays as it was. A plain retry from the Chat or the CLI asks the same step again
+without changes.
+
+In your own pipelines, a prompt can use the feedback with an optional block, so a first run
+shows nothing:
+
+```text
+{{#payload.feedback?}}
+## Feedback on an earlier try
+{{payload.feedback}}
+{{/payload.feedback?}}
+```
+
+You can also approve from the run itself (**Waiting for your approval** on the run page) or
+from the notification.
+
+## 5. Read the result
+
+Open **Runs** and pick the run. When it has finished, the **Result** section shows what it
+produced, laid out for reading. Use **Copy** to copy it or **Save** to save it as a file.
+
+More on the run page:
+
+- **Steps** lists every step with its status and cost. Click a step to see what went in, what
+  came out and what the AI did.
+- **Report** gives a summary of the whole run that you can download or share. Secrets are
+  removed from it.
+- If a run failed, **Fix with Chat** asks the Chat to find the cause and suggest a fix.
+
+## 6. "Needs setup": what it means and how to fix it
+
+A pipeline marked **Needs setup** is fine in itself, but this Mac is missing something it needs
+to run, for example:
+
+- an **AI tool** it uses isn't added (such as Claude Code, which some templates need);
+- a **model** or the key for that model's provider isn't set;
+- a key for a connected service (Jira, GitHub, or a tool server) isn't set.
+- the pipeline still has a value to fill in: an example from a template (`change-me`), an
+  empty value a step needs, a folder that doesn't exist on this computer, or a program a step
+  runs that isn't installed.
+
+A pipeline that needs setup can't start yet. Nothing is lost and nothing is half-run.
+
+Every missing item has a button that fixes it right there:
+
+1. Open the pipeline and choose **Needs setup** at the top, or start a run of it: **Start a
+   run** shows the same list.
+2. Each item says what is missing in plain words, with a button under it:
+   - **Connect Jira**, **Connect GitHub**, **Connect OpenAI** and the like open a small form.
+     Type the values (for Jira: your site address, like `https://yourteam.atlassian.net`, your
+     account email and an API token; **Get one** links to where you make the token). Choose
+     **Test connection** to check them before saving, then **Save**. If the test failed, Save reads **Save anyway**. Keys are saved on this
+     computer only, never in the pipeline.
+   - **Add Claude Code** (or another AI tool) opens the Add an AI tool window.
+   - **Install …** and **Sign in to Claude** show the one Terminal command to run, with
+     **Copy**; run it, then choose **Check again**.
+   - Other items open the right Settings page, or show the step in the editor so you can pick
+     another model or AI tool, or type your own value (such as the folder of your project).
+3. After each fix the list checks again. When nothing is left it says **Ready**, and you can
+   start the run. No restart is needed.
+
+You can also ask the Chat to do it: it fills the values in for you, and asks you to type keys
+and tokens yourself on its card.
+
+When something that starts runs by itself (a schedule or a Jira ticket) hits a pipeline that
+needs setup, no run starts. Instead one entry appears under **More > Problems**, and its
+**Fix this** button takes you to the pipeline.
+
+## 7. Make more pipelines
+
+On **Pipelines**, choose **New pipeline**. Each template card says what it needs: "Works with
+any AI provider", or for example "Needs Claude Code, GitHub and Jira". Pick one, give it a name,
+and choose **Create**. The pipeline opens in the editor, where you can see its steps as a
+diagram.
+
+The **Team** template is a small software team for one repository: a manager turns your task
+list into briefs and a checklist for each task, two developers build the tasks at the same time
+(each on its own branch), and QA checks every task against its checklist and its developer's
+report. When QA sends tasks back, only those are redone, at most twice. It needs Claude Code
+and a repository in `agentline.toml` (`[repos.<name>]` with `remote` and `default_branch`);
+"Needs setup" says so if it's missing. Nothing is pushed: the branches stay in agentline's copy.
+
+To change a pipeline, open the **Chat** (the Chat button at the far right of the top bar, or
+⌘J) and say what you want in plain words, for example "add a step that translates the summary
+into French". The Chat shows the change as a card for you to accept.
+
+## 8. Problems, Logs and the rest of More
+
+The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under
+**More**. A number on More means something under it needs you.
+
+| Page | What it is for |
+|---|---|
+| **Problems** | Things to fix in your pipelines: missing setup, failed runs. **Fix this** helps with each one. |
+| **Lessons** | What reviews of finished runs learned about each pipeline. |
+| **Insights** | Trends of finished runs: time, cost, failures, ratings. |
+| **Costs** | What the AI cost, and a monthly budget. |
+| **Logs** | The app's activity, for troubleshooting. The view stays still while you read; scrolling up stops it following, and new lines show as "N new lines". |
+| **App reports** | Crash and error reports about Agentline itself. |
+
+You can also press ⌘K to jump to any page by name.
+
+## 9. Costs and the background AI budget
+
+AI providers charge per use (a local server is free). Agentline records what each run cost.
+
+- **On a run:** the run page shows its cost next to its status, and **Steps** shows the cost of
+  each step. A pipeline can have its own limit per run: the starter stops at $0.50.
+- **More > Costs** shows the spend over the last 7, 30 or 90 days, and this month. Set a
+  **Monthly budget (USD)** there to see how much of it you have used.
+
+Some AI work can happen in the background, without you starting it. **Automatic triage** looks
+at a failed run and says what went wrong. **Automatic reviews** look at finished runs for
+lessons. Both are off unless you turn them on, so no AI money is spent that you didn't ask
+for. (A failure caused by a missing setting is still explained at once, for free, without AI.)
+You control both in **Settings > General > Background AI**:
+
+- **Daily budget (USD)** is the most background AI may spend per day. When it is used up, further
+  background jobs are skipped until the next day (UTC), and each one says why where its result
+  would appear. A job stopped before its AI answered (each gets 3 minutes) still counts, at an
+  estimate marked as such, because the provider may charge for it.
+  Set it to 0 to turn paid background AI off.
+- **Turn automatic triage on/off** and **Turn automatic reviews on/off** switch each one.
+- **Recent jobs** lists what ran, with **Cancel** for a job that is waiting or running.
+
+Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
+against the daily budget.
+
+## 10. Get help and send a report
+
+- **Ask the Chat.** It knows your pipelines and settings, and it can explain an error or make a
+  change for you.
+- **When a run failed:** open it and choose **Fix with Chat**, or use **Report** to share what
+  happened.
+- **When the app misbehaves:** go to **More > App reports** and choose **Export reports…**. It
+  saves one `.zip` with the reports, basic system information (app version, macOS version) and
+  the last part of the log, with keys and tokens removed. Attach that file to your message to
+  whoever supports you. Nothing is sent anywhere unless you send it.
+- **Which version you have:** **agentline > About agentline** in the menu bar.
+
+If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
+
+## 11. Your data
+
+Everything stays on your Mac:
+
+- Your pipelines are in **Documents > agentline > pipelines**. You can pick another folder in
+  **Settings > General**.
+- Run history, settings, keys and reports are in Agentline's data folder,
+  `~/Library/Application Support/agentline`. **Settings > General** shows where it is.
+- Keys are stored in a file only your user account can read. They never go into the pipeline
+  files or into reports.
+- Run history is kept in a SQLite database in the data folder. (Postgres is experimental and
+  untested against a real server; SQLite is the supported store for 1.0.)
+
+### Back up and restore
+
+**Settings > General > Back up now** saves one .zip file. It has your run history, settings,
+people, chat app links, Chat conversations, artifacts, pipelines and lessons. Your API keys are
+not in it, so you can keep the file anywhere. You can take a backup while runs are going.
+
+To put a backup back, go to **Settings > General > Restore from backup…** and choose the .zip.
+A window says what happens before anything changes; choose **Restore and restart** to go ahead.
+
+- Everything in the data folder is replaced by the backup: run history, settings, people, chat
+  links, Chat conversations, artifacts, and pipelines kept in the data folder.
+- Your current data isn't deleted. It's kept as a safety copy next to the data folder, named
+  `agentline.before-restore-<date>`.
+- Your current API keys are kept (a backup has none, unless it was made with the command
+  line's `--include-secrets`).
+- Agentline checks the file first and refuses anything that isn't a backup it made. Then the
+  engine restarts, restores the backup before it opens any data, and the page reloads with a
+  message saying it worked. If the restore fails, nothing is changed and the message says why.
+- Pipelines kept outside the data folder (such as Documents > agentline > pipelines) come back
+  in a `restored-external` folder inside the data folder; copy them back yourself if you want
+  them.
+- Restore works only on the computer Agentline runs on. In the Mac app, quit and reopen
+  Agentline after a restore if anything looks out of date.
+
+You can also ask the Chat to restore a backup: it shows a card where you choose the file.
+
+To remove Agentline, quit it and drag it from Applications to the Trash. Your pipelines stay in
+Documents. To remove the run history, settings and keys as well, delete the folder
+`~/Library/Application Support/agentline`.

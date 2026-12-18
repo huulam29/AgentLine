@@ -247,7 +247,8 @@ export function ModelCheckList({
                   onChange={() => setSel(toggled(sel, m.id))}
                 />
                 <code>{m.id}</code>
-                {m.free && <span className="badge badge-free">free</span>}
+                {m.recommended && <span className="badge">recommended</span>}
+                {m.free && <span className="badge badge-free">free, may be slow or rate-limited</span>}
                 {isAdded && <span className="badge">added</span>}
                 {m.context_length ? <span className="muted small">{Math.round(m.context_length / 1000)}k</span> : null}
               </label>

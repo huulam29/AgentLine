@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { CopyPath } from "./CopyPath";
 import { useAppInfo } from "../lib/appinfo";
-import { LINE_COUNTS, filterLines, newSince, splitMatches, type LevelFilter } from "../lib/logs";
+import { LINE_COUNTS, filterLines, newSince, scrolledUpByUser, splitMatches, type LevelFilter, type ScrollBox } from "../lib/logs";
 import { isMacApp, nativeCall } from "../lib/native";
 
 const COUNT_KEY = "agentline.logs.count";
@@ -28,7 +28,18 @@ export function Logs() {
   const [level, setLevel] = useState<LevelFilter>("all");
   const [query, setQuery] = useState("");
   const box = useRef<HTMLPreElement>(null);
+  const lastBox = useRef<ScrollBox | null>(null);
   const info = useAppInfo();
+  // a resize (the Chat panel opening, the window) keeps a following view at the bottom
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (follow) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [follow]);
 
   useEffect(() => {
     let live = true;
@@ -140,9 +151,12 @@ export function Logs() {
         tabIndex={0}
         aria-label="log lines"
         onScroll={(e) => {
-          // scrolling up to read stops following, so new lines don't pull the view away
+          // scrolling up to read stops following, so new lines don't pull the view away; a
+          // resize that moves the text is not the reader scrolling
           const el = e.currentTarget;
-          if (follow && el.scrollHeight - el.scrollTop - el.clientHeight > 48) setFollow(false);
+          const now = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, clientWidth: el.clientWidth };
+          if (follow && scrolledUpByUser(lastBox.current, now)) setFollow(false);
+          lastBox.current = now;
         }}
       >
         {visible.length

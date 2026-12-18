@@ -71,3 +71,19 @@ export function newSince(shown: string[], latest: string[]): number {
   const at = latest.lastIndexOf(last);
   return at < 0 ? latest.length : latest.length - 1 - at;
 }
+
+export interface ScrollBox {
+  scrollTop: number;
+  scrollHeight: number;
+  clientHeight: number;
+  clientWidth: number;
+}
+
+/** Whether a scroll event was the reader moving up (stop following), not the view being
+ * resized or re-wrapped (a panel opening beside it): the box kept its size, the top moved up,
+ * and the bottom is out of sight. */
+export function scrolledUpByUser(prev: ScrollBox | null, now: ScrollBox): boolean {
+  if (!prev) return false;
+  if (prev.clientHeight !== now.clientHeight || prev.clientWidth !== now.clientWidth) return false;
+  return now.scrollTop < prev.scrollTop && now.scrollHeight - now.scrollTop - now.clientHeight > 48;
+}

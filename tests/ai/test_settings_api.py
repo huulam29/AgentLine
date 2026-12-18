@@ -91,6 +91,7 @@ def client(tmp_path: Path, isolated_home: Path) -> tuple[TestClient, Path]:
     return TestClient(server), cfg_path
 
 
+@pytest.mark.cli_harnesses
 def test_settings_crud_writes_agentline_toml(client: tuple[TestClient, Path]) -> None:
     c, path = client
     s = c.get("/api/settings").json()
@@ -204,7 +205,7 @@ def test_remove_and_restore_a_builtin_source(client: tuple[TestClient, Path]) ->
     r = c.delete("/api/settings/providers/openrouter?with_models=true")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["removed_models"] == ["mine", "free", "auto"]
+    assert body["removed_models"] == ["mine", "free", "haiku-openrouter", "auto"]
     assert "openrouter" not in {p["name"] for p in body["providers"]}
     assert not {"free", "auto", "mine"} & {m["name"] for m in body["models"]}
     assert next(h for h in body["harnesses"] if h["name"] == "builtin")["model"] is None
@@ -262,7 +263,7 @@ def test_secrets_api_never_returns_values(
     assert c.delete("/api/secrets/OPENROUTER_API_KEY").status_code == 200
 
 
-def test_provider_test_lists_models_free_first(
+def test_provider_test_lists_free_models_last(
     client: tuple[TestClient, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     c, _ = client
@@ -281,13 +282,36 @@ def test_provider_test_lists_models_free_first(
         monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
         r = c.post("/api/providers/openrouter/test").json()
     assert r["ok"] and r["count"] == 3
-    assert [m["free"] for m in r["models"]] == [True, True, False]
-    assert r["models"][0]["id"] == "meta-llama/llama-3.3-70b-instruct:free"
+    # free models are rate-limited and often fail: listed last (phase 73)
+    assert [m["free"] for m in r["models"]] == [False, True, True]
+    assert r["models"][0]["id"] == "openai/gpt-big"
     down = c.post("/api/providers/local/test").json()
     assert not down["ok"] and "can't reach" in down["error"]
     assert down["problem"] == "unreachable"
 
 
+def test_listed_models_put_the_recommended_one_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agentline import agents as ai
+    from agentline.api import settings as api_settings
+
+    listing = {
+        "data": [
+            {"id": "a/free-one:free", "pricing": {"prompt": "0", "completion": "0"}},
+            {"id": "z/other", "pricing": {"prompt": "0.000001", "completion": "0.000002"}},
+            {"id": "anthropic/claude-haiku-5.5", "pricing": {"prompt": "1e-07"}},
+        ]
+    }
+    monkeypatch.setattr(api_settings, "_http_get", lambda *a, **k: listing)
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    out = api_settings.list_models(ai.BUILTIN_PROVIDERS["openrouter"])
+    assert [(m["id"], m["recommended"], m["free"]) for m in out] == [
+        ("anthropic/claude-haiku-5.5", True, False),
+        ("z/other", False, False),
+        ("a/free-one:free", False, True),
+    ]
+
+
+@pytest.mark.cli_harnesses
 def test_subscription_source_needs_the_claude_cli(
     client: tuple[TestClient, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

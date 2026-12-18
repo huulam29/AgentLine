@@ -50,6 +50,9 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     setPipelinesDir: rec("setPipelinesDir", { pipelines_dir: "/srv/p", note: null, seeded: false }),
     reveal: rec("reveal", {}),
     exportReports: rec("exportReports", {}),
+    backup: rec("backup", { filename: "agentline-backup-1.zip" }),
+    restoreBackup: rec("restoreBackup", { result: "Restoring: the engine is restarting" }),
+    startInfo: rec("startInfo", { setup: { status: "ready", issues: [] } }),
     incidentSeen: rec("incidentSeen", {}),
     assistantApply: rec("assistantApply", { name: "dev/pipeline" }),
     exportPipeline: rec("exportPipeline", { filename: "dev.agentline.zip" }),
@@ -61,6 +64,7 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     startRun: rec("startRun", { run_id: "r42" }),
     sendRunMessage: rec("sendRunMessage", { id: 1 }),
     retryRun: rec("retryRun", { retried: 2 }),
+    tryAgain: rec("tryAgain", { run_id: "r43", feedback: "shorter" }),
     approve: rec("approve", {}),
     reject: rec("reject", {}),
     updateIssue: rec("updateIssue", {}),
@@ -124,6 +128,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "start_run", pipeline: "helpdesk", text: "fix login" }, "startRun helpdesk {} fix login", { run: "r42" }],
   [{ type: "run_message", run: "r1", text: "retry qa" }, "sendRunMessage r1 retry qa", { run: "r1", result: "Sent" }],
   [{ type: "retry", run: "r1", node: "plan" }, "retryRun r1 plan", { result: "Retried 2 steps" }],
+  [{ type: "try_again", run: "r1", feedback: "shorter" }, "tryAgain r1 shorter", { run: "r43", result: "Started a new run with the feedback: shorter" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "approve", comment: "ship" }, "approve r1 ok ship", { run: "r1" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "reject" }, "reject r1 ok "],
   [{ type: "issue", number: 3, status: "fixed", note: "done" }, 'updateIssue 3 {"status":"fixed","note":"done"}'],
@@ -275,6 +280,43 @@ describe("Chat engine actions in a browser (spec 006)", () => {
     await applyAction(act({ type: "engine", op: "reveal", target: "pipelines" }), deps);
     await applyAction(act({ type: "engine", op: "export_reports" }), deps);
     expect(calls).toEqual(["restartEngine", 'reveal {"target":"pipelines"}', "exportReports"]);
+  });
+  it("backup saves the data folder zip, on its own click", async () => {
+    const { deps, calls } = browser();
+    const r = await applyAction(act({ type: "backup" }), deps);
+    expect(calls).toEqual(["backup"]);
+    expect(r.result).toContain("agentline-backup-1.zip");
+    expect(actionTitle(act({ type: "backup" }))).toBe("Back up the data folder");
+  });
+  it("restore_backup needs the chosen .zip and is its own click", async () => {
+    const { deps, calls } = browser();
+    const a = act({ type: "restore_backup" });
+    expect(cardInput(a)).toBe("file");
+    expect(needsOwnClick(a)).toBe(true);
+    expect(actionDetails(a).join(" ")).toContain("safety copy");
+    await expect(applyAction(a, deps)).rejects.toThrow("backup .zip");
+    const r = await applyAction(a, deps, { file: new Blob(["zip"]) });
+    expect(calls).toEqual(["restoreBackup {}"]);
+    expect(r.result).toContain("restarting");
+  });
+  it("setup_fix saves the value to the secrets file and checks the pipeline again", async () => {
+    const { deps, calls } = browser();
+    const token = act({ type: "setup_fix", pipeline: "ticket", name: "JIRA_API_TOKEN", label: "Jira API token", secret: true });
+    expect(cardInput(token)).toBe("secret");
+    expect(actionTitle(token)).toBe("Set the Jira API token for ticket");
+    await expect(applyAction(token, deps)).rejects.toThrow("Jira API token");
+    const r = await applyAction(token, deps, { value: " test-token " });
+    expect(r.result).toBe("Saved the Jira API token. ticket is ready to run.");
+    const site = act({ type: "setup_fix", pipeline: "ticket", name: "JIRA_BASE_URL", label: "Jira site address", secret: false, value: "https://example.atlassian.net" });
+    expect(cardInput(site)).toBe(null); // the value came with it: nothing to type
+    expect(cardInput(act({ type: "setup_fix", pipeline: "ticket", name: "JIRA_BASE_URL", secret: false }))).toBe("text");
+    await applyAction(site, deps);
+    expect(calls).toEqual([
+      "putSecret JIRA_API_TOKEN test-token",
+      "startInfo ticket",
+      "putSecret JIRA_BASE_URL https://example.atlassian.net",
+      "startInfo ticket",
+    ]);
   });
   it("choose_folder takes the action's path or the card's input", async () => {
     const { deps, calls } = browser();

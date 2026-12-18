@@ -1,5 +1,6 @@
 // Settings > Chat, Skills, Keys (Mac app) and General for the web UI. Chat: api/chat.py.
 // Settings > MCP lives in Mcp.tsx.
+import { harnessTitle } from "../lib/words";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, type ChatInstructions, type ChatPlatform, type ChatStatus, type VisionStatus } from "../api";
 import { instructionSkills, instructionsState } from "../lib/assistant";
@@ -15,8 +16,10 @@ import { restartEngine } from "../lib/engine";
 import { NotificationsSetting } from "./NotificationsSetting";
 import { NewRow, RowItem, Rows, SettingsPage } from "./SettingsRows";
 import type { HarnessPreset } from "../types";
+import { BackupNow } from "./BackupNow";
 import { GitHubSetup } from "./GitHubSetup";
 import { TelemetrySetting } from "./TelemetrySetting";
+import { BackgroundAI } from "./BackgroundAI";
 import { AddSkillsDialog } from "./settings/AddSkillsDialog";
 import type { InstalledFrom } from "../api";
 
@@ -572,14 +575,14 @@ export function ChatHarnessBar({
       <strong>Chat uses</strong>
       <select
         value={harness}
-        aria-label="harness the Chat uses"
+        aria-label="AI tool the Chat uses"
         onChange={(e) => (e.target.value === ADD_HARNESS ? setAdding(true) : pick(e.target.value))}
       >
         {/* only harnesses that are set up; a saved choice that isn't any more is marked */}
-        {!harnesses.includes(harness) && harness && <option value={harness}>{harness} (not set up)</option>}
+        {!harnesses.includes(harness) && harness && <option value={harness}>{harnessTitle(harness)} (not set up)</option>}
         {harnesses.map((a) => (
           <option key={a} value={a}>
-            {a === BUILTIN_HARNESS ? `${a} (works with just an API key)` : a}
+            {a === BUILTIN_HARNESS ? `${harnessTitle(a)} (works with just an API key)` : harnessTitle(a)}
           </option>
         ))}
         <AddHarnessOption presets={presets} />
@@ -623,7 +626,7 @@ export function ChatHarnessBar({
         {showInstructions ? "Hide instructions" : "Instructions"}
       </button>
       <span className="small muted">
-        {msg ?? "The Chat panel and chat apps use this unless you pick another harness in the panel."}
+        {msg ?? "The Chat panel and chat apps use this unless you pick another AI tool in the panel."}
       </span>
       <VisionSelect />
     </div>
@@ -647,7 +650,7 @@ function VisionSelect() {
       <strong>Images</strong>
       <select
         value={v.choice}
-        aria-label="who reads images for harnesses that can't see them"
+        aria-label="who reads images for AI tools that can't see them"
         onChange={async (e) => {
           try {
             setV(await api.setVision(e.target.value));
@@ -665,7 +668,7 @@ function VisionSelect() {
         ))}
       </select>
       <span className="small muted">
-        {err ?? "Claude Code sees images itself; other harnesses get a transcript read by this."}
+        {err ?? "Claude Code sees images itself; other AI tools get a transcript read by this."}
       </span>
     </span>
   );
@@ -782,7 +785,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
     <div className="settings-form panel wide general">
       <h3>Setup</h3>
       <p className="help">
-        The first-run setup: connect a model API, then pick the harness the Chat uses.{" "}
+        Change which AI agentline uses.{" "}
         <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_SETUP_EVENT))}>
           Run setup again
         </button>
@@ -790,7 +793,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
       <h3>Engine</h3>
       <dl className="kv">
         <dt>Version</dt>
-        <dd>{status?.version ?? "unknown"}</dd>
+        <dd>{status ? status.version : "…"}</dd>
         {info && (
           <>
             <dt>Status</dt>
@@ -818,14 +821,16 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
           </>
         )}
         <dt>Pipelines loaded</dt>
-        <dd>{status?.pipelines.join(", ") || "none"}</dd>
+        <dd>{status ? status.pipelines.join(", ") || "none" : "…"}</dd>
       </dl>
       <p className="small">
         <a href="#/app-reports">App reports</a>: crash reports and other problems in agentline itself, ready to report on GitHub.
       </p>
       {web && <BrowserEngine info={web} onChanged={load} />}
+      <BackupNow />
       <GitHubSetup />
       <TelemetrySetting />
+      <BackgroundAI />
       {info?.dev && <p className="small warn">Development mode: AGENTLINE_DEV_PYTHON is set.</p>}
       {isMacApp() && (
         <div className="row">
@@ -858,7 +863,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
               Show in Finder
             </button>
           </div>
-          <p className="small muted">An empty folder gets the ticket-to-eod template.</p>
+          <p className="small muted">An empty folder gets the summarize-and-approve starter pipeline.</p>
         </>
       )}
       <h3>Jira polling</h3>
@@ -890,7 +895,7 @@ function BrowserEngine({ info, onChanged }: { info: AppInfoApi; onChanged: () =>
   const save = async (p: string) => {
     try {
       const r = await api.setPipelinesDir(p);
-      setMsg([r.seeded ? "Saved; the empty folder got the ticket-to-eod template." : "Saved.", r.note].filter(Boolean).join(" "));
+      setMsg([r.seeded ? "Saved; the empty folder got the summarize-and-approve starter pipeline." : "Saved.", r.note].filter(Boolean).join(" "));
       await onChanged();
     } catch (e) {
       setMsg(errText(e));
@@ -925,7 +930,7 @@ function BrowserEngine({ info, onChanged }: { info: AppInfoApi; onChanged: () =>
           Use this folder
         </button>
       </form>
-      <p className="small muted">A folder on the engine's machine. An empty folder gets the ticket-to-eod template. No restart needed.</p>
+      <p className="small muted">A folder on the engine's machine. An empty folder gets the summarize-and-approve starter pipeline. No restart needed.</p>
       {msg && <p className="small muted">{msg}</p>}
       {picking && (
         <FolderPicker

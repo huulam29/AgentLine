@@ -13,6 +13,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 MAX_BYTES = 20_000
@@ -45,8 +46,7 @@ _SKILL_REF = re.compile(r"`([a-z0-9][a-z0-9_.-]*)`")
 
 
 def path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "chat-instructions.md"
+    return paths.chat_instructions_file()
 
 
 def _upgrades_path() -> Path:

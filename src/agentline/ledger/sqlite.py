@@ -1,15 +1,32 @@
-"""SQLite ledger (default). WAL mode; every transaction is BEGIN IMMEDIATE, so claims and commits
-from several worker processes on one host serialize cleanly."""
+"""SQLite ledger (default).
+
+- **Connections**: one per thread (opened lazily, all with the same pragmas), so threads never
+  share a connection or wait on a Python lock. A `:memory:` database can't be shared that way
+  and keeps one connection behind a lock.
+- **Transactions**: `tx()` is `BEGIN IMMEDIATE` (takes the write lock up front), so claims and
+  commits from several threads and worker processes on one host serialize cleanly. `read()`
+  is a deferred `BEGIN` with `query_only` on: a consistent WAL snapshot that never waits for
+  or blocks writers.
+- **Durability**: WAL with `synchronous=FULL`, so a commit is on disk (the WAL is fsynced)
+  before `tx()` returns. With NORMAL a power loss can drop the last commits, including an
+  effect's `intent` row written before the external call: the guard (ARCHITECTURE.md §6)
+  would then not know the call happened. FULL costs one fsync per commit.
+- **Schema**: versioned by `PRAGMA user_version` and the ordered `MIGRATIONS` list
+  (docs/phase-61.md). Migrations run when the ledger is opened, after a backup copy of the
+  database is written next to it.
+"""
 
 from __future__ import annotations
 
+import itertools
 import json
+import logging
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
-from dataclasses import fields
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +38,18 @@ from agentline.ledger.base import (
     Effect,
     Event,
     Execution,
+    Job,
     JournalEntry,
+    LedgerVersionError,
     Run,
     RunMessage,
     TaskRecord,
 )
 
+log = logging.getLogger(__name__)
+
+# The schema as of version 1 (the first versioned release). Never edit it: change the schema
+# with a new entry in MIGRATIONS.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
@@ -207,6 +230,122 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
 );
 """
 
+
+@dataclass(frozen=True)
+class Migration:
+    """One schema step. `sql` (statements separated by `;`) or `fn(conn)`, run inside the
+    migration transaction; `version` is the schema version after it."""
+
+    version: int
+    name: str
+    sql: str = ""
+    fn: Callable[[sqlite3.Connection], None] | None = None
+
+    def apply(self, conn: sqlite3.Connection) -> None:
+        for stmt in _statements(self.sql):
+            conn.execute(stmt)
+        if self.fn is not None:
+            self.fn(conn)
+
+
+# Version 2 (phase 65): the background AI job queue (agentline.jobs).
+JOBS_SQL = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    status TEXT NOT NULL,
+    dedupe_key TEXT UNIQUE,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    interactive INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    owner TEXT,
+    lease_expires REAL,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    error TEXT,
+    result_json TEXT NOT NULL DEFAULT '{}',
+    created_at REAL NOT NULL,
+    started_at REAL,
+    finished_at REAL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at);
+CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at);
+"""
+
+# Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-61.md).
+MIGRATIONS: tuple[Migration, ...] = (
+    Migration(1, "initial schema", SCHEMA),
+    Migration(2, "background AI jobs", JOBS_SQL),
+)
+SCHEMA_VERSION = len(MIGRATIONS)
+
+
+def _statements(script: str) -> list[str]:
+    """Split a script into statements (executescript would COMMIT the open transaction)."""
+    out: list[str] = []
+    buf = ""
+    for line in script.splitlines(keepends=True):
+        buf += line
+        if sqlite3.complete_statement(buf):
+            if buf.strip():
+                out.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        raise ValueError(f"incomplete SQL statement in migration: {buf.strip()[:80]!r}")
+    return out
+
+
+def _user_version(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
+
+
+def _has_ledger_tables(conn: sqlite3.Connection) -> bool:
+    row = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'runs'")
+    return row.fetchone() is not None
+
+
+def _too_new(path: str, found: int, known: int) -> LedgerVersionError:
+    return LedgerVersionError(str(path), found, known)
+
+
+def _query_only(conn: sqlite3.Connection) -> bool:
+    return bool(conn.execute("PRAGMA query_only").fetchone()[0])
+
+
+_savepoints = itertools.count(1)
+
+
+@contextmanager
+def _savepoint(conn: sqlite3.Connection) -> Iterator[None]:
+    name = f"agentline_sp{next(_savepoints)}"
+    conn.execute(f"SAVEPOINT {name}")
+    try:
+        yield
+    except BaseException:
+        conn.execute(f"ROLLBACK TO {name}")
+        conn.execute(f"RELEASE {name}")
+        raise
+    conn.execute(f"RELEASE {name}")
+
+
+def backup_database(conn: sqlite3.Connection, path: str, version: int) -> Path:
+    """Copy the database (consistent, WAL included) to `<path>.v<version>-backup-<time>`."""
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime())
+    target = Path(f"{path}.v{version}-backup-{stamp}")
+    n = 1
+    while target.exists():
+        n += 1
+        target = Path(f"{path}.v{version}-backup-{stamp}-{n}")
+    dst = sqlite3.connect(str(target))
+    try:
+        conn.backup(dst)
+    finally:
+        dst.close()
+    return target
+
+
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
 _JSON_EXEC = {"detail": "detail_json"}
 
@@ -345,7 +484,110 @@ class _JournalTasks:
         return out
 
 
-class SqliteTx(_JournalTasks):
+_JOB_JSON = {"payload": "payload_json", "result": "result_json"}
+
+
+def _job(row: sqlite3.Row | None) -> Job | None:
+    if row is None:
+        return None
+    d = dict(row)
+    for k, col in _JOB_JSON.items():
+        d[k] = json.loads(d.pop(col) or "{}")
+    d["interactive"] = bool(d["interactive"])
+    return Job(**d)
+
+
+class _Jobs:
+    """The jobs table (shared by SqliteTx through inheritance)."""
+
+    c: sqlite3.Connection
+
+    def insert_job(self, job: Job) -> bool:
+        cols = [f.name for f in fields(Job)]
+        values = []
+        for name in cols:
+            v = getattr(job, name)
+            values.append(
+                _dumps(v) if name in _JOB_JSON else int(v) if name == "interactive" else v
+            )
+        names = ", ".join(_JOB_JSON.get(n, n) for n in cols)
+        marks = ", ".join("?" for _ in cols)
+        cur = self.c.execute(f"INSERT OR IGNORE INTO jobs ({names}) VALUES ({marks})", values)
+        return cur.rowcount == 1
+
+    def get_job(self, job_id: str) -> Job | None:
+        return _job(self.c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone())
+
+    def get_job_by_dedupe(self, dedupe_key: str) -> Job | None:
+        row = self.c.execute("SELECT * FROM jobs WHERE dedupe_key = ?", (dedupe_key,)).fetchone()
+        return _job(row)
+
+    def update_job(self, job_id: str, *, expect_status: str | None = None, **fields_: Any) -> bool:
+        fields_.setdefault("updated_at", time.time())
+        sets, params = [], []
+        for k, v in fields_.items():
+            sets.append(f"{_JOB_JSON.get(k, k)} = ?")
+            params.append(_dumps(v) if k in _JOB_JSON else int(v) if k == "interactive" else v)
+        where = "id = ?"
+        params.append(job_id)
+        if expect_status is not None:
+            where += " AND status = ?"
+            params.append(expect_status)
+        cur = self.c.execute(f"UPDATE jobs SET {', '.join(sets)} WHERE {where}", params)
+        return cur.rowcount == 1
+
+    def list_jobs(
+        self, status: str | None = None, limit: int = 100, kind: str | None = None
+    ) -> list[Job]:
+        where, params = [], []
+        if status is not None:
+            where.append("status = ?")
+            params.append(status)
+        if kind is not None:
+            where.append("kind = ?")
+            params.append(kind)
+        sql = "SELECT * FROM jobs" + (f" WHERE {' AND '.join(where)}" if where else "")
+        rows = self.c.execute(sql + " ORDER BY created_at DESC, id LIMIT ?", (*params, limit))
+        return [j for j in map(_job, rows.fetchall()) if j is not None]
+
+    def claim_job(self, owner: str, now: float, lease_ttl: float) -> Job | None:
+        row = self.c.execute(
+            "SELECT id FROM jobs WHERE status = 'queued'"
+            " ORDER BY interactive DESC, created_at, id LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return None
+        self.c.execute(
+            "UPDATE jobs SET status = 'running', owner = ?, lease_expires = ?,"
+            " attempts = attempts + 1, started_at = ?, updated_at = ? WHERE id = ?",
+            (owner, now + lease_ttl, now, now, row[0]),
+        )
+        return self.get_job(row[0])
+
+    def expired_jobs(self, now: float) -> list[Job]:
+        rows = self.c.execute(
+            "SELECT * FROM jobs WHERE status = 'running' AND lease_expires < ? ORDER BY id",
+            (now,),
+        )
+        return [j for j in map(_job, rows.fetchall()) if j is not None]
+
+    def job_cost_since(self, since: float, interactive: bool = False) -> float:
+        row = self.c.execute(
+            "SELECT COALESCE(SUM(cost_usd), 0) FROM jobs WHERE interactive = ?"
+            " AND COALESCE(finished_at, started_at, created_at) >= ?",
+            (int(interactive), since),
+        ).fetchone()
+        return float(row[0])
+
+    def prune_jobs(self, before: float) -> int:
+        cur = self.c.execute(
+            "DELETE FROM jobs WHERE status NOT IN ('queued', 'running') AND created_at < ?",
+            (before,),
+        )
+        return cur.rowcount
+
+
+class SqliteTx(_JournalTasks, _Jobs):
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.c = conn
 
@@ -727,28 +969,198 @@ class SqliteTx(_JournalTasks):
 
 
 class SqliteLedger:
-    def __init__(self, path: str | Path, timeout: float = 30.0) -> None:
+    """`SqliteLedger(path)`. Opening it brings the schema up to date (see `migrate`)."""
+
+    def __init__(
+        self,
+        path: str | Path,
+        timeout: float = 30.0,
+        *,
+        migrations: Sequence[Migration] = MIGRATIONS,
+    ) -> None:
         self.path = str(path)
-        self._conn = sqlite3.connect(
-            self.path, check_same_thread=False, isolation_level=None, timeout=timeout
+        self.timeout = timeout
+        self.migrations = tuple(migrations)
+        self.backup_path: Path | None = None  # set when opening migrated an existing database
+        self._memory = self.path in ("", ":memory:") or "mode=memory" in self.path
+        self._local = threading.local()
+        self._conns: dict[threading.Thread, sqlite3.Connection] = {}
+        self._conns_lock = threading.Lock()
+        self._busy: dict[int, int] = {}  # id(conn) -> blocks using it now
+        self._shared_lock = threading.RLock()  # only for :memory:
+        self._closed = False
+        conn = self._conn()
+        conn.execute("PRAGMA journal_mode=WAL")  # persistent: once per database is enough
+        try:
+            self.migrate(conn)
+        except BaseException:
+            self.close()
+            raise
+
+    # -- connections ----------------------------------------------------------------------
+    def _open(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(
+            self.path, check_same_thread=False, isolation_level=None, timeout=self.timeout
         )
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=NORMAL")
-        self._conn.execute("PRAGMA foreign_keys=ON")
-        self._conn.executescript(SCHEMA)
-        self._lock = threading.RLock()
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA synchronous=FULL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        return conn
+
+    def _conn(self) -> sqlite3.Connection:
+        if self._closed:
+            raise RuntimeError(f"SqliteLedger({self.path!r}) is closed")
+        if self._memory:
+            with self._conns_lock:
+                if not self._conns:
+                    self._conns[threading.main_thread()] = self._open()
+                return next(iter(self._conns.values()))
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._open()
+            self._local.conn = conn
+            with self._conns_lock:
+                for thread in [
+                    t
+                    for t in self._conns
+                    if not t.is_alive() and id(self._conns[t]) not in self._busy
+                ]:
+                    with suppress(Exception):  # a finished thread's connection
+                        self._conns.pop(thread).close()
+                self._conns[threading.current_thread()] = conn
+        return conn
+
+    @contextmanager
+    def _maybe_shared(self) -> Iterator[None]:
+        if self._memory:
+            with self._shared_lock:
+                yield
+        else:
+            yield
+
+    # -- schema ---------------------------------------------------------------------------
+    def migrate(self, conn: sqlite3.Connection | None = None) -> int:
+        """Bring the schema up to the newest version; returns it. A database written by
+        agentline before schema versions (user_version 0 with tables) is version 1. Before
+        changing an existing database, a backup copy is written next to it
+        (`self.backup_path`). Refuses (LedgerVersionError) a database newer than the code."""
+        conn = conn or self._conn()
+        known = len(self.migrations)
+        version = _user_version(conn)
+        if version > known:
+            raise _too_new(self.path, version, known)
+        if version == known:
+            return version
+        existing = version if version else (1 if _has_ledger_tables(conn) else 0)
+        if 0 < existing < known and not self._memory:
+            self.backup_path = backup_database(conn, self.path, existing)
+            log.warning(
+                "upgrading ledger %s from schema version %d to %d; backup: %s",
+                self.path,
+                existing,
+                known,
+                self.backup_path,
+            )
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            version = _user_version(conn)  # another process may have migrated meanwhile
+            if version > known:
+                raise _too_new(self.path, version, known)
+            if version == 0 and _has_ledger_tables(conn):
+                # Unversioned = made by the version-1 code. Its script only adds what is
+                # missing (IF NOT EXISTS), so a version-1 database is left as it is.
+                self.migrations[0].apply(conn)
+                version = 1
+            for m in self.migrations[version:]:
+                m.apply(conn)
+            conn.execute(f"PRAGMA user_version = {known:d}")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        conn.execute("COMMIT")
+        return known
+
+    @property
+    def schema_version(self) -> int:
+        return _user_version(self._conn())
+
+    # -- protocol -------------------------------------------------------------------------
+    @contextmanager
+    def _using(self) -> Iterator[sqlite3.Connection]:
+        """This thread's connection, marked busy while the block runs: `close()` from another
+        thread then leaves it open, and it is closed here when the block ends. Closing a
+        connection that another thread is executing on crashes the interpreter (SIGSEGV)."""
+        with self._maybe_shared():
+            with self._conns_lock:
+                if self._closed:
+                    raise RuntimeError(f"SqliteLedger({self.path!r}) is closed")
+            conn = self._conn()
+            with self._conns_lock:
+                if self._closed:
+                    raise RuntimeError(f"SqliteLedger({self.path!r}) is closed")
+                self._busy[id(conn)] = self._busy.get(id(conn), 0) + 1
+            try:
+                yield conn
+            finally:
+                with self._conns_lock:
+                    n = self._busy.pop(id(conn), 1) - 1
+                    if n:
+                        self._busy[id(conn)] = n
+                    close_now = self._closed and not n
+                if close_now:
+                    with suppress(Exception):
+                        conn.close()
 
     @contextmanager
     def tx(self) -> Iterator[SqliteTx]:
-        with self._lock:
-            self._conn.execute("BEGIN IMMEDIATE")
+        """A write transaction. Inside another `tx()` on the same thread it is a savepoint of
+        it (its changes commit with the outer one; an error rolls back only its own). Inside a
+        `read()` it is refused: a read is query-only."""
+        with self._using() as conn:
+            if conn.in_transaction:
+                if _query_only(conn):
+                    raise RuntimeError("can't write inside ledger.read(); use ledger.tx()")
+                with _savepoint(conn):
+                    yield SqliteTx(conn)
+                return
+            conn.execute("BEGIN IMMEDIATE")
             try:
-                yield SqliteTx(self._conn)
+                yield SqliteTx(conn)
             except BaseException:
-                self._conn.execute("ROLLBACK")
+                conn.execute("ROLLBACK")
                 raise
-            self._conn.execute("COMMIT")
+            try:
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:  # leave the thread's connection usable
+                    conn.execute("ROLLBACK")
+                raise
+
+    @contextmanager
+    def read(self) -> Iterator[SqliteTx]:
+        """A query-only snapshot. Inside a `tx()` or `read()` on the same thread it reuses
+        that transaction (and sees its uncommitted writes) instead of starting another."""
+        with self._using() as conn:
+            if conn.in_transaction:
+                yield SqliteTx(conn)
+                return
+            conn.execute("PRAGMA query_only = ON")
+            try:
+                conn.execute("BEGIN")
+                try:
+                    yield SqliteTx(conn)
+                finally:
+                    conn.execute("ROLLBACK")  # nothing to keep; ends the snapshot
+            finally:
+                conn.execute("PRAGMA query_only = OFF")
 
     def close(self) -> None:
-        self._conn.close()
+        """Closes idle connections now; one in use by another thread closes when its
+        transaction ends (see `_using`)."""
+        with self._conns_lock:
+            self._closed = True
+            conns = [c for c in self._conns.values() if id(c) not in self._busy]
+            self._conns = {}
+        for conn in conns:
+            with suppress(Exception):  # best effort
+                conn.close()

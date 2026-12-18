@@ -22,6 +22,8 @@ from agentline.runners.function import FunctionRunner
 
 from .fake_telegram import OWNER, STRANGER, TOKEN, FakeTelegram, fake_telegram
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 PIPE = """\
 version: 1
 name: ship
@@ -169,7 +171,8 @@ def test_failures_are_reported_once(world: Any) -> None:
     app.submit_sync("broken", {})
     drain(app)
     step(link)
-    assert tg.last()["text"].startswith("❌ broken run") and "disk full" in tg.last()["text"]
+    assert tg.last()["text"].startswith("❌ Broken failed at step boom (run ")
+    assert "\nDisk full." in tg.last()["text"] and ": dead" not in tg.last()["text"]
     assert tg.buttons(tg.last()) == [
         ("Retry boom", "rt:1"), ("Fix it", "fx:1"), ("👍", "fu:1"), ("👎", "fd:1"),
     ]  # fmt: skip
@@ -268,6 +271,7 @@ def test_triage_verdicts_go_to_the_chat_once(world: Any) -> None:
 HELPDESK = """\
 version: 1
 name: helpdesk
+defaults: { harness: claude-code }  # the fake agent below
 nodes:
   intake:
     type: chat
@@ -280,6 +284,7 @@ edges:
 """
 
 
+@pytest.mark.usefixtures("claude_signed_in")
 def test_gatekeeper_talks_in_the_chat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A chat start node over Telegram: /run with words, replies reach the run's thread, its
     messages and the pipeline's notes come back, a card's button confirms a retry."""
@@ -498,3 +503,33 @@ def test_chat_api_pair_records_the_person_and_shows_acts_as(
     assert c.get("/api/chat").json()["telegram"]["acts_as"] == "alice"
     PeopleStore().revoke("alice")
     assert c.get("/api/chat").json()["telegram"]["acts_as"] == "telegram:@user42"
+
+
+def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
+    world: Any, tmp_path: Path
+) -> None:
+    link, tg, app = world
+    _gated(link, app, tmp_path, "g")
+    pair(link, tg)
+    with state.edit() as d:
+        d["notify"] = {"done": True, "gates": False}
+    run_id = app.submit_sync("g", {}).run_id
+    drain(app)
+    asyncio.run(app.reject(run_id, actor="alice", comment="not this week"))
+    step(link)
+    texts = [m["text"] for m in tg.sent]
+    assert any(t.startswith(f"🚫 g run {run_id}: Rejected by alice: not this week") for t in texts)
+    assert not any(t.startswith("❌") for t in texts)
+    last = next(m for m in reversed(tg.sent) if m["text"].startswith("🚫"))
+    assert f"/again {run_id}" in last["text"]
+    # no Retry / Fix it: a Try again that starts a new run with the reason (phase 72)
+    assert [label for label, _ in tg.buttons(last)] == ["Try again with this feedback", "👍", "👎"]
+    tg.tap("ag:1")
+    step(link)
+    assert tg.last()["text"].startswith("Started run ")
+    assert tg.last()["text"].endswith("with your feedback: not this week")
+    new = tg.last()["text"].split()[2]
+    assert app.get_run(new).payload == {"feedback": "not this week"}
+    tg.text(f"/again {new}")
+    step(link)
+    assert "not rejected" in tg.last()["text"]

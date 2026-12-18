@@ -36,8 +36,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Agentline"
 
-VERSION="0.1.0"
-BUILD_NUMBER="$(date +%Y%m%d%H%M)"
+# The version is pyproject.toml's (About shows "Version 1.0.0-rc.1 (N)"); the build number is
+# the commit count, so a later commit always has a higher one.
+VERSION="$("$MAC/scripts/app_version.sh")"
+BUILD_NUMBER="$(git -C "$MAC" rev-list --count HEAD 2>/dev/null || date +%Y%m%d%H%M)"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

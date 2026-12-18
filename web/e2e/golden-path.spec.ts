@@ -1,0 +1,77 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// The first-use path a newcomer takes, end to end against a real engine (global-setup.ts):
+// sign in with the link `serve` prints, finish setup, create the starter from the gallery,
+// run it with text, approve and read the Result; then a second run rejected is a calm outcome.
+
+const url = () => process.env.AGENTLINE_E2E_URL ?? "";
+const token = () => process.env.AGENTLINE_E2E_TOKEN ?? "";
+const TEXT = "Notes from the budget meeting: travel costs go down 20%, hiring stays on plan.";
+
+async function api(page: Page, path: string): Promise<unknown> {
+  const r = await page.request.get(`${url()}${path}`, { headers: { Authorization: `Bearer ${token()}` } });
+  expect(r.ok(), `${path}: ${r.status()}`).toBeTruthy();
+  return r.json();
+}
+
+async function startRun(page: Page): Promise<void> {
+  await page.goto(`${url()}/#/runs/new`);
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  await expect(dialog.getByRole("combobox")).toHaveValue("summarize-and-approve");
+  await dialog.getByRole("textbox", { name: "Input" }).fill(TEXT);
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("first use: set up, create the starter, run it and approve", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+
+  // Setup: the OpenRouter key is already there (a test value), so Continue finishes it.
+  const setup = page.getByRole("dialog", { name: "Connect an AI provider" });
+  await expect(setup.getByRole("list", { name: "connected sources" })).toContainText("OpenRouter");
+  await setup.getByRole("button", { name: "Continue" }).click();
+  const done = page.getByRole("dialog", { name: "You're connected" });
+  // never a rate-limited free model by default
+  await expect(done).toContainText("Built-in with haiku-openrouter");
+  await done.getByRole("button", { name: "Close" }).click();
+  await expect(done).toBeHidden();
+
+  // The gallery: the starter, named as suggested.
+  await page.getByRole("listitem").filter({ hasText: "Summarize and approve" }).click();
+  await expect(page.getByRole("textbox", { name: "Name your pipeline" })).toHaveValue("summarize-and-approve");
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page).toHaveURL(/#\/pipelines\/summarize-and-approve/);
+
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await expect(approval).toBeVisible();
+  await expect(approval).toContainText("Quarterly budget review");
+  await approval.getByRole("button", { name: "Approve" }).click();
+
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result.getByRole("heading", { name: "Result" })).toBeVisible();
+  await expect(result).toContainText("Quarterly budget review");
+  await expect(result).toContainText("The team reviewed the budget and agreed to cut travel costs.");
+  await expect(result).toContainText("Travel costs go down 20%");
+  await expect(result).toContainText("Send the new travel policy by Friday");
+});
+
+test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await expect(approval).toBeVisible();
+  await approval.getByRole("textbox", { name: "Reason or note (optional)" }).fill("Too vague");
+  await approval.getByRole("button", { name: "Reject" }).click();
+
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result.getByRole("heading", { name: "Rejected" })).toBeVisible();
+  await expect(result).toContainText("Too vague");
+
+  const issues = (await api(page, "/api/issues")) as { issues?: unknown[] };
+  expect(issues.issues ?? []).toEqual([]);
+  const runs = (await api(page, "/api/runs")) as { runs: { status: string }[] };
+  expect(runs.runs.map((r) => r.status).sort()).toEqual(["done", "rejected"]);
+});

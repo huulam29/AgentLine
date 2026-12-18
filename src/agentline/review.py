@@ -41,11 +41,12 @@ from pathlib import Path
 from typing import Any
 
 from agentline import lessons as lib
+from agentline import paths
 from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.review")
 
-REVIEWED_RUN = ("done", "dead")
+REVIEWED_RUN = ("done", "dead", "rejected")
 ROW_VERDICTS = ("problem", "helped", "hurt", "no effect", "confounded")
 CARD_TYPES = ("pipeline", "setting", "lesson")
 MAX_EVIDENCE = 40_000
@@ -68,8 +69,7 @@ FEEDBACK_SETTLE = 30.0  # feedback this close together is taken in one review
 
 
 def reviews_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "reviews"
+    return paths.reviews_dir()
 
 
 def config(cfg: Any) -> dict[str, Any]:
@@ -184,7 +184,6 @@ def _trouble(sig: dict[str, Any]) -> float:
         sum(x["count"] for x in sig["loops"])
         + sum(x["attempts"] - 1 for x in sig["retries"])
         + sig["manual_retries"]
-        + len(sig["gate_rejections"])
         + len(sig["needs_review"])
         + len(sig["empty"])
         + int((sig.get("feedback") or {}).get("down") or 0)  # people's thumbs-down (phase 58)
@@ -225,15 +224,25 @@ def signals(
                     if _empty(app.scheduler.artifacts.load(tx, x.result_ref)):
                         empty.append(x.node_id)
         recent = [r for r in tx.list_runs(None, 400) if r.flow == run.flow and r.id != run.id]
+        tasks = tx.list_tasks(run_id)
     retries = [
         {"node": x.node_id, "iteration": x.iteration, "attempts": x.attempt}
         for x in execs
         if x.attempt > 1
+    ] + [  # a for_each task's own attempts (a manual retry of the node does not reset them)
+        {"node": t.node_id, "iteration": t.iteration, "attempts": t.attempts, "task": t.idx}
+        for t in tasks
+        if t.attempts > 1
     ]
+    limit_waits = sum(int(x.detail.get("limit_waits") or 0) for x in execs)
     rejections = [
         {"node": x.node_id, "iteration": x.iteration, "comment": str(x.error or "")[:500]}
         for x in execs
-        if x.status == "dead" and _node_type(graph, x.node_id) == "gate"
+        if _node_type(graph, x.node_id) == "gate"
+        and (
+            x.status == "rejected"
+            or (x.status == "dead" and "rejected by " in str(x.error).lower())
+        )
     ]
     needs_review = sorted(
         {j.node_id for j in journal if j.node_id and j.message.endswith("-> needs-review")}
@@ -248,6 +257,7 @@ def signals(
         "loops": loops,
         "retries": retries,
         "manual_retries": sum(1 for j in journal if j.kind == "retry"),
+        "limit_waits": limit_waits,
         "gate_rejections": rejections,
         "needs_review": needs_review,
         "empty": sorted(set(empty)),
@@ -304,7 +314,10 @@ def signal_lines(sig: dict[str, Any]) -> list[str]:
     for x in sig["gate_rejections"]:
         out.append(f"gate {x['node']} rejected" + (f": {x['comment']}" if x["comment"] else ""))
     for x in sig["retries"]:
-        out.append(f"{x['node']} (iteration {x['iteration']}) took {x['attempts']} attempts")
+        what = f"{x['node']} task {x['task']}" if "task" in x else x["node"]
+        out.append(f"{what} (iteration {x['iteration']}) took {x['attempts']} attempts")
+    if sig.get("limit_waits"):
+        out.append(f"waited {sig['limit_waits']} time(s) for a usage limit to reset")
     if sig["manual_retries"]:
         out.append(f"retried by hand {sig['manual_retries']} time(s)")
     for n in sig["needs_review"]:
@@ -1016,12 +1029,14 @@ def find_runs(
     triage_store: Any = None,
     seen: set[str] | None = None,
     now: float | None = None,
+    auto: bool = True,
 ) -> list[dict[str, Any]]:
     """Runs that ended since `since`, have no review yet and (per `[review] auto`) show
     signals. A dead run waits for its triage (up to TRIAGE_GRACE). Returns their signals.
-    `seen` remembers runs already looked at that had nothing to review."""
+    `seen` remembers runs already looked at that had nothing to review. `auto=False`
+    (`[background] reviews` off) leaves only the runs with new negative feedback."""
+    from agentline.jobs import triage_on
     from agentline.triage import TriageStore
-    from agentline.triage import auto_enabled as triage_on
 
     mode = config(cfg)["auto"]
     if mode == "off":
@@ -1029,17 +1044,17 @@ def find_runs(
     seen = seen if seen is not None else set()
     now = now if now is not None else time.time()
     tstore = triage_store if triage_store is not None else TriageStore()
-    with app.ledger.tx() as tx:
+    with app.ledger.read() as tx:
         runs = [
             r
             for r in tx.list_runs(None, 200)
-            if r.updated_at >= since and r.status in REVIEWED_RUN and r.id not in seen
+            if auto and r.updated_at >= since and r.status in REVIEWED_RUN and r.id not in seen
         ]
     out = []
     for r in runs:
         if now - r.updated_at < SETTLE or store.get(review_id(r.id)) is not None:
             continue
-        if r.status == "dead" and triage_on():
+        if r.status == "dead" and triage_on(cfg):
             recs = tstore.list(r.id)
             waiting = any(t.get("status") == "running" for t in recs)
             if (waiting or not recs) and now - r.updated_at < TRIAGE_GRACE:
@@ -1064,7 +1079,7 @@ def _feedback_runs(
     that have none yet: reviewed (again) once the feedback has settled. Their signals carry
     `force: True`."""
     from agentline import feedback as fb
-    from agentline.triage import auto_enabled as triage_on
+    from agentline.jobs import triage_on
 
     out = []
     for run_id, p in fb.read_pending().items():
@@ -1077,7 +1092,7 @@ def _feedback_runs(
             continue
         if r.status not in REVIEWED_RUN or now - r.updated_at < SETTLE:
             continue  # still going: reviewed when it ends
-        if r.status == "dead" and triage_on() and now - r.updated_at < TRIAGE_GRACE:
+        if r.status == "dead" and triage_on(cfg) and now - r.updated_at < TRIAGE_GRACE:
             recs = tstore.list(r.id)
             if not recs or any(t.get("status") == "running" for t in recs):
                 continue
@@ -1100,33 +1115,65 @@ async def run_review_loop(
     *,
     store: ReviewStore | None = None,
     interval: float = LOOP_INTERVAL,
+    runner: Any = None,
+    triage_store: Any = None,
 ) -> None:
-    """Review finished runs one at a time, probe their best proposals, and give adopted edits
-    their verdicts, until `stop`."""
-    from agentline import probe
+    """Find runs to review until `stop` and queue them as `review` jobs (agentline.jobs: the
+    runner reviews them and queues probes of their best proposals); give adopted edits their
+    verdicts (no model call). Runs with signals are reviewed only while `[background]
+    reviews` is on (default off); runs with new negative feedback always are (per `[review]
+    on_feedback`). Without `runner` (tests, `api.dev`), the loop runs a runner of its own."""
+    from agentline import jobs
 
     store = store or ReviewStore()
+    own: list[asyncio.Task[None]] = []
+    if runner is None:
+        deps = jobs.Deps(app, files, review_store=store, triage_store=triage_store)
+        runner = jobs.JobRunner(deps)
+        own.append(asyncio.create_task(runner.run(stop)))
     since = store.since()
     seen: set[str] = set()
-    while not stop.is_set():
-        try:
-            cfg = getattr(files, "config", None)
-            found = await asyncio.to_thread(find_runs, app, store, since, cfg, seen=seen)
-            for sig in found:
-                if stop.is_set():
-                    break
-                force = bool(sig.pop("force", False))
-                rec = await review(app, files, sig["run"], store=store, sig=sig, force=force)
-                log.info("review %s of run %s: %s", rec["id"], sig["run"], rec.get("status"))
-                for i in probe_candidates(rec, cfg) if rec.get("status") == "done" else []:
+    try:
+        while not stop.is_set():
+            try:
+                cfg = getattr(files, "config", None)
+                auto = bool(jobs.settings(cfg)["reviews"])
+                found = await asyncio.to_thread(
+                    find_runs, app, store, since, cfg, seen=seen, auto=auto,
+                    triage_store=triage_store,
+                )  # fmt: skip
+                for sig in found:
                     if stop.is_set():
                         break
-                    await probe.probe(app, files, rec["id"], i, store=store)
-            await asyncio.to_thread(follow_up, app, files, store)
-        except Exception as e:  # never let reviews take the server down
-            log.warning("review loop: %s", e)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(stop.wait(), interval)
+                    await asyncio.to_thread(enqueue, runner, store, sig)
+                await asyncio.to_thread(follow_up, app, files, store)
+            except Exception as e:  # never let reviews take the server down
+                log.warning("review loop: %s", e)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), interval)
+    finally:
+        if own:
+            await asyncio.gather(*own, return_exceptions=True)
+
+
+def enqueue(runner: Any, store: ReviewStore, sig: dict[str, Any]) -> dict[str, Any] | None:
+    """Queue a `review` job for the run in `sig` (once per run, and once per batch of new
+    feedback), with its record marked running + `queued`. None when it was queued before."""
+    run_id = str(sig["run"])
+    force = bool(sig.pop("force", False))
+    upto = int((sig.get("feedback") or {}).get("upto") or 0) if force else 0
+    key = f"review:{run_id}" + (f":feedback{upto}" if force else "")
+    payload = {"run": run_id, "flow": sig.get("flow"), "upto": upto}
+    job = runner.enqueue("review", run_id, payload, key)
+    if job is None:
+        return None
+    old = store.get(review_id(run_id))
+    rec = old or _record(run_id, str(sig.get("flow") or ""), False)
+    if old is None:
+        rec["signals"] = sig
+    rec.update(status="running", queued=True, job=job.id, error=None)
+    log.info("review %s of run %s: queued as job %s", rec["id"], run_id, job.id)
+    return store.save(rec)
 
 
 def chat_text(rec: dict[str, Any]) -> str:

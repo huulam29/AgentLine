@@ -2,6 +2,7 @@ import { Handle, Position, type NodeProps } from "@xyflow/react";
 import type { FlowNode } from "../lib/graph";
 import { colorGroup } from "../lib/runs";
 import { Icon, Status, type IconName } from "./Icon";
+import { harnessTitle, nodeKindWord } from "../lib/words";
 
 const KIND_ICON: Record<string, IconName> = {
   agent: "agent",
@@ -30,10 +31,10 @@ export function PipelineNode({ data, selected }: NodeProps<FlowNode>) {
       <div className="pnode-head">
         <span className="pnode-kind">
           <Icon name={KIND_ICON[data.nodeType] ?? "circleDashed"} />
-          {data.nodeType}
+          {nodeKindWord(data.nodeType)}
         </span>
         {data.start && (
-          <span className="badge badge-start" title="the start point: takes the run's input">
+          <span className="badge badge-start" title="The first step: it gets the run's input">
             start
           </span>
         )}
@@ -55,15 +56,15 @@ export function PipelineNode({ data, selected }: NodeProps<FlowNode>) {
           className="pnode-ai"
           title={
             [
-              data.ai.harness && `harness ${data.ai.harness}${data.ai.harnessInherited ? " (inherited)" : ""}`,
-              data.ai.model && `model ${data.ai.model}${data.ai.modelInherited ? " (inherited)" : ""}`,
+              data.ai.harness && `AI tool ${harnessTitle(data.ai.harness)}${data.ai.harnessInherited ? " (pipeline default)" : ""}`,
+              data.ai.model && `model ${data.ai.model}${data.ai.modelInherited ? " (pipeline default)" : ""}`,
             ]
               .filter(Boolean)
               .join(", ") || undefined
           }
         >
           {data.ai.harness && (
-            <span className={data.ai.harnessInherited ? "inherited" : undefined}>{data.ai.harness}</span>
+            <span className={data.ai.harnessInherited ? "inherited" : undefined}>{harnessTitle(data.ai.harness)}</span>
           )}
           {data.ai.harness && data.ai.model && <span className="sep"> · </span>}
           {data.ai.model && (

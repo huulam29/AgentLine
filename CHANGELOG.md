@@ -1,0 +1,259 @@
+# Changelog
+
+All notable changes to agentline are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/) (the Python package spells release candidates like `1.0.0rc3`).
+
+## [Unreleased]
+
+## [1.0.0-rc.3] - 2026-12-17
+
+### Added
+
+- **Benchmark on a real project.** `docs/benchmarks/spike-log/`: agentline against Claude Code
+  subagents on 5 spike-log features (two rounds, blind-reviewed), then the whole 10-feature
+  shortlist shipped as one pull request; summary in the README.
+- **Rework only what was sent back.** A step that runs once per item can say which items to
+  redo when the pipeline loops back, for example `rerun: review.changes`. Only those run again;
+  the others keep their result. In the editor it's under Advanced, as "On rework, redo only".
+- **Team template.** A manager briefs your tasks and writes a checklist for each, two developers
+  build them in parallel, QA checks each task against its checklist and its developer's report,
+  and only what QA sends back is redone. Needs Claude Code and a repository.
+- **A step can read its own item's result from an earlier step.** In a step that runs once per
+  item, `{{each.build}}` is this item's entry of the earlier step's list.
+
+### Changed
+
+- **"Needs setup" names a missing repository.** A pipeline whose steps work on a copy of a code
+  repository now says so before it starts when no repository is set up, instead of failing
+  after it starts.
+
+### Fixed
+
+- **The installed package serves the app.** `pip install agentline[server]` then `agentline serve`
+  used to show no page, because the built web UI wasn't in the package.
+
+- **A run's status is current while its steps work.** It used to say "Not started" while the
+  first step ran, and "Waiting for usage limit" after the limit had reset, until a step finished.
+- **A run waiting for a usage limit no longer looks broken.** It shows "Waiting for usage limit"
+  and when it carries on by itself, in the app and in `agentline runs list` / `runs show`,
+  instead of "Retrying" or "failed". The run's history has a line saying so.
+- **A usage limit no longer ends a run.** When Claude Code says you've hit your session or
+  weekly limit, the step now waits until the time the limit resets and then carries on,
+  without using up its retries. Before, a run could stop within seconds and need a manual retry.
+- **Run reviews notice retried tasks.** In a step that runs once per item, each item's own
+  retries and any waits for a usage limit now count as signs of trouble.
+
+## [1.0.0-rc.2] - 2026-12-16
+
+The second release candidate: fixes from two rounds of independent review. Still no signed
+Mac build (there is no Apple Developer account yet); see the user guide for how to get the app.
+
+### Added
+
+- **Try again with this feedback.** A rejected run's page has a button that starts a new run
+  with the same input plus the reason you gave, so the AI step can do better. You can edit the
+  feedback first. The rejected run stays as it was. The Chat can do it too, and in chat apps a
+  rejection notice has a **Try again** button (or send `/again <run> [what to change]`). Your own
+  pipelines can use the feedback in a prompt with `{{payload.feedback}}`; see the user guide.
+- **Recent decisions on Approvals.** Below what is waiting, Approvals lists the latest approvals
+  and rejections: which run, who decided, and the reason they gave.
+- **Light mode.** The app follows your system's light or dark setting, and switches when you
+  change it.
+- **A Menu button on narrow windows.** Below about 640 px wide, one Menu button holds every page,
+  so Pipelines, Runs, Approvals and Settings stay reachable.
+- **A Fix button for every "Needs setup" item.** Each missing item says what is missing in plain
+  words (no setting names like `JIRA_BASE_URL`) and has a button that fixes it in place: a form
+  for keys and connections (Jira, GitHub, model providers) with **Test connection** for Jira and
+  GitHub, the Add an AI tool window, the Terminal command to install a program or sign in to
+  Claude with **Copy** and **Check again**, or a link to the right Settings page or step. After
+  each fix the list checks again and shows **Ready**. The Chat can fill these in too, and asks
+  you to type keys yourself on its card.
+- **Restore from backup in Settings > General**, next to Back up now. Choose the .zip, read what
+  will be replaced, and confirm. Agentline checks the file, restarts, restores it before it
+  opens any data, keeps your current data as a safety copy, and tells you on the next load
+  whether it worked. A failed restore changes nothing. The Chat can start a restore as well.
+
+### Changed
+
+- **OpenRouter no longer defaults to a free model.** Free models are rate-limited and often
+  fail, so setup now picks Claude Haiku through OpenRouter (`haiku-openrouter`), a reliable
+  low-cost model. Add models lists the recommended model first and free ones last, labelled
+  "free, may be slow or rate-limited". You can still choose a free model yourself.
+- **Problems speak plain words.** A failed run's problem reads like "Nightly tests failed at
+  step tests" with one plain sentence about the cause. The raw error is under **Technical
+  details**. Chat apps and the CLI use the same words.
+- **The triage panel tells the truth.** When automatic triage is off it says so, offers
+  **Triage this failure** for just this one, and links to the setting that turns it on.
+- **"Ready" means ready.** A pipeline that still holds a template's example values, an empty
+  required value, a folder that doesn't exist on this computer, a program that isn't installed,
+  or an environment missing from the settings file now shows **Needs setup** with a Fix item that
+  points at the step and the value. Starting it is refused the same way. The Nightly tests
+  template now marks its two values to fill in with `change-me`.
+- **Save anyway?** After a failed **Test connection**, the Save button reads **Save anyway** and
+  says the test failed. Messages in Fix forms no longer move the buttons under the pointer.
+- **An open run page notices changes made elsewhere.** After a run ends, its page still checks
+  every 10 seconds, so a retry from the Chat, the CLI or a chat app shows up.
+- **The approval message matches the run.** Approving the last step says "The run is done."
+  instead of "The run goes on."
+- **You see what you approve.** The approval banner shows the whole output of the step before
+  it (every field, in the order the step lists them), folded with "Show all" when it is long.
+- **Approve and Reject confirm right away.** A message at the bottom says what happened, and the
+  run list, the run page and the Approvals count all update at once.
+- **Approvals lead with the pipeline.** Each card starts with the pipeline's name and run number,
+  the question in one line, and how long it has waited. The run id moved to a link at the bottom.
+- **The gallery says what is still missing here.** Template cards say "Ready to use" or name only
+  what this computer still needs, instead of a fixed list.
+- **Names with spaces work.** Type "My nightly tests" and the pipeline is saved as
+  `my-nightly-tests`; the form says so instead of greying out Create.
+- **Fewer technical words.** The Chat's picker says "AI tool" and shows names like "Claude Code".
+  Steps in the editor use plain labels; settings most steps don't need (turns, time limits,
+  retries, the raw trigger) are under Advanced. Graph cards say what a step does instead of
+  showing `{{...}}` templates. Settings no longer shows the config file path at the top of every
+  tab (it is under General). Messages that pointed to "Settings → Harnesses" now say
+  "Settings → AI tools".
+- **Ratings use words.** "Good" and "Not good" with icons replace the thumb emoji.
+- **Run details are tidier.** Time, cost and the step table fold under "Details" below the
+  Result.
+- **Rejecting is no longer a failure.** When you reject at an approval step, the run ends
+  **Rejected** and says who rejected it and why. It doesn't show as failed, open a Problem or
+  start AI triage, and Insights count it separately. Retry asks for approval again. Runs
+  rejected before this version still show as failed.
+- **Background AI is off unless you turn it on.** Automatic failure triage is now off by
+  default, like automatic reviews, so no AI money is spent that you didn't ask for. A failure
+  caused by a missing setting is still explained at once, for free. A background job now gets
+  3 minutes instead of 10.
+- **The daily background AI budget can't be passed without you seeing it.** A background job
+  that is stopped before its AI answers now counts at an estimate, marked as estimated, and
+  work already running counts before a new job starts.
+- **`agentline serve` keeps its files in the data folder.** Started without `--config` or
+  `--pipelines`, it uses the data folder's settings and pipelines instead of the folder you
+  ran it from, unless that folder has an `agentline.toml`. It prints which ones it uses.
+- Chat app messages point to **Settings → Chat apps**.
+- Postgres is marked experimental: it is untested against a real server, and SQLite is the
+  supported store for 1.0. Agentline warns once when it is used.
+- The user guide and README now say how to get Agentline today: build the Mac app from source
+  (`macos/scripts/build_app.sh --backend --install`) or use it in a browser with
+  `agentline serve`. They explain how to open an unsigned copy someone else built.
+
+### Fixed
+
+- **A crafted backup can no longer start a second restore.** Restore skips the parts of a data
+  folder that belong to a running engine (a waiting restore, locks, checkouts) and refuses a
+  backup that would unpack to too many files or too much data, so a malicious .zip can't fill
+  your disk. Two restores in the same second keep both safety copies.
+
+- Opening the sign-in link in a tab that already shows the app now signs you in.
+- The Start dialog's text box is announced as "Input", and its error is tied to it.
+- Logs keep following when a panel opens beside them.
+- Opening data made by a newer Agentline prints one plain sentence ("This data was made by a
+  newer Agentline…") instead of a traceback.
+- The 1.0.0-rc.1 notes and user guide promised a signed download (`.dmg`). There is none yet:
+  the signing script exists, but no build has been signed or notarized, because the project has
+  no Apple Developer account so far.
+
+## [1.0.0-rc.1] - 2026-12-16
+
+The first release candidate for 1.0: someone with no coding background can go from opening the
+app to reading a result in a few minutes, without a terminal, JSON or YAML.
+
+### Added
+
+- **Pipelines home.** Pipelines opens on a card per pipeline, showing what it does, how its last
+  run went and whether anything needs fixing. Open and Run are on each card.
+- **Template gallery.** New pipeline shows the templates as cards that say what each one needs
+  ("Works with any AI provider", or "Needs Claude Code, GitHub and Jira"). You only choose a
+  name.
+- **A starter pipeline that works on a fresh install.** `summarize-and-approve`: paste some
+  text, AI summarizes it, and you approve the summary. The Mac app sets it up on first launch,
+  and "Try the starter pipeline" opens it after setup.
+- **"Needs setup" instead of "invalid".** A pipeline that this computer can't run yet (an AI
+  tool that isn't added, a missing model or key, missing Jira or GitHub settings) stays in the
+  list with a Needs setup badge. Start a run lists each missing item with a "Fix:" line that
+  names the exact setting. No run starts until it is fixed, so nothing fails halfway.
+- **Problems for runs that couldn't start.** When a schedule, Jira ticket or other trigger hits
+  a pipeline that needs setup, you get one entry in Problems instead of a failed run each time.
+- **Approve where you read.** A run waiting at an approval step shows the question with
+  Approve, Reject and a comment box, on the run page and in the step's panel.
+- **Results you can read.** A finished run opens on its Result, laid out as text, labelled
+  fields and lists, with Copy and Save. A failed run says which step it stopped at and why, in
+  a sentence.
+- **Start run form.** A pipeline that takes structured input gets a form with one field per
+  value, instead of a JSON box ("Edit as JSON" is still there).
+- **Formatted text** (headings, lists, bold, code, links) in Chat replies, run conversations,
+  approval questions and results.
+- **Background AI budget** (Settings > General > Background AI). Automatic failure triage,
+  run reviews and similar background work run one at a time from one queue, under a daily
+  budget. You can turn triage and reviews on or off, and see and cancel recent jobs. A job
+  skipped by the budget says why. Work you ask for yourself never counts against the budget.
+- **Signed and notarized Mac builds.** `macos/scripts/sign_and_notarize.sh` signs the app with
+  a Developer ID, notarizes it with Apple and staples the ticket, so the app opens without
+  Gatekeeper warnings on other Macs.
+- **Back up now** (Settings > General, `agentline backup`). Saves one .zip with your run
+  history, settings, people, chat app links, Chat conversations, artifacts, pipelines and
+  lessons. API keys are left out unless you run `agentline backup --include-secrets`.
+  `agentline restore <file.zip>` puts a backup back while the engine is stopped and keeps the
+  folder it replaces.
+- A [user guide](docs/user-guide.md) for people who use the app.
+
+### Changed
+
+- **First-run setup is one step:** "Connect an AI provider" (a Claude subscription, an
+  OpenRouter, Anthropic or OpenAI key, or Ollama). The app picks the AI tool for the Chat by
+  itself; you can change it in Settings.
+- **A simpler top bar:** Pipelines, Runs, Approvals and Settings. Problems, Lessons, Insights,
+  Costs, Logs and App reports are under **More**, each with a one-line description. A count on
+  More means something there needs you.
+- **Plain words.** "Harnesses" are now "AI tools", gates are "Approval steps", and a dry run's
+  "Payload" is its "Input". Statuses read Failed, Needs you, Waiting for approval and Retrying.
+  Runs are named "pipeline #3".
+- Empty Runs and Approvals pages say what to do next, with a button to do it.
+- The pipeline graph opens at a readable size; tall graphs start at the top and scroll.
+- **Automatic run reviews are off by default.** A run is still reviewed when you ask, or after
+  you rate it badly. Turn automatic reviews on under Settings > General > Background AI.
+- A model that doesn't answer gives up after 60 seconds with a clear message, instead of
+  hanging for up to 10 minutes. You can change the limit per step or with
+  `AGENTLINE_MODEL_TIMEOUT`.
+- Failures caused by settings (a missing key, an AI tool that isn't set up, a rejected key)
+  are explained right away, with the setting to fix, without paying for an AI diagnosis.
+- Dry runs work on pipelines whose AI tools aren't set up yet. Dry-run log lines are marked
+  `[dry run]`, and dry runs never show up in run history or costs.
+- Updating agentline upgrades its database automatically and keeps a backup copy of the old one
+  next to it. A database from a newer version is refused with a clear message instead of being
+  damaged.
+- Every saved change to run history is flushed to disk, so a power cut can't lose the record of
+  something that already happened (such as an opened pull request).
+- Reading run lists and run pages no longer waits for the engine's writes.
+- The Mac app shows the release version (`1.0.0-rc.1`) in About, and the engine reports the
+  same version.
+
+### Fixed
+
+- The Mac app no longer shows a macOS Keychain prompt when it opens a new data folder. Keys
+  that older versions kept in the Keychain are still moved to `secrets.env`, once, for data
+  folders those versions used.
+- A pipeline that was fine on one Mac no longer disappeared from the list ("No pipelines
+  loaded") on a Mac where its AI tool wasn't set up.
+- The starter pipeline and the `pr-review` template are valid on a clean install.
+- New pipelines made on a fresh install were wrongly switched to Claude Code by a one-time
+  settings upgrade, which made them invalid.
+- A pipeline card's Run button opens Start run for that pipeline.
+- With only a Claude subscription connected, the starter pipeline asked for an OpenRouter
+  key. Steps that don't name an AI tool now use the one picked in setup, and the graph shows
+  it.
+- A run that ends with an approval shows what was approved (for example the summary) as its
+  Result, with its fields in the order the step declares, not the approval record.
+- The Review panel said runs are reviewed automatically while automatic reviews are off.
+- Automatic triage could stay "running" for minutes. It now has a time limit, and a triage
+  interrupted by a restart is shown as failed and can be redone.
+- The Chat could hang for minutes when a model didn't answer.
+- Dry runs of templates answered with "Unprocessable Entity" and file paths; they now list
+  the problems in sentences.
+
+### Security
+
+- `agentline serve` always requires a sign-in token, also on localhost. It prints a sign-in
+  address that includes the token; open that address once in your browser to sign in.
+- The engine refuses requests whose host name it doesn't know, which blocks DNS-rebinding
+  attacks from web pages. It also refuses API calls from other websites' pages. To use a tunnel,
+  start `serve --allow-host your-tunnel.example`; signed webhooks still work under any name.

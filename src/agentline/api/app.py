@@ -7,6 +7,13 @@ POST /engine/restart        202, then `serve` restarts in place (same address); 
 GET  /app/folders?path=     the sub-folders of `path` (default home), names only
 PUT  /app/pipelines-dir     {path}: saved to agentline.toml and live in the running engine
 POST /app/reveal            {path} or {target}: the system file manager; local requests only
+POST /app/backup            the data folder as a .zip download (`agentline.backup`; never
+                            secrets.env); local requests only
+POST /app/restore           body: a backup .zip. Checked, staged in <home>/restore-pending/ and
+                            restored at the next engine start (this call restarts `serve`; in
+                            the Mac app the web asks the app to). Local requests only
+GET  /app/restore           {pending, last}: a staged backup, and how the last restore went
+DELETE /app/restore         drop the staged backup; DELETE /app/restore/result forgets `last`
 
 "Local" (`is_local_request`) is a loopback client with no proxy headers. `serve` puts its stop
 event, restart flag and address on `server.state`; without them (the dev server) a restart is
@@ -17,12 +24,16 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from agentline import paths
 from agentline import reveal as reveal_mod
 from agentline.api.identity import actor_of, resolve
 from agentline.api.settings import config_path
@@ -31,6 +42,7 @@ from agentline.runmarker import in_mac_app
 
 log = logging.getLogger("agentline.api.app")
 _PROXY_HEADERS = ("forwarded", "x-forwarded-for", "x-real-ip")
+RESTORE_MAX_BYTES = 8 * 1024**3
 
 
 def is_local_request(request: Request) -> bool:
@@ -48,7 +60,7 @@ def _bearer(request: Request) -> str:
 
 
 def _home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline").expanduser()
+    return paths.home()
 
 
 class FolderBody(BaseModel):
@@ -114,15 +126,19 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
             raise HTTPException(403, "restart is allowed from this machine or with the API token")
         if getattr(state, "restart", False):
             raise HTTPException(409, "a restart is already under way")
+        _restart(request, background, "engine restart")
+        return {"restarting": True}
+
+    def _restart(request: Request, background: BackgroundTasks, why: str) -> None:
         state.restart = True
+        stop = state.stop
         client = request.client.host if request.client else "unknown"
-        log.warning("engine restart asked by %s from %s", actor_of(request), client)
+        log.warning("%s asked by %s from %s", why, actor_of(request), client)
         loop = getattr(state, "loop", None)
         if loop is not None:  # the stop event belongs to serve's event loop
             background.add_task(loop.call_soon_threadsafe, stop.set)
         else:
             background.add_task(stop.set)
-        return {"restarting": True}
 
     @router.get("/app/folders")
     def folders(path: str = "") -> dict[str, Any]:
@@ -177,9 +193,9 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         from agentline.pipeline.files import pipeline_files
 
         if not pipeline_files(p):
-            from agentline.templates import copy_template
+            from agentline.templates import STARTER_TEMPLATE, copy_template
 
-            copy_template("ticket-to-eod", p)
+            copy_template(STARTER_TEMPLATE, p)
             seeded = True
         cfg.parent.mkdir(parents=True, exist_ok=True)
         tomlwrite.write_file(cfg, new)
@@ -221,5 +237,93 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         except OSError as e:
             raise HTTPException(400, f"couldn't open the file manager: {e}") from None
         return {"revealed": str(path.resolve())}
+
+    @router.post("/app/backup")
+    def backup_now(request: Request, background: BackgroundTasks) -> FileResponse:
+        from agentline import backup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Back up works only on the engine's own machine")
+        ledger = getattr(getattr(state, "agentline", None), "ledger", None)
+        # a SQLite ledger has a path; a Postgres one is named only as such (pg_dump note)
+        source = None if ledger is None else getattr(ledger, "path", "postgresql://")
+        work = Path(tempfile.mkdtemp(prefix="agentline-backup-"))
+        out = work / backup.default_name()
+        try:
+            result = backup.create(
+                out,
+                ledger=source,
+                config=config_path(files.config),
+                pipelines=files.root,
+                include_secrets=False,
+            )
+        except backup.BackupError as e:
+            shutil.rmtree(work, ignore_errors=True)
+            raise HTTPException(400, str(e)) from None
+        log.info(
+            "backup of %s by %s (%d files)", result["home"], actor_of(request), result["files"]
+        )
+        background.add_task(shutil.rmtree, work, True)
+        headers = {"X-Agentline-Notes": " ".join(result["notes"])[:500]} if result["notes"] else {}
+        return FileResponse(out, media_type="application/zip", filename=out.name, headers=headers)
+
+    @router.post("/app/restore")
+    async def restore_upload(request: Request, background: BackgroundTasks) -> dict[str, Any]:
+        """Stage a backup .zip (the request body) and restart the engine to restore it."""
+        from agentline import backup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Restore works only on the engine's own machine")
+        work = Path(tempfile.mkdtemp(prefix="agentline-restore-upload-"))
+        try:
+            upload = work / "upload.zip"
+            size = 0
+            with open(upload, "wb") as f:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > RESTORE_MAX_BYTES:
+                        raise HTTPException(413, "That file is too big to be an agentline backup.")
+                    f.write(chunk)
+            if size == 0:
+                raise HTTPException(400, "Choose a backup .zip first.")
+            try:
+                summary = backup.stage(upload)
+            except backup.BackupError as e:
+                why = str(e).replace(f"{upload}: ", "").replace(str(upload), "it")
+                raise HTTPException(
+                    400, f"This file can't be restored: {why}. Nothing was changed."
+                ) from None
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        log.warning("restore staged by %s (backup from %s)", actor_of(request), summary["created"])
+        if in_mac_app():
+            restart = "app"  # the web asks the Mac app to restart its engine
+        elif getattr(state, "stop", None) is not None and not getattr(state, "restart", False):
+            _restart(request, background, "restore from a backup")
+            restart = "restarting"
+        else:
+            restart = "manual"  # the dev server: restore when it starts again
+        return {"staged": summary, "restart": restart}
+
+    @router.get("/app/restore")
+    def restore_status() -> dict[str, Any]:
+        from agentline import backup
+
+        return {"pending": backup.pending(), "last": backup.last_result()}
+
+    @router.delete("/app/restore")
+    def restore_cancel(request: Request) -> dict[str, Any]:
+        from agentline import backup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Restore works only on the engine's own machine")
+        return {"cancelled": backup.cancel_pending()}
+
+    @router.delete("/app/restore/result")
+    def restore_seen() -> dict[str, Any]:
+        from agentline import backup
+
+        backup.clear_result()
+        return {"ok": True}
 
     return router

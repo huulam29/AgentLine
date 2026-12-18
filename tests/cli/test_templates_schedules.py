@@ -13,7 +13,21 @@ from agentline.pipeline import load_spec, validate_spec
 from agentline.templates import copy_template, list_templates, render_pipeline
 from tests.cli.helpers import Cli
 
-TEMPLATES = ("feature-factory", "helpdesk", "nightly-tests", "pr-review", "ticket-to-eod")
+TEMPLATES = (
+    "feature-factory",
+    "helpdesk",
+    "nightly-tests",
+    "pr-review",
+    "summarize-and-approve",
+    "team",
+    "ticket-to-eod",
+)
+# coding pipelines: they validate once Claude Code is set up (a clean install: test_clean_install)
+NEEDS_CLAUDE_CODE = {"feature-factory", "team", "ticket-to-eod"}
+AS_SET_UP = [
+    pytest.param(n, marks=pytest.mark.cli_harnesses) if n in NEEDS_CLAUDE_CODE else n
+    for n in TEMPLATES
+]
 
 
 def test_templates_lists_all_with_descriptions(cli: Cli) -> None:
@@ -25,7 +39,7 @@ def test_templates_lists_all_with_descriptions(cli: Cli) -> None:
     assert all(len(r["description"]) > 10 for r in rows)
 
 
-@pytest.mark.parametrize("name", TEMPLATES)
+@pytest.mark.parametrize("name", AS_SET_UP)
 def test_every_template_validates_as_shipped(name: str) -> None:
     t = next(t for t in list_templates() if t.name == name)
     path = Path(str(t.root / "pipeline.yaml"))
@@ -34,7 +48,7 @@ def test_every_template_validates_as_shipped(name: str) -> None:
     assert validate_spec(spec, default_registry()) == []
 
 
-@pytest.mark.parametrize("name", TEMPLATES)
+@pytest.mark.parametrize("name", AS_SET_UP)
 def test_new_copies_and_validates(cli: Cli, name: str) -> None:
     dest = cli.root / "out"
     out = cli.ok("new", name, str(dest))
@@ -43,6 +57,7 @@ def test_new_copies_and_validates(cli: Cli, name: str) -> None:
     assert code == 0, vout
 
 
+@pytest.mark.cli_harnesses
 def test_new_substitutes_name_and_copies_files(cli: Cli) -> None:
     dest = cli.root / "pipelines2"
     cli.ok("new", "ticket-to-eod", str(dest), "--name", "acme-eod")

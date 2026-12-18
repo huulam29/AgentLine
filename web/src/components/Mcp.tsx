@@ -2,6 +2,7 @@
 // the guided add/edit popup and "Detect on this machine". Engine: api/settings.py section
 // `mcp`, POST /api/mcp/{name}/test, POST /api/mcp/test, GET /api/mcp/detect, POST /api/mcp/import.
 // Pure logic: ../lib/mcp.ts.
+import { saveAfterTest } from "../lib/setupFix";
 import { useEffect, useState } from "react";
 import { ApiError, api, type McpTest } from "../api";
 import {
@@ -410,6 +411,11 @@ export function McpWizard({
               </button>
               <TestResult t={test} />
             </div>
+            {saveAfterTest(test && test !== "testing" ? (test.ok ? "ok" : "failed") : null).warning && (
+              <p className="small issue" role="alert">
+                {saveAfterTest("failed").warning}
+              </p>
+            )}
             <p className="small muted">The test starts the server (or calls the URL) and lists its tools. Typed values are used for it but not kept until you save.</p>
           </>
         )}
@@ -454,7 +460,7 @@ export function McpWizard({
                 }
               }}
             >
-              {saving ? "Saving…" : "Save"}
+              {saving ? "Saving…" : saveAfterTest(test && test !== "testing" ? (test.ok ? "ok" : "failed") : null).label}
             </button>
           )}
         </div>

@@ -89,7 +89,7 @@ export function ModelsPage({
           <h3>Connect your first model</h3>
           <p className="muted">
             Add an API key (OpenRouter has free models), your Claude login, or a model server on this computer. The
-            built-in harness needs one.
+            built-in AI tool needs one.
           </p>
           <button type="button" className="primary" onClick={() => setAdding({})}>
             Add models
@@ -191,7 +191,7 @@ function SourceGroup({
         </span>
         <span className="muted small">
           {models.length} model{models.length === 1 ? "" : "s"}
-          {subscription ? " · Claude Code harness only" : ""}
+          {subscription ? " · used through Claude Code only" : ""}
         </span>
         <div className="source-menu">
           <button
@@ -286,7 +286,11 @@ function ModelRow({
     <li className={`model-row${hidden ? " hidden" : ""}`}>
       <span className="model-name">{m.name}</span>
       <code className="model-id">{m.model}</code>
-      {isFree(m) && <span className="badge badge-free">free</span>}
+      {isFree(m) && (
+        <span className="badge badge-free" title="Free models may be slow or rate-limited">
+          free
+        </span>
+      )}
       {hidden && <span className="small muted">hidden from pickers</span>}
       <span className="spacer" />
       <button

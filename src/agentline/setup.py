@@ -19,12 +19,16 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.config import Config
 from agentline.errors import ValidationError
 
 # Step 1: the order and wording of the model sources everyone has (agents.BUILTIN_PROVIDERS).
 SOURCE_TEXT: dict[str, tuple[str, str]] = {
-    "openrouter": ("OpenRouter", "One key, hundreds of models; the free ones cost nothing."),
+    "openrouter": (
+        "OpenRouter",
+        "One key, hundreds of models; free ones may be slow or rate-limited.",
+    ),
     "anthropic": ("Anthropic API", "Claude models, billed per token."),
     "openai": ("OpenAI API", "GPT models, billed per token."),
     "claude": ("Claude subscription", "Your Pro/Max login, through the Claude Code CLI."),
@@ -32,7 +36,8 @@ SOURCE_TEXT: dict[str, tuple[str, str]] = {
 }
 # Step 2: the harness picked by default, best first, and the model each prefers.
 HARNESS_ORDER = ("claude-code", "builtin", "codex", "aider", "opencode", "hermes-agent")
-PREFERRED_MODELS = ("free", "sonnet-api", "gpt", "haiku-api", "auto")
+# Free models are rate-limited and often fail: never the default (phase 73).
+PREFERRED_MODELS = ("haiku-openrouter", "sonnet-api", "gpt", "haiku-api", "auto", "free")
 HARNESS_TEXT: dict[str, tuple[str, str]] = {  # shown as plain text: no markdown
     "builtin": (
         "Built-in",
@@ -50,8 +55,7 @@ HARNESS_TEXT: dict[str, tuple[str, str]] = {  # shown as plain text: no markdown
 
 
 def setup_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "setup.json"
+    return paths.setup_file()
 
 
 def read_state() -> dict[str, Any]:
@@ -170,7 +174,7 @@ def harness_status(
         if kind.name == "claude-code" and found:
             out["hint"] += "; uses your Claude login (or an Anthropic key)"
         if found and not configured:
-            out["hint"] += "; not set up yet: using it adds it to Settings > Harnesses"
+            out["hint"] += "; not set up yet: using it adds it to Settings > AI tools"
         if found and profile.model in models:
             out["model"] = profile.model
     else:

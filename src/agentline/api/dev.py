@@ -63,31 +63,33 @@ def main(argv: list[str] | None = None) -> None:
 
         @server.on_event("startup")
         async def start_worker() -> None:
-            from agentline import review
+            from agentline import review, runchat
             from agentline.triage import auto_enabled, run_triage_loop
 
+            runner = server.state.jobs  # the background AI runner (agentline.jobs)
+            d = runner.deps
             loop = asyncio.get_running_loop()
             tasks.append(loop.create_task(app.worker().run()))
             tasks.append(loop.create_task(live.watch(stop)))
+            tasks.append(loop.create_task(runner.run(stop)))
             if auto_enabled():
                 tasks.append(
                     loop.create_task(
                         run_triage_loop(
                             app,
-                            server.state.pipeline_files,
+                            d.files,
                             stop,
-                            issues=server.state.issues,
-                            incidents=server.state.incidents,
+                            issues=d.issues,
+                            incidents=d.incidents,
+                            runner=runner,
                         )
                     )
                 )
-            from agentline import runchat
-
             if runchat.enabled():
-                tasks.append(loop.create_task(server.state.runchat.run(stop)))
+                tasks.append(loop.create_task(d.runchat.run(stop)))
             if review.auto_enabled():
                 tasks.append(
-                    loop.create_task(review.run_review_loop(app, server.state.pipeline_files, stop))
+                    loop.create_task(review.run_review_loop(app, d.files, stop, runner=runner))
                 )
 
     print(f"agentline dev server: http://127.0.0.1:{args.port}/  (pipelines: {pdir.resolve()})")

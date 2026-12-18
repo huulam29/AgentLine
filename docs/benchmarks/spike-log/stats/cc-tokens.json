@@ -1,0 +1,41 @@
+{
+  "transcripts": 13,
+  "model_turns": 137,
+  "tool_calls": 147,
+  "tools": {
+    "Bash": 99,
+    "Read": 23,
+    "Agent": 12,
+    "Write": 7,
+    "Grep": 6
+  },
+  "models": [
+    "<synthetic>",
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input_tokens": 296,
+    "cache_creation_input_tokens": 709328,
+    "cache_read_input_tokens": 7676410,
+    "output_tokens": 96907,
+    "all_input": 8386034
+  },
+  "first": "2026-12-17T02:56:42.294Z",
+  "last": "2026-12-17T06:49:00.282Z",
+  "by_group": {
+    "subagents:subagent": {
+      "input_tokens": 216,
+      "cache_creation_input_tokens": 487571,
+      "cache_read_input_tokens": 4320166,
+      "output_tokens": 65085,
+      "turns": 108
+    },
+    "claude-code2-repo:main": {
+      "input_tokens": 80,
+      "cache_creation_input_tokens": 221757,
+      "cache_read_input_tokens": 3356244,
+      "output_tokens": 31822,
+      "turns": 29
+    }
+  }
+}

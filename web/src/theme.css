@@ -1,7 +1,7 @@
 /* Agentline Studio theme: "Flight Deck" (ARCHITECTURE.md decisions 58-59,
    docs/redesign-proposal.md). The ONE token source: primitives, then semantic tokens, then
    component sizes. styles.css uses var(--...) only; the ux-ui kit's lint_hardcodes.py gates it.
-   Dark by default; [data-theme="light"] swaps the semantic layer only. */
+   Dark by default; [data-theme="light"] (the system's light mode) swaps the semantic layer only. */
 
 :root {
   /* -- primitives ------------------------------------------------------------------------ */
@@ -52,6 +52,7 @@
   --status-on-failed: var(--red-950);
   --status-idle: var(--steel-400);
   --status-skipped: var(--steel-600);
+  --status-stopped: var(--ice-100); /* a person said no (rejected): neutral, not a failure */
 
   /* -- type -------------------------------------------------------------------------------- */
   --font-ui: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
@@ -138,10 +139,14 @@
   --size-palette-list: 360px;
   --size-folder-list: 280px; /* the folder picker's list */
   --size-signin: 440px;
+  --size-toast: 420px; /* a confirmation after an action */
+  --size-gate-fold: 160px; /* a long approval output, folded */
   --size-choice-card: 180px;
   --size-field-min: 240px; /* a settings field column */
   --size-search: 320px;
   --size-cost-card: 200px;
+  --size-home-card: 300px; /* a pipeline or template card on the home page */
+  --size-home: 1080px; /* the home page's width */
   --size-cost-col: 260px;
   --size-problem-list-min: 280px;
   --size-problem-list-max: 380px;
@@ -166,7 +171,8 @@
   color-scheme: dark;
 }
 
-/* Daylight: the same structure on light surfaces (opt-in with data-theme="light"). */
+/* Daylight: the same structure on light surfaces. lib/theme.ts sets data-theme="light" when the
+   system prefers light (prefers-color-scheme), and follows it live. */
 :root[data-theme="light"] {
   --surface-page: #f3f6fa;
   --surface-rail: #e9eef4;
@@ -185,11 +191,12 @@
   --canvas-grid: #dfe6ee;
   --status-done: #0f7550;
   --status-running: #0a6f82;
-  --status-attention: #9a5b00;
+  --status-attention: #8f5400; /* 4.99:1 on surface-raised (contrast.py) */
   --status-on-attention: #ffffff;
   --status-failed: #c02a45;
   --status-on-failed: #ffffff;
   --status-idle: #4a5a6c;
   --status-skipped: #8a97a6;
+  --status-stopped: #0f1a26;
   color-scheme: light;
 }

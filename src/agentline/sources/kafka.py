@@ -4,7 +4,8 @@
   so a redelivered message (after a crash or a rebalance) resubmits as a no-op.
 - Offsets are committed manually and only contiguously: offset N+1 is committed once every
   message up to N that this consumer received in the partition has a terminal run (`done`,
-  `dead`, `cancelled`). `waiting` and `needs-review` are not terminal, so they hold the offset.
+  `dead`, `rejected`, `cancelled`). `waiting` and `needs-review` are not terminal, so they
+  hold the offset.
 - A partition is paused while its window of uncommitted messages is full, or while its oldest
   uncommitted run is long-running (waiting on a gate or a human), and resumed when that clears.
   The consumer keeps polling the other partitions (and the group heartbeat stays alive).
@@ -38,6 +39,9 @@ log = logging.getLogger("agentline.sources.kafka")
 PayloadFn = Callable[[Message], Any]
 LONG_RUNNING = frozenset({RunStatus.WAITING, RunStatus.NEEDS_REVIEW})
 POISON_PREVIEW = 2048
+
+
+SETUP_RECHECK = 5.0  # seconds between preflight checks while consuming
 
 
 def dedupe_key(topic: str, partition: int, offset: int) -> str:
@@ -104,6 +108,8 @@ class KafkaSource:
         self._last_refresh = float("-inf")
         self._subscribed = False
         self.counters = {"messages": 0, "created": 0, "redelivered": 0, "poison": 0, "commits": 0}
+        self._setup_ok = True  # agentline.preflight, checked every SETUP_RECHECK seconds
+        self._setup_at = float("-inf")
 
     # -- lifecycle --------------------------------------------------------------------------
     def subscribe(self) -> None:
@@ -126,11 +132,32 @@ class KafkaSource:
     def poll_once(self, timeout: float | None = None) -> Message | None:
         """One poll + handle + housekeeping. Synchronous; rebalance callbacks fire in here."""
         self.subscribe()
+        if not self.ready():  # nothing consumed: the messages wait in Kafka until set up
+            self.maintain()
+            time.sleep(self.poll_timeout if timeout is None else timeout)
+            return None
         msg = self.consumer.poll(self.poll_timeout if timeout is None else timeout)
         if msg is not None:
             self.handle(msg)
         self.maintain()
         return msg
+
+    def ready(self) -> bool:
+        """Is this computer set up to run the pipeline (agentline.preflight)? When it stops
+        being, one Problem is recorded and no message is consumed until it is again."""
+        from agentline import preflight
+
+        now = self.clock()
+        if now - self._setup_at < SETUP_RECHECK:
+            return self._setup_ok
+        self._setup_at = now
+        issues = preflight.for_flow(self.app, self.pipeline)
+        if issues and self._setup_ok:
+            preflight.record_problem(self.pipeline, issues, "Kafka source")
+        elif not issues and not self._setup_ok:
+            log.info("%s: set up now; consuming again", self.pipeline)
+        self._setup_ok = not issues
+        return self._setup_ok
 
     # -- messages ---------------------------------------------------------------------------
     def handle(self, msg: Message) -> str | None:

@@ -32,8 +32,8 @@ public struct AppPaths: Sendable, Equatable {
     public static let configTemplate = """
         # agentline settings for the Mac app.
         #
-        # Edit agents, model sources and models in the app (Settings), or by hand here.
-        # API keys are kept in the macOS Keychain (Settings > Keys), never in this file.
+        # Edit AI tools, model sources and models in the app (Settings), or by hand here.
+        # API keys are kept in secrets.env next to this file (owner-only), never in this file.
         # The running engine picks up edits to this file by itself (no restart needed).
         #
         # Reference: docs/harnesses-and-models.md in the agentline repo.
@@ -151,11 +151,15 @@ public struct LaunchSpec: Sendable, Equatable {
         )
     }
 
-    /// `python3 -m agentline.cli new ticket-to-eod <dir>`: seeds an empty pipelines folder.
+    /// The template a new install starts with: it runs with only a model (no Claude Code, Jira or
+    /// GitHub), so it validates on a clean install. The other templates stay in `agentline new`.
+    public static let seedTemplate = "summarize-and-approve"
+
+    /// `python3 -m agentline.cli new summarize-and-approve <dir>`: seeds an empty pipelines folder.
     public static func seed(location: BackendLocation, pipelinesDir: URL, environment: [String: String]) -> LaunchSpec {
         LaunchSpec(
             executable: location.python,
-            arguments: ["-m", "agentline.cli", "new", "ticket-to-eod", pipelinesDir.path],
+            arguments: ["-m", "agentline.cli", "new", seedTemplate, pipelinesDir.path],
             environment: environment
         )
     }

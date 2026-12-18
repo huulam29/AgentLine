@@ -12,6 +12,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import IO, Any
 
+from agentline import paths
 from agentline.app import App, default_actor
 from agentline.builtins import default_registry
 from agentline.config import Config
@@ -25,7 +26,7 @@ REGISTRY_ENV = "AGENTLINE_REGISTRY"
 
 
 def agentline_home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline").expanduser()
+    return paths.home()
 
 
 class CliEnv:
@@ -40,6 +41,31 @@ class CliEnv:
         self.stderr = stderr or sys.stderr
         self.redactor = Redactor.from_env()
         self._app: App | None = None
+        # `serve` (use_data_folder): with no --config / --pipelines / $AGENTLINE_CONFIG, the
+        # settings and pipelines live in the data folder, not wherever the command was run
+        self.data_folder_defaults = False
+        self.cwd_config = False  # a developer's ./agentline.toml was found and is used
+
+    def use_data_folder(self) -> str:
+        """Default to `<home>/agentline.toml` and `<home>/pipelines` (phase 69), unless the
+        current folder already has an agentline.toml (a developer's checkout: kept, with the
+        ./pipelines next to it). Returns a line saying which ones are used."""
+        self.data_folder_defaults = True
+        explicit = getattr(self.args, "config", None) or os.environ.get("AGENTLINE_CONFIG")
+        self.cwd_config = not explicit and Path("agentline.toml").is_file()
+        cfg = self.config_path.resolve()
+        where = " (found in the current folder)" if self.cwd_config else ""
+        if not self.cwd_config and not getattr(self.args, "pipelines", None):
+            self.pipelines_dir.mkdir(parents=True, exist_ok=True)
+        return f"settings: {cfg}{where}; pipelines: {self.pipelines_dir.resolve()}"
+
+    def _default_config_path(self) -> Path:
+        raw = getattr(self.args, "config", None) or os.environ.get("AGENTLINE_CONFIG")
+        if raw:
+            return Path(raw)
+        if self.data_folder_defaults and not self.cwd_config:
+            return paths.config_file()
+        return Path("agentline.toml")
 
     # -- output -----------------------------------------------------------------------------
     def out(self, text: str = "") -> None:
@@ -62,7 +88,7 @@ class CliEnv:
         raw = getattr(self.args, "db", None) or os.environ.get("AGENTLINE_DB")
         if raw and is_postgres_url(raw):
             return str(raw)
-        path = sqlite_path(raw) if raw else agentline_home() / "agentline.db"
+        path = sqlite_path(raw) if raw else paths.ledger_file()
         if path is None:
             raise ValidationError(f"--db: unsupported ledger URL {raw!r}")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,13 +105,21 @@ class CliEnv:
 
     @cached_property
     def config(self) -> Config:
-        cfg = Config.load(getattr(self.args, "config", None))
+        if (
+            self.data_folder_defaults
+            and not self.cwd_config
+            and not getattr(self.args, "config", None)
+            and not os.environ.get("AGENTLINE_CONFIG")
+        ):
+            path = paths.config_file()
+            cfg = Config.load(path) if path.is_file() else Config.from_dict({}, path)
+        else:
+            cfg = Config.load(getattr(self.args, "config", None))
         # once per data folder: keep the harnesses this install relied on (phase 44)
         from agentline.harness_migration import marker_path, migrate
 
         if not marker_path().exists():
-            raw = getattr(self.args, "config", None) or os.environ.get("AGENTLINE_CONFIG")
-            path = cfg.path or Path(raw or "agentline.toml")
+            path = cfg.path or self._default_config_path()
             if migrate(path, self._pipelines_dir_for(cfg))["harnesses"] and path.exists():
                 cfg = Config.load(path)
         return cfg
@@ -93,11 +127,10 @@ class CliEnv:
     @property
     def config_path(self) -> Path:
         """Where agentline.toml is (or would be created): the loaded file, else --config,
-        $AGENTLINE_CONFIG, ./agentline.toml."""
+        $AGENTLINE_CONFIG, ./agentline.toml (`serve`: the data folder's, see use_data_folder)."""
         if self.config.path is not None:
             return self.config.path
-        raw = getattr(self.args, "config", None) or os.environ.get("AGENTLINE_CONFIG")
-        return Path(raw or "agentline.toml")
+        return self._default_config_path()
 
     @cached_property
     def registry(self) -> Registry:
@@ -133,6 +166,8 @@ class CliEnv:
             if not p.is_absolute() and config.path is not None:
                 p = config.path.parent / p
             return p
+        if self.data_folder_defaults and not self.cwd_config:
+            return paths.pipelines_dir()
         return Path("pipelines")
 
     @cached_property

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterLines, levelOf, newSince, splitMatches } from "./logs";
+import { filterLines, levelOf, newSince, scrolledUpByUser, splitMatches } from "./logs";
 
 const LINES = [
   "2026-10-20 09:13:33,085 INFO    agentline.worker: claimed plan#1",
@@ -46,5 +46,18 @@ describe("log levels and filters", () => {
     expect(newSince(["a", "b"], ["a", "b"])).toBe(0);
     expect(newSince([], ["a"])).toBe(1);
     expect(newSince(["gone"], ["x", "y"])).toBe(2);
+  });
+});
+
+describe("scrolledUpByUser", () => {
+  const b = (scrollTop: number, clientHeight = 300, clientWidth = 800) => ({ scrollTop, scrollHeight: 2000, clientHeight, clientWidth });
+  it("is the reader moving up", () => {
+    expect(scrolledUpByUser(b(1700), b(1200))).toBe(true);
+  });
+  it("is not a resize or a move down", () => {
+    expect(scrolledUpByUser(b(1700), b(1200, 300, 420))).toBe(false); // the Chat opened beside it
+    expect(scrolledUpByUser(b(1700), b(1600, 200))).toBe(false);
+    expect(scrolledUpByUser(b(1200), b(1700))).toBe(false);
+    expect(scrolledUpByUser(null, b(1200))).toBe(false);
   });
 });

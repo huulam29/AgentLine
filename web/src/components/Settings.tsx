@@ -23,6 +23,7 @@ import { ChatSection, GeneralSection, SkillsSection } from "./SettingsExtra";
 import { ModelsPage } from "./settings/ModelsPage";
 import { AddHarnessDialog } from "./AddHarness";
 import { harnessStatus } from "../lib/models";
+import { tabFromHash } from "../lib/setupFix";
 import { OtherKeys } from "./settings/parts";
 import { McpSection } from "./Mcp";
 import { PeoplePage } from "./settings/PeoplePage";
@@ -30,13 +31,18 @@ import { PeoplePage } from "./settings/PeoplePage";
 type Tab = "models" | "harnesses" | "mcp" | "chat" | "skills" | "people" | "general";
 const TABS: { id: Tab; label: string }[] = [
   { id: "models", label: "Models" },
-  { id: "harnesses", label: "Harnesses" },
+  { id: "harnesses", label: "AI tools" },
   { id: "mcp", label: "MCP" },
   { id: "skills", label: "Skills" },
   { id: "chat", label: "Chat apps" },
   { id: "people", label: "People" },
   { id: "general", label: "General" },
 ];
+
+function hashTab(): Tab | null {
+  const t = tabFromHash(window.location.hash);
+  return TABS.some((x) => x.id === t) ? (t as Tab) : null;
+}
 
 type Selected = { name: string } | { new: Record<string, unknown> } | null;
 type Form = Record<string, unknown>;
@@ -47,7 +53,16 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
   const [data, setData] = useState<SettingsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>(TABS[0].id);
+  const [tab, setTab] = useState<Tab>(() => hashTab() ?? TABS[0].id);
+  useEffect(() => {
+    // a "Needs setup" fix links to a tab: #/settings?tab=mcp
+    const on = () => {
+      const t = hashTab();
+      if (t) setTab(t);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   const [selected, setSelected] = useState<Selected>(null);
 
   useEffect(() => {
@@ -75,7 +90,7 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
     setSelected({ name });
   };
   const remove = async (section: SettingsSection, name: string, confirmText?: string) => {
-    if (!window.confirm(confirmText ?? `Delete ${section.replace(/s$/, "")} ${name} from agentline.toml?`)) return;
+    if (!window.confirm(confirmText ?? `Remove ${section === "harnesses" ? "the AI tool" : section.replace(/s$/, "")} ${name} from your settings?`)) return;
     try {
       applied(await api.deleteSetting(section, name));
       setSelected(null);
@@ -109,10 +124,6 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
             </button>
           ))}
         </div>
-        <span className="spacer" />
-        <span className="muted small path" title="harnesses, model sources and models are saved here">
-          {data.config_path}
-        </span>
       </div>
       {note && (
         <div className="banner banner-info">
@@ -277,7 +288,7 @@ function EntryForm({
     >
       <div className="ri-fields">
         {isNew && (
-          <Row label="Name" help="Letters, digits, _ . - (used in pipelines and agentline.toml)">
+          <Row label="Name" help="Letters, numbers and dashes, like my-tool (pipelines use this name)">
             <input
               type="text"
               value={name}
@@ -365,7 +376,7 @@ function HarnessesSection({
           deleteLabel={name === "builtin" ? "Reset to built-in" : "Delete"}
         >
           {saved?.implicit && (
-            <p className="help">Built-in: saving writes it to agentline.toml with your changes.</p>
+            <p className="help">Built-in: saving keeps your changes in your settings.</p>
           )}
           <Row
             label="Kind"
@@ -406,11 +417,11 @@ function HarnessesSection({
             </Row>
           )}
           {detect && <DetectLine result={detect} />}
-          <Row label="Default model" help="Used when a node picks this harness without a model">
+          <Row label="Default model" help="Used when a step picks this AI tool without a model">
             <ModelSelect
               value={form.model ? String(form.model) : undefined}
               options={compatibleForKind(data, kind)}
-              emptyLabel={kinfo?.needs_model ? "(none: nodes must pick one)" : "(the harness's own default)"}
+              emptyLabel={kinfo?.needs_model ? "(none: nodes must pick one)" : "(the AI tool's own default)"}
               onChange={(m) => set("model", m)}
             />
           </Row>
@@ -428,16 +439,17 @@ function HarnessesSection({
   return (
     <SettingsPage
       id="harnesses"
-      title="Harnesses"
+      title="AI tools"
       intro={
         <>
-          What drives the model for agent steps and the Chat. Built-in needs only a model from the Models page;
-          Claude Code, Codex and Aider are programs on this computer. Only these can be picked anywhere.
+          The program that drives the model for agent steps and the Chat (a harness). Built-in needs only a model
+          from the Models page; Claude Code, Codex and Aider are programs on this computer. Only these can be
+          picked anywhere.
         </>
       }
       actions={
         <button type="button" className="primary" onClick={() => setAdding(true)}>
-          Add harness
+          Add an AI tool
         </button>
       }
     >
@@ -457,7 +469,7 @@ function HarnessesSection({
         items={data.harnesses}
         selected={selected}
         onSelect={onSelect}
-        newTitle="New harness"
+        newTitle="New AI tool"
         editor={editor}
         summary={(a) => {
           const st = harnessStatus(a, data);

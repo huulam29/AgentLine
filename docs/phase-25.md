@@ -93,6 +93,9 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Settings → Chat apps | link (pair), send a test, unlink | `chat_app` op pair / test / unlink |
 | | notifications | `chat_notify` |
 | Settings → General | restart engine, choose pipelines folder (Mac app, or a browser: `path`), show the data / pipelines / config folder (phase 54) | `engine` op restart / choose_folder / reveal (`target`) |
+| Settings → General | Back up now: the data folder as a .zip, never secrets.env (phase 68) | `backup` |
+| Settings → General | Restore from backup: choose a .zip, confirm; staged, restored at the engine's restart (phase 71) | `restore_backup` (the card takes the file; own click) |
+| "Needs setup" list (editor, Start a run) | a Fix form value: a key or connection value a pipeline needs (phase 71) | `setup_fix` `{pipeline, name, value?}` (secrets typed on the card; LIVE STATE lists the names) |
 | | sign out of the engine's API token, turn browser notifications on / off (phase 54) | none: sign-out removes this browser's own credential mid-conversation, and browsers allow the notification prompt only from a click |
 | Pipelines | create, edit (save) | `pipeline` (full YAML + files; diff shown for edits) |
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |
@@ -103,6 +106,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |
 | | retry a run / a node | `retry` |
+| | try a rejected run again with feedback (Run view, phase 72) | `try_again` (`feedback` optional) |
 | Approvals | approve / reject a gate | `gate` decision approve / reject |
 | Problems | issue status, add a note | `issue` |
 | | delete a crash report / all | `incident` op delete / clear |
@@ -119,6 +123,8 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Feedback (phase 58) | rate a run or a node's output 👍 / 👎 with a comment (Run view) | `feedback` (rating up / down / none, comment, node) |
 | | open a run's report (Run view: Report) | `run_report` (format md / json; the web opens the Run view's dialog) |
 | | telemetry: collector, headers secret, on / off, Test (Settings > General) | `telemetry` (enabled, endpoint, headers_secret, service_name; op test) |
+| Background AI (phase 65) | daily budget, automatic triage on / off, automatic reviews on / off (Settings > General > Background AI) | `background` (daily_budget_usd, triage, reviews) |
+| | cancel a queued or running job (Settings > General > Background AI) | `background_job` op cancel (ids from LIVE STATE BACKGROUND AI) |
 | People (phase 55) | add a person, issue a new token, make / unmake admin, revoke (Settings > People) | `person` op add / token / admin / revoke (names from LIVE STATE PEOPLE, admins only); a new token opens Studio's one-time popup and never reaches the Chat or chat apps |
 
 Read-only views (Logs, run journals, costs report, MCP and model tests) and Chat > History's

@@ -83,7 +83,13 @@ def cmd_run(env: CliEnv, args: argparse.Namespace) -> int:
         payload = _json_arg(Path(args.payload_file).read_text(encoding="utf-8"), "--payload-file")
     else:
         payload = _json_arg(args.payload, "--payload") if args.payload else {}
-    sub = env.app.submit_sync(name, payload, args.dedupe_key)
+    from agentline import preflight
+
+    try:  # this computer must be set up for it first (phase 64); no run otherwise
+        sub = preflight.submit_sync(env.app, name, payload, args.dedupe_key)
+    except preflight.SetupNeeded as e:
+        env.err(str(e))
+        return 1
     env.out(
         f"run {sub.run_id} submitted ({name})"
         if sub.created
@@ -102,7 +108,7 @@ def cmd_run(env: CliEnv, args: argparse.Namespace) -> int:
         env.out(f"  error: {view.clip(run.error, 300)}")
     for line in view.next_steps(run, env.app.executions(sub.run_id)):
         env.out(f"  next: {line}")
-    return 1 if status in (RunStatus.DEAD, RunStatus.CANCELLED) else 0
+    return 1 if status in (RunStatus.DEAD, RunStatus.REJECTED, RunStatus.CANCELLED) else 0
 
 
 async def _wait(
@@ -191,8 +197,10 @@ async def _work(
     args: argparse.Namespace,
     stop: asyncio.Event,
     chat: bool = False,
-    server: Any = None,
+    jobs: Any = None,
 ) -> None:
+    """The engine: workers, pollers, schedules and (with `jobs`, the background AI runner
+    `serve` builds) the AI loops. The loops only find work and queue it; `jobs.run` does it."""
     app = env.app
     if app.incidents is not None:
         asyncio.get_running_loop().set_exception_handler(asyncio_handler(app.incidents))
@@ -200,6 +208,15 @@ async def _work(
     if getattr(args, "until_idle", False):
         await worker.run_until_idle()
         return
+    background = []
+    if jobs is not None:
+        background = [
+            jobs.run(stop),
+            _triage_loop(stop, jobs),
+            _review_loop(stop, jobs),
+            _runchat_loop(stop, jobs),
+            _telemetry_loop(env, stop, jobs),
+        ]
     await asyncio.gather(
         _watch_parent(stop),
         worker.run(stop),
@@ -208,57 +225,58 @@ async def _work(
         run_schedules(app, env.live, stop),
         run_jira_poll(app, env.live, stop),
         *([_chat_loop(env, stop)] if chat else []),
-        *([_triage_loop(env, stop, server)] if server is not None else []),
-        *([_review_loop(env, stop, server)] if server is not None else []),
-        *([_runchat_loop(stop, server)] if server is not None else []),
-        *([_telemetry_loop(env, stop, server)] if server is not None else []),
+        *background,
     )
 
 
-async def _telemetry_loop(env: CliEnv, stop: asyncio.Event, server: Any) -> None:
+async def _telemetry_loop(env: CliEnv, stop: asyncio.Event, jobs: Any) -> None:
     """Optional OpenTelemetry export of finished runs (agentline.telemetry): sends nothing
     unless `[telemetry] enabled`; AGENTLINE_TELEMETRY=off stops it whatever the settings."""
     from agentline.telemetry import killed, run_telemetry_loop
 
     if killed():
         return
-    await run_telemetry_loop(env.app, server.state.pipeline_files, stop)
+    await run_telemetry_loop(env.app, jobs.deps.files, stop)
 
 
-async def _runchat_loop(stop: asyncio.Event, server: Any) -> None:
-    """Chat start nodes during their runs: notes, answers, cards (agentline.runchat).
-    AGENTLINE_RUNCHAT=off turns it off (test harnesses: an answer would call a real agent)."""
-    from agentline.runchat import enabled
+async def _runchat_loop(stop: asyncio.Event, jobs: Any) -> None:
+    """Chat start nodes during their runs: notes, answers, cards (agentline.runchat); replies
+    run through the job runner's slots. AGENTLINE_RUNCHAT=off turns it off (test harnesses:
+    an answer would call a real agent)."""
+    from agentline.runchat import RunChatLoop, enabled
 
     if enabled():
-        await server.state.runchat.run(stop)
+        loop = jobs.deps.runchat or RunChatLoop(jobs.app, jobs.deps.files, jobs)
+        await loop.run(stop)
 
 
-async def _review_loop(env: CliEnv, stop: asyncio.Event, server: Any) -> None:
-    """Run reviews, probes and follow-up of adopted edits (agentline.review).
-    AGENTLINE_REVIEW=off turns it off (test harnesses: a review would call a real agent)."""
+async def _review_loop(stop: asyncio.Event, jobs: Any) -> None:
+    """Queues run reviews (agentline.review; the runner does them and their probes) and follows
+    up adopted edits. AGENTLINE_REVIEW=off turns it off (test harnesses: a review would call a
+    real agent); `[background] reviews` decides about runs nobody asked about."""
     from agentline.review import auto_enabled, run_review_loop
 
     if not auto_enabled():
         return
-    await run_review_loop(env.app, server.state.pipeline_files, stop)
+    d = jobs.deps
+    await run_review_loop(
+        d.app, d.files, stop, store=d.review_store, runner=jobs, triage_store=d.triage_store
+    )
 
 
-async def _triage_loop(env: CliEnv, stop: asyncio.Event, server: Any) -> None:
-    """Automatic failure triage (agentline.triage), with the server's pipelines and issues.
-    AGENTLINE_TRIAGE=off turns it off (test harnesses: triage would call a real agent)."""
+async def _triage_loop(stop: asyncio.Event, jobs: Any) -> None:
+    """Automatic failure triage (agentline.triage): configuration failures at once, the rest
+    queued for the runner. AGENTLINE_TRIAGE=off turns it off (test harnesses: triage would
+    call a real agent), and so does `[background] triage = false`."""
     from agentline.triage import auto_enabled, run_triage_loop
 
     if not auto_enabled():
         return
-
+    d = jobs.deps
     await run_triage_loop(
-        env.app,
-        server.state.pipeline_files,
-        stop,
-        issues=server.state.issues,
-        incidents=server.state.incidents,
-    )
+        d.app, d.files, stop, store=d.triage_store, issues=d.issues, incidents=d.incidents,
+        runner=jobs,
+    )  # fmt: skip
 
 
 async def _chat_loop(env: CliEnv, stop: asyncio.Event) -> None:
@@ -307,7 +325,25 @@ def _announce_schedules(env: CliEnv, args: argparse.Namespace) -> None:
         env.err(f"  schedule {row['pipeline']}: {row['schedule']} next {row['next'][0]}")
 
 
-def _build_asgi_app(app: App, pipelines: Any, registry: Registry, env: CliEnv) -> Any:
+def allowed_hosts(args: argparse.Namespace) -> list[str]:
+    """Host names `serve` answers besides loopback and IP literals: the --host it binds to
+    (unless a wildcard), --allow-host, and $AGENTLINE_ALLOW_HOSTS."""
+    out = [h for h in getattr(args, "allow_host", None) or [] if h.strip()]
+    out += [h.strip() for h in os.environ.get("AGENTLINE_ALLOW_HOSTS", "").split(",") if h.strip()]
+    host = str(getattr(args, "host", "") or "")
+    if host and host not in ("0.0.0.0", "::", "[::]"):
+        out.append(host)
+    return out
+
+
+def _build_asgi_app(
+    app: App,
+    pipelines: Any,
+    registry: Registry,
+    env: CliEnv,
+    hosts: list[str] | None = None,
+    token: str | None = None,
+) -> Any:
     """The ASGI app `serve` runs: webhooks + editor + runs API + the built web UI.
     Keep this the only place that builds it."""
     from agentline.api.server import create_server
@@ -318,10 +354,30 @@ def _build_asgi_app(app: App, pipelines: Any, registry: Registry, env: CliEnv) -
         pipelines_dir=env.pipelines_dir,
         registry=registry,
         config=env.config,
+        allowed_hosts=hosts,
+        token=token,
     )
 
 
+def _apply_staged_restore(env: CliEnv) -> None:
+    """A restore staged from the GUI (POST /api/app/restore) runs here, before the ledger
+    opens (agentline.backup.apply_pending)."""
+    from agentline import backup
+
+    result = backup.apply_pending()
+    if result is None:
+        return
+    if result["ok"]:
+        env.err(
+            f"serve: restored the data folder from a backup; the old one is {result['previous']}"
+        )
+    else:
+        env.err(f"serve: the restore failed and nothing was changed: {result['error']}")
+
+
 def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
+    _apply_staged_restore(env)  # before the data folder is read or the ledger opens
+    env.err(f"serve: {env.use_data_folder()}")  # before anything reads the settings
     _report_crashes(env)
     try:
         import uvicorn
@@ -332,7 +388,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         )
         return 1
     try:
-        from agentline.api.server import TOKEN_ENV, ensure_api_token
+        from agentline.api.server import TOKEN_ENV, ensure_api_token, session_token
 
         if ensure_api_token(args.host):
             from agentline.secrets import secrets_path
@@ -341,18 +397,19 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
                 f"serve: {args.host} is reachable from other machines, so the API needs a token;"
                 f" created {TOKEN_ENV} in {secrets_path()}. The web UI asks for it once."
             )
-        asgi = _build_asgi_app(env.app, env.live, env.registry, env)
+        fresh = session_token(args.host)  # localhost: a token per start (phase 62)
+        asgi = _build_asgi_app(env.app, env.live, env.registry, env, allowed_hosts(args), fresh)
     except ImportError as e:
         env.err(f"agentline serve needs the server extra ({e}): pip install 'agentline[server]'")
         return 1
-    from agentline import advisor, runmarker
-    from agentline.cli.env import agentline_home
+    from agentline import advisor, paths, runmarker
     from agentline.enginelock import EngineLock, EngineLocked
 
+    runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
     if advisor.enabled() and env.app.advisor is None:  # decisions 3 and 78
-        env.app.advisor = advisor.make_advisor(asgi.state.pipeline_files)
+        env.app.advisor = advisor.make_advisor(runner.deps.files, runner)
 
-    home = agentline_home()
+    home = paths.home()
     host = f"[{args.host}]" if ":" in args.host else args.host
     address = f"http://{host}:{args.port}"
     lock = EngineLock(home)
@@ -364,6 +421,8 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
     runmarker.check_previous(home, env.app.incidents)
     runmarker.write(home, address)
     asgi.state.address = address
+    if fresh:
+        env.err(f"serve: open {address}/#token={fresh} to sign in (a new token each start)")
     asgi.state.pipelines_from_cli = bool(getattr(args, "pipelines", None))
     asgi.state.restart = False
 
@@ -382,7 +441,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         _announce_schedules(env, args)
         # uvicorn re-raises captured signals after serve() returns; ours just set `stop`
         with _signals(stop, exit_server):
-            work = asyncio.create_task(_work(env, args, stop, chat=True, server=asgi))
+            work = asyncio.create_task(_work(env, args, stop, chat=True, jobs=runner))
 
             async def exit_when_stopped() -> None:  # e.g. the parent-process watchdog
                 await stop.wait()
@@ -402,6 +461,8 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         runmarker.remove(home)  # a normal stop; a kill leaves it for the next start
         lock.release()
     if asgi.state.restart:
+        if fresh:  # the restarted engine keeps this start's token (open pages stay signed in)
+            os.environ[TOKEN_ENV] = fresh
         _restart_in_place(env)
     return 0
 
@@ -437,7 +498,7 @@ def cmd_runs_show(env: CliEnv, args: argparse.Namespace) -> int:
 def cmd_runs_retry(env: CliEnv, args: argparse.Namespace) -> int:
     node = getattr(args, "node", None)
     n = asyncio.run(env.app.retry(args.run, node_id=node, actor=env.actor))
-    what = f"execution(s) of {node}" if node else "dead execution(s)"
+    what = f"execution(s) of {node}" if node else "dead or rejected execution(s)"
     env.out(f"run {args.run}: {n} {what} back to ready")
     return 0
 
@@ -696,6 +757,61 @@ def cmd_export(env: CliEnv, args: argparse.Namespace) -> int:
     out = Path(args.output or filename)
     out.write_bytes(data)
     env.out(f"exported {args.name} to {out}")
+    return 0
+
+
+def cmd_backup(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import backup
+
+    out = Path(args.to or backup.default_name())
+    try:
+        result = backup.create(
+            out,
+            ledger=env.db_url,
+            config=env.config_path,
+            pipelines=env.pipelines_dir,
+            include_secrets=args.include_secrets,
+        )
+    except backup.BackupError as e:
+        env.err(f"backup failed: {e}")
+        return 1
+    if args.json:
+        env.out_json(result)
+        return 0
+    env.out(f"backed up {result['home']} to {result['path']} ({result['files']} files)")
+    env.out(
+        "secrets.env included: keep this file private"
+        if result["secrets"]
+        else "secrets.env (API keys) left out; pass --include-secrets to keep it"
+    )
+    for note in result["notes"]:
+        env.out(note)
+    return 0
+
+
+def cmd_restore(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import backup
+
+    try:
+        result = backup.restore(args.file)
+    except backup.BackupError as e:
+        env.err(f"restore failed: {e}")
+        return 1
+    if args.json:
+        env.out_json(result)
+        return 0
+    env.out(f"restored {args.file} into {result['home']}")
+    if result["previous"]:
+        env.out(f"the folder it replaced is kept as {result['previous']}")
+    if result["secrets_carried_over"]:
+        env.out("secrets.env was not in the backup: the current one was kept")
+    for part in result["external"]:
+        env.out(
+            f"{part['kind']} was outside the data folder ({part['original']}): restored to"
+            f" {part['restored_to']}; copy it back by hand if you want it"
+        )
+    for note in result["notes"]:
+        env.out(note)
     return 0
 
 

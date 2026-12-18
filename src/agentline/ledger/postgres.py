@@ -19,10 +19,11 @@ psycopg 3 is an optional dependency (`agentline[postgres]`), imported on first u
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import fields
 from typing import Any
@@ -36,20 +37,25 @@ from agentline.ledger.base import (
     Effect,
     Event,
     Execution,
+    Job,
     JournalEntry,
+    LedgerVersionError,
     Run,
     RunMessage,
     TaskRecord,
 )
 
-SCHEMA_VERSION = 1
+log = logging.getLogger(__name__)
 
-# One statement per entry (no parameters, no semicolons inside).
-SCHEMA: list[str] = [
-    """CREATE TABLE IF NOT EXISTS schema_version (
+# Applied schema versions, one row each (kept outside MIGRATIONS: it is how they are counted).
+VERSION_TABLE = """CREATE TABLE IF NOT EXISTS schema_version (
     version INTEGER PRIMARY KEY,
     applied_at DOUBLE PRECISION NOT NULL
-)""",
+)"""
+
+# The schema as of version 1. Never edit it: change the schema with a new MIGRATIONS entry.
+# One statement per entry (no parameters, no semicolons inside).
+SCHEMA: list[str] = [
     """CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
     flow TEXT NOT NULL,
@@ -217,6 +223,36 @@ SCHEMA: list[str] = [
 )""",
 ]
 
+# Ordered; MIGRATIONS[i] brings the schema to version i + 1. Append only, and keep in step
+# with the SQLite ledger's MIGRATIONS (docs/phase-61.md).
+# Version 2 (phase 65): the background AI job queue (agentline.jobs).
+JOBS = (
+    """CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    status TEXT NOT NULL,
+    dedupe_key TEXT UNIQUE,
+    payload_json JSONB NOT NULL DEFAULT '{}',
+    interactive BOOLEAN NOT NULL DEFAULT FALSE,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 2,
+    owner TEXT,
+    lease_expires DOUBLE PRECISION,
+    cost_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+    error TEXT,
+    result_json JSONB NOT NULL DEFAULT '{}',
+    created_at DOUBLE PRECISION NOT NULL,
+    started_at DOUBLE PRECISION,
+    finished_at DOUBLE PRECISION,
+    updated_at DOUBLE PRECISION NOT NULL
+)""",
+    "CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at)",
+    "CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at)",
+)
+MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS)
+SCHEMA_VERSION = len(MIGRATIONS)
+
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
 _EXEC_SELECT = ", ".join(c if c != "detail" else "detail_json" for c in _EXEC_COLUMNS)
 
@@ -381,11 +417,104 @@ class _PgJournalTasks:
         return out
 
 
-class PostgresTx(_PgJournalTasks):
-    def __init__(self, conn: Any, lock_key: int) -> None:
+_JOB_JSON = {"payload": "payload_json", "result": "result_json"}
+
+
+def _job(row: dict[str, Any] | None) -> Job | None:
+    if row is None:
+        return None
+    d = dict(row)
+    for k, col in _JOB_JSON.items():
+        d[k] = d.pop(col) or {}
+    d["interactive"] = bool(d["interactive"])
+    return Job(**d)
+
+
+class _PgJobs:
+    """The jobs table (agentline.jobs). `_q` / `_j` come from PostgresTx."""
+
+    def insert_job(self, job: Job) -> bool:
+        cols = [f.name for f in fields(Job)]
+        values = [self._j(getattr(job, n)) if n in _JOB_JSON else getattr(job, n) for n in cols]  # type: ignore[attr-defined]
+        names = ", ".join(_JOB_JSON.get(n, n) for n in cols)
+        marks = ", ".join("%s" for _ in cols)
+        cur = self._q(  # type: ignore[attr-defined]
+            f"INSERT INTO jobs ({names}) VALUES ({marks}) ON CONFLICT DO NOTHING", values
+        )
+        return bool(cur.rowcount == 1)
+
+    def get_job(self, job_id: str) -> Job | None:
+        return _job(self._q("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone())  # type: ignore[attr-defined]
+
+    def get_job_by_dedupe(self, dedupe_key: str) -> Job | None:
+        cur = self._q("SELECT * FROM jobs WHERE dedupe_key = %s", (dedupe_key,))  # type: ignore[attr-defined]
+        return _job(cur.fetchone())
+
+    def update_job(self, job_id: str, *, expect_status: str | None = None, **fields_: Any) -> bool:
+        fields_.setdefault("updated_at", time.time())
+        sets = ", ".join(f"{_JOB_JSON.get(k, k)} = %s" for k in fields_)
+        params = [self._j(v) if k in _JOB_JSON else v for k, v in fields_.items()]  # type: ignore[attr-defined]
+        where = "id = %s"
+        params.append(job_id)
+        if expect_status is not None:
+            where += " AND status = %s"
+            params.append(expect_status)
+        cur = self._q(f"UPDATE jobs SET {sets} WHERE {where}", params)  # type: ignore[attr-defined]
+        return bool(cur.rowcount == 1)
+
+    def list_jobs(
+        self, status: str | None = None, limit: int = 100, kind: str | None = None
+    ) -> list[Job]:
+        where, params = [], []
+        if status is not None:
+            where.append("status = %s")
+            params.append(status)
+        if kind is not None:
+            where.append("kind = %s")
+            params.append(kind)
+        sql = "SELECT * FROM jobs" + (f" WHERE {' AND '.join(where)}" if where else "")
+        cur = self._q(sql + " ORDER BY created_at DESC, id LIMIT %s", (*params, limit))  # type: ignore[attr-defined]
+        return [j for j in map(_job, cur.fetchall()) if j is not None]
+
+    def claim_job(self, owner: str, now: float, lease_ttl: float) -> Job | None:
+        row = self._q(  # type: ignore[attr-defined]
+            "UPDATE jobs SET status = 'running', owner = %s, lease_expires = %s,"
+            " attempts = attempts + 1, started_at = %s, updated_at = %s WHERE id = ("
+            " SELECT id FROM jobs WHERE status = 'queued'"
+            " ORDER BY interactive DESC, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)"
+            " RETURNING *",
+            (owner, now + lease_ttl, now, now),
+        ).fetchone()
+        return _job(row)
+
+    def expired_jobs(self, now: float) -> list[Job]:
+        cur = self._q(  # type: ignore[attr-defined]
+            "SELECT * FROM jobs WHERE status = 'running' AND lease_expires < %s ORDER BY id",
+            (now,),
+        )
+        return [j for j in map(_job, cur.fetchall()) if j is not None]
+
+    def job_cost_since(self, since: float, interactive: bool = False) -> float:
+        row = self._q(  # type: ignore[attr-defined]
+            "SELECT COALESCE(SUM(cost_usd), 0) AS s FROM jobs WHERE interactive = %s"
+            " AND COALESCE(finished_at, started_at, created_at) >= %s",
+            (interactive, since),
+        ).fetchone()
+        return float(row["s"])
+
+    def prune_jobs(self, before: float) -> int:
+        cur = self._q(  # type: ignore[attr-defined]
+            "DELETE FROM jobs WHERE status NOT IN ('queued', 'running') AND created_at < %s",
+            (before,),
+        )
+        return int(cur.rowcount)
+
+
+class PostgresTx(_PgJournalTasks, _PgJobs):
+    def __init__(self, conn: Any, lock_key: int, *, read_only: bool = False) -> None:
         self.conn = conn  # not `c`: callers probe `tx.c` for SQLite-only fast paths
         self._lock_key = lock_key
-        self._serialized = False
+        self._serialized = read_only  # a read-only snapshot never takes the write lock
         self._jsonb = _psycopg().types.json.Jsonb
 
     def _serialize(self) -> None:
@@ -790,8 +919,16 @@ class PostgresLedger:
     connection failure. `schema` puts every table in that Postgres schema (created if
     missing), e.g. to give each test or each tenant its own namespace."""
 
-    def __init__(self, dsn: str, *, schema: str | None = None, connect_timeout: int = 10) -> None:
+    def __init__(
+        self,
+        dsn: str,
+        *,
+        schema: str | None = None,
+        connect_timeout: int = 10,
+        migrations: Sequence[Sequence[str]] = MIGRATIONS,
+    ) -> None:
         self._pg = _psycopg()
+        self.migrations = tuple(tuple(m) for m in migrations)
         self.dsn = dsn
         self.schema = schema
         self.connect_timeout = connect_timeout
@@ -800,7 +937,11 @@ class PostgresLedger:
         self._conns: list[Any] = []
         self._conns_lock = threading.Lock()
         self._closed = False
-        self._create_schema()
+        try:
+            self._create_schema()
+        except BaseException:
+            self.close()
+            raise
 
     def __repr__(self) -> str:
         return f"PostgresLedger({redact_dsn(self.dsn)!r}, schema={self.schema!r})"
@@ -838,8 +979,12 @@ class PostgresLedger:
             conn.close()
 
     def _create_schema(self) -> None:
+        """Bring the schema up to SCHEMA_VERSION, one migration per version, in one
+        transaction (Postgres DDL is transactional: a failed migration changes nothing).
+        No backup is taken here: back up with pg_dump before upgrading (docs/phase-61.md)."""
         sql = self._pg.sql
         conn = self._conn()
+        known = len(self.migrations)
         with conn.transaction():
             # Concurrent CREATE TABLE IF NOT EXISTS can still collide in the catalog: serialize.
             conn.execute("SELECT pg_advisory_xact_lock(%s::bigint)", (_lock_key("schema", None),))
@@ -847,20 +992,35 @@ class PostgresLedger:
                 conn.execute(
                     sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(self.schema))
                 )
-            for stmt in SCHEMA:
-                conn.execute(stmt)
+            conn.execute(VERSION_TABLE)
             row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
-            current = row["v"] if row else None
-            if current is not None and current > SCHEMA_VERSION:
-                raise RuntimeError(
-                    f"ledger schema version {current} is newer than this agentline"
-                    f" ({SCHEMA_VERSION}); upgrade agentline"
+            current = (row["v"] if row else None) or 0
+            if current > known:
+                where = f"{redact_dsn(self.dsn)}, schema {self.schema or 'public'}"
+                raise LedgerVersionError(where, current, known)
+            if 0 < current < known:
+                log.warning(
+                    "upgrading Postgres ledger %s from schema version %d to %d",
+                    redact_dsn(self.dsn),
+                    current,
+                    known,
                 )
-            conn.execute(
-                "INSERT INTO schema_version (version, applied_at) VALUES (%s, %s)"
-                " ON CONFLICT (version) DO NOTHING",
-                (SCHEMA_VERSION, time.time()),
-            )
+            # Version 0 also covers tables made before schema_version existed: migration 1
+            # only creates what is missing (IF NOT EXISTS).
+            for version, statements in enumerate(self.migrations[current:], start=current + 1):
+                for stmt in statements:
+                    conn.execute(stmt)
+                conn.execute(
+                    "INSERT INTO schema_version (version, applied_at) VALUES (%s, %s)"
+                    " ON CONFLICT (version) DO NOTHING",
+                    (version, time.time()),
+                )
+
+    @property
+    def schema_version(self) -> int:
+        conn = self._conn()
+        row = conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()
+        return int((row["v"] if row else None) or 0)
 
     # -- protocol -------------------------------------------------------------------------
     @contextmanager
@@ -872,6 +1032,20 @@ class PostgresLedger:
         except self._pg.OperationalError:
             if conn.broken or conn.closed:
                 self._discard(conn)  # the next tx on this thread reconnects
+            raise
+
+    @contextmanager
+    def read(self) -> Iterator[PostgresTx]:
+        """READ ONLY + REPEATABLE READ: one snapshot for the whole block, no advisory lock
+        (a read-only snapshot transaction never fails to serialize)."""
+        conn = self._conn()
+        try:
+            with conn.transaction():
+                conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                yield PostgresTx(conn, self._tx_lock_key, read_only=True)
+        except self._pg.OperationalError:
+            if conn.broken or conn.closed:
+                self._discard(conn)
             raise
 
     def close(self) -> None:

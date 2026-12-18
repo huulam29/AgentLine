@@ -31,12 +31,24 @@ class TriageBody(BaseModel):
     node: str | None = None
 
 
+async def interactive(runner: Any, kind: str, subject: str, fn: Any) -> Any:
+    """A click: run `fn` as an interactive job (agentline.jobs), ahead of queued background
+    work in the runner's slots and outside the daily background budget."""
+    from agentline.jobs import JobError
+
+    try:
+        return await runner.call(kind, subject, fn, interactive=True)
+    except JobError as e:
+        raise HTTPException(504 if e.status == "failed" else 409, e.reason) from None
+
+
 def create_triage_router(
     app: Any,
     files: Any,
     issues: Any,
     store: tr.TriageStore | None = None,
     incidents: Any = None,
+    runner: Any = None,
 ) -> APIRouter:
     router = APIRouter()
     store = store or tr.TriageStore()
@@ -58,7 +70,18 @@ def create_triage_router(
         if f is None:
             what = f"node {body.node!r} in run {body.run}" if body.node else f"run {body.run}"
             raise HTTPException(404, f"no {what}")
-        return await tr.triage(app, files, f, store=store, issues=issues, manual=True, force=True)
+
+        async def go(ctx: Any = None) -> dict[str, Any]:
+            rec = await tr.triage(
+                app, files, f, store=store, issues=issues, manual=True, force=True
+            )
+            if ctx is not None:
+                ctx.cost = float(rec.get("cost_usd") or 0.0)
+            return rec
+
+        if runner is None:
+            return await go()
+        return await interactive(runner, "triage", f.id, go)
 
     @router.post("/triage/{tid}/github")
     def report(tid: str) -> dict[str, Any]:

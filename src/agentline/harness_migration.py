@@ -11,6 +11,10 @@ the fallback. So that nothing an install already uses breaks, the first start af
 Harnesses nobody uses are not added. It runs once per data folder
 (`$AGENTLINE_HOME/state/harnesses-v44.done`) and never raises: a failure is logged and retried
 on the next start.
+
+A new install has nothing to migrate: a data folder with no ledger and no setup choice yet is
+only marked done. Without that, the first `agentline new <template> pipelines` (which loads the
+config, so runs this) pinned the template it had just written to claude-code (phase 60).
 """
 
 from __future__ import annotations
@@ -21,13 +25,23 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
+
 log = logging.getLogger("agentline.harness_migration")
 OLD_FALLBACK = "claude-code"
 
 
 def marker_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "state" / "harnesses-v44.done"
+    return paths.harness_migration_marker()
+
+
+def fresh_install() -> bool:
+    """Nothing has used this data folder yet: no ledger in it, no saved setup choice, and no
+    ledger elsewhere ($AGENTLINE_DB) that an older install could have used."""
+    home = marker_path().parents[1]
+    if os.environ.get("AGENTLINE_DB"):
+        return False
+    return not (home / paths.LEDGER).exists() and not (home / paths.SETUP).exists()
 
 
 def _relied_on_fallback(doc: Any) -> tuple[set[str], bool]:
@@ -64,7 +78,10 @@ def migrate(config_path: Path, pipelines_dir: Path) -> dict[str, Any]:
     if marker.exists():
         return out
     try:
-        out = _migrate(Path(config_path), Path(pipelines_dir))
+        if fresh_install():
+            out["done"] = True
+        else:
+            out = _migrate(Path(config_path), Path(pipelines_dir))
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text("phase 44: only builtin is a built-in harness\n", encoding="utf-8")
     except Exception:  # never stop the engine over this; the next start tries again

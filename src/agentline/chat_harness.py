@@ -16,7 +16,8 @@ Self-improving: what the harness can't handle is recorded as an App report (an i
   error        an exception in this code or a tool (a bug here)
 Reports carry the trace (tool names, argument sizes, action types, issues), never the
 conversation, pipeline text or lookup results. Problems the user fixes (a missing or wrong
-key, rate limits, an unreachable server, an unknown model) are not reported.
+key, rate limits, an unreachable server, an unknown model, a model that doesn't answer within
+the request timeout: `modeltimeout.py`, 60 s by default) are not reported.
 
 Needs the `server` extra (`pydantic-ai-slim[openai,anthropic]`).
 """
@@ -34,6 +35,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 from pydantic_ai import RunContext
+
+from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
 
 MAX_LOOKUPS = 5  # lookups per turn before the model must reply (the user's "5 times")
 SAME_CALL_LOOP = 3  # the same lookup this many times is a loop
@@ -88,9 +91,10 @@ class Turn:
 class HarnessError(Exception):
     """A turn that couldn't run; `user_side` problems are the user's to fix (no report)."""
 
-    def __init__(self, message: str, *, user_side: bool) -> None:
+    def __init__(self, message: str, *, user_side: bool, timeout: bool = False) -> None:
         super().__init__(message)
         self.user_side = user_side
+        self.timeout = timeout  # the model didn't answer in time: the message says it all
 
 
 # -- tools ------------------------------------------------------------------------------------
@@ -205,12 +209,17 @@ def build_model(res: Any) -> Any:
     if key_env and not key:
         msg = f"{key_env} is not set (Settings > Models: the source's menu, Change key)"
         raise HarnessError(msg, user_side=True)
-    # no SDK retries: the Chat is interactive, and a rate limit is for the user to see
+    # no SDK retries: the Chat is interactive, and a rate limit is for the user to see.
+    # A request timeout: the SDKs' default is 600 s (a free model that never answers).
+    timeout = model_timeout(p)
     if p.get("provider_type") == "anthropic":
         from anthropic import AsyncAnthropic
 
         aclient = AsyncAnthropic(
-            api_key=key or "none", base_url=p.get("base_url") or None, max_retries=0
+            api_key=key or "none",
+            base_url=p.get("base_url") or None,
+            max_retries=0,
+            timeout=timeout,
         )
         return AnthropicModel(p["model"], provider=AnthropicProvider(anthropic_client=aclient))
     from openai import AsyncOpenAI
@@ -220,6 +229,7 @@ def build_model(res: Any) -> Any:
         api_key=key or "none",
         default_headers=dict(p.get("headers") or {}),
         max_retries=0,
+        timeout=timeout,
     )
     provider = OpenAIProvider(openai_client=client)
     profile = provider.model_profile(p["model"])
@@ -284,12 +294,15 @@ def _rejects_tools(e: Exception) -> bool:
     )
 
 
-def _user_side(e: Exception) -> str | None:
-    """The message for an error the user fixes (key, rate limit, server, model), else None."""
+def _user_side(e: Exception, timeout: float | None = None) -> str | None:
+    """The message for an error the user fixes (key, rate limit, server, model, a model that
+    doesn't answer in time), else None."""
     from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 
     if isinstance(e, HarnessError) and e.user_side:
         return str(e)
+    if is_timeout(e):
+        return timeout_message(timeout or model_timeout())
     if isinstance(e, ModelHTTPError) and e.status_code in USER_SIDE_STATUS:
         what = {
             401: "the key was refused",
@@ -412,9 +425,9 @@ async def run_turn(
         else:
             report = _report(incidents, "unparseable", turn, res, str(e))
     except Exception as e:
-        user = _user_side(e)
+        user = _user_side(e, model_timeout(res.params))
         if user is not None:
-            raise HarnessError(user, user_side=True) from None
+            raise HarnessError(user, user_side=True, timeout=is_timeout(e)) from None
         report = _report(incidents, "error", turn, res, f"{type(e).__name__}: {e}", exc=e)
         raise HarnessError(f"the built-in harness failed: {e}", user_side=False) from None
 

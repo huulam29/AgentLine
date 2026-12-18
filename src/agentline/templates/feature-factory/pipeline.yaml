@@ -1,9 +1,10 @@
 # Feature factory: spec -> build -> 4 parallel reviews -> (changes: rebuild, max 2 rounds)
 # -> AI approver -> merge to main, or escalate to a human.
 # Start it with a payload: {"feature": "what to build", "repo": "owner/name"}
+# Needs the Claude Code harness (Settings > AI tools): its agents read and edit a repository.
 version: 1
 name: feature-factory
-description: A feature is specced, built, reviewed by 4 parallel agents (max 2 rework rounds), approved by AI or a human, and merged
+description: A feature is specced, built, reviewed by 4 parallel agents (max 2 rework rounds), approved by AI or a human, and merged (needs Claude Code)
 budget_usd: 25.0
 
 nodes:

@@ -25,9 +25,12 @@ from agentline.triage import TriageStore
 
 from ..workspaces.helpers import git, make_remote
 
+pytestmark = pytest.mark.cli_harnesses  # claude-code set up and the Chat's harness
+
 SPEC = """\
 version: 1
 name: p
+defaults: { harness: claude-code }  # the fake agent below
 nodes:
   write: { type: agent, prompt: prompts/write.md, out: draft }
   check: { type: agent, prompt: "Check {{draft.text}}", in: [draft], out: verdict }
@@ -473,7 +476,7 @@ def test_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert rec["status"] == "done"
     listed = c.get(f"/api/reviews?run={run_id}").json()
     assert [r["id"] for r in listed["records"]] == [rec["id"]]
-    assert listed["config"]["auto"] == "signals"
+    assert listed["config"]["auto"] == "off"  # [background] reviews is off by default (phase 65)
     assert c.get(f"/api/reviews/{rec['id']}").json()["id"] == rec["id"]
     assert c.post("/api/reviews", json={"run": "nope"}).status_code == 404
     assert c.get("/api/lessons").json() == {"pipelines": []}  # nothing learned yet
@@ -551,7 +554,7 @@ def test_chat_text(tmp_path: Path) -> None:
 
 
 def test_loop_reviews_and_probes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    w = World(tmp_path)
+    w = World(tmp_path, "[background]\nreviews = true\n")  # automatic reviews are off by default
     monkeypatch.setattr(review, "SETTLE", 0.0)
     w.store.since()  # automatic review began before the run
     time.sleep(0.01)
@@ -602,3 +605,28 @@ def test_auto_review_switch(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not review.auto_enabled()
     monkeypatch.setenv("AGENTLINE_REVIEW", "")
     assert review.auto_enabled()
+
+
+def test_automatic_reviews_are_off_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = World(tmp_path)  # no [background] reviews: runs with signals aren't reviewed on their own
+    monkeypatch.setattr(review, "SETTLE", 0.0)
+    w.store.since()
+    time.sleep(0.01)
+    run_id = w.run(loops=1)
+    assert review.has_signals(w.signals(run_id))  # it would be reviewed if they were on
+    stop = asyncio.Event()
+
+    async def go() -> None:
+        loop = asyncio.create_task(
+            review.run_review_loop(w.app, w.files, stop, store=w.store, interval=0.02)
+        )
+        await asyncio.sleep(0.3)
+        stop.set()
+        await loop
+
+    asyncio.run(go())
+    assert w.store.get(review.review_id(run_id)) is None
+    with w.app.ledger.read() as tx:
+        assert tx.list_jobs() == []

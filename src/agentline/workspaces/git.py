@@ -18,11 +18,11 @@ overwrites or deletes the local `agentline/*` branches the agents commit to.
 from __future__ import annotations
 
 import asyncio
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from agentline import paths
 from agentline.config import RepoConfig
 from agentline.fsutil import rmtree
 from agentline.runners.common import GIT_IDENTITY, base_env, run_process
@@ -41,7 +41,7 @@ class GitError(RuntimeError):
 
 
 def agentline_home() -> Path:
-    return Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
+    return paths.home()
 
 
 def safe_name(name: str) -> str:

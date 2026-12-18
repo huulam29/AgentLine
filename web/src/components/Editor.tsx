@@ -1,3 +1,5 @@
+import { triggerText } from "../lib/fieldWords";
+import { harnessTitle } from "../lib/words";
 import {
   Background,
   BackgroundVariant,
@@ -52,7 +54,9 @@ import { HistoryButton } from "./History";
 import { LessonsTab } from "./Review";
 import { ExportButton } from "./ImportExport";
 import { EdgePanel, NodePanel } from "./Panels";
+import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
+import { SetupBadge } from "./Preflight";
 
 const DND_TYPE = "application/x-agentline-node";
 
@@ -79,6 +83,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const flow = useReactFlow();
   const [base, setBase] = useState<string | null>(null); // the file on disk
   const [model, setModel] = useState<Model | null>(null);
+  const [loadedName, setLoadedName] = useState(""); // the pipeline whose model is shown
   const [dirty, setDirty] = useState(false);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [preview, setPreview] = useState<string>("");
@@ -119,6 +124,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setBase(p.source);
       setPreview(p.source);
       setModel(p.model);
+      setLoadedName(name);
       setIssues(p.model.issues);
       setDirty(false);
       setYaml(null);
@@ -299,6 +305,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
         ) : (
           <span className="badge badge-ok">valid</span>
         )}
+        <SetupBadge setup={model.setup} name={name} onPickNode={focus} />
         <DryRunButton name={name} model={model} source={yaml ?? preview} />
         <HistoryButton name={name} current={base ?? ""} onRestored={() => void load()} />
         <ExportButton name={name} />
@@ -437,15 +444,16 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   setSelection(null);
                 }}
                 deleteKeyCode={["Delete", "Backspace"]}
-                fitView
                 fitViewOptions={{ padding: 0.15, minZoom: 0.2, maxZoom: 1 }}
                 minZoom={0.2}
+                panOnScroll
                 proOptions={{ hideAttribution: true }}
               >
                 <Background variant={BackgroundVariant.Lines} gap={24} color="var(--canvas-grid)" />
                 <Controls showInteractive={false} />
                 <GrowingMiniMap />
                 <KeepCenterOnResize />
+                <FitReadable fitKey={loadedName} />
               </ReactFlow>
             </div>
             <SidePanel
@@ -542,19 +550,15 @@ function PipelinePanel({
         <h3>Pipeline</h3>
       </div>
       <dl className="kv">
-        <dt>name</dt>
+        <dt>Name</dt>
         <dd>{model.name}</dd>
-        <dt>version</dt>
-        <dd>{model.version}</dd>
-        <dt>trigger</dt>
-        <dd>
-          <code>{JSON.stringify(model.trigger)}</code>
-        </dd>
-        <dt>budget</dt>
+        <dt>Starts</dt>
+        <dd>{triggerText(model.trigger)}</dd>
+        <dt>Budget per run</dt>
         <dd>
           <input
             type="number"
-            aria-label="pipeline budget (USD per run)"
+            aria-label="Budget per run (USD)"
             step="any"
             min={0}
             defaultValue={model.budget_usd ?? ""}
@@ -563,25 +567,22 @@ function PipelinePanel({
               const v = e.target.value === "" ? null : Number(e.target.value);
               if (v !== model.budget_usd) onChange({ ...model, budget_usd: v });
             }}
-          />
+          />{" "}
+          <span className="muted small">USD</span>
         </dd>
-        <dt>nodes</dt>
-        <dd>{model.nodes.length}</dd>
-        <dt>edges</dt>
-        <dd>{model.edges.length}</dd>
       </dl>
-      <fieldset className="group" aria-label="defaults">
-        <legend>Defaults</legend>
+      <fieldset className="group" aria-label="Default AI">
+        <legend>Default AI</legend>
         <p className="help">
-          What agent nodes use when they don't pick their own. A node that picks a different
-          harness uses that harness's own default model.
+          What AI steps use when they don't pick their own. A step that picks another AI tool uses that
+          tool's own default model.
         </p>
         <label className="field">
-          <span className="field-name">Harness</span>
+          <span className="field-name">AI tool</span>
           <HarnessSelect
             value={d?.harness}
             ai={types.ai}
-            emptyLabel="(none: claude-code, or builtin when a node only sets a model)"
+            emptyLabel={`(none: ${harnessTitle(types.ai?.default_harness ?? "claude-code")})`}
             onChange={(a) => set("harness", a)}
           />
         </label>
@@ -590,26 +591,45 @@ function PipelinePanel({
           <ModelSelect
             value={d?.model}
             options={compatibleModels(types.ai, d?.harness ?? BUILTIN_HARNESS)}
-            emptyLabel={own ? `(harness default: ${own})` : "(harness default)"}
+            emptyLabel={own ? `(the AI tool's default: ${own})` : "(the AI tool's default)"}
             onChange={(m) => set("model", m)}
           />
-          <span className="help">also the model of LLM routers that don't set one</span>
+          <span className="help">also the model of steps where the AI picks the way on</span>
         </label>
+        <IssueLines issues={dIssues} />
+      </fieldset>
+      <details className="advanced" open={dIssues.some((i) => i.path === "defaults.max_turns")}>
+        <summary>Advanced</summary>
+        <dl className="kv">
+          <dt>Trigger</dt>
+          <dd>
+            <code>{JSON.stringify(model.trigger)}</code>
+            <span className="help"> Change it in the YAML tab.</span>
+          </dd>
+          <dt>Version</dt>
+          <dd>{model.version}</dd>
+          <dt>Steps</dt>
+          <dd>{model.nodes.length}</dd>
+          <dt>Links</dt>
+          <dd>{model.edges.length}</dd>
+        </dl>
         <label className="field">
-          <span className="field-name">max_turns</span>
+          <span className="field-name">
+            Most AI turns <code className="field-key">max_turns</code>
+          </span>
           <NumberField
             value={d?.max_turns}
             integer
             min={1}
             onChange={(v) => set("max_turns", v as number | undefined)}
           />
+          <span className="help">Stop an AI step after this many back-and-forth turns.</span>
         </label>
-        <IssueLines issues={dIssues} />
-      </fieldset>
+      </details>
       <StartFields model={model} issues={issues} onChange={onChange} />
       <p className="help">
-        Select a node or an edge to edit it. Harnesses and models are set up under{" "}
-        <a href="#/settings">Settings</a>. Trigger edits: YAML tab.
+        Select a step or a link to edit it. AI tools and models are set up under{" "}
+        <a href="#/settings">Settings</a>.
       </p>
       <p className="help">
         Add nodes with the <strong>+</strong> button on the canvas (or press <kbd>A</kbd>). Drag
@@ -620,7 +640,7 @@ function PipelinePanel({
   );
 }
 
-/** `start:` — which node takes a run's input, and how (Start run popup, chat apps' /run). */
+/** `start:`: which node takes a run's input, and how (Start run popup, chat apps' /run). */
 function StartFields({
   model,
   issues,

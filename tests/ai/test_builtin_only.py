@@ -16,14 +16,12 @@ from agentline.errors import ValidationError
 from agentline.harness_migration import marker_path, migrate
 from tests.fakebin import fake_bin
 
-pytestmark = pytest.mark.builtin_only
-
 
 def test_only_builtin_is_built_in_and_it_is_the_fallback() -> None:
     assert list(ai.harnesses(None)) == ["builtin"]
     assert ai.resolve(None, "free", None).harness.name == "builtin"
     assert ai.resolve(None, None, None).harness.name == "builtin"
-    with pytest.raises(ValidationError, match="isn't set up: add it under Settings > Harnesses"):
+    with pytest.raises(ValidationError, match="isn't set up: add it under Settings > AI tools"):
         ai.resolve("claude-code", None, None)
     cfg = Config.from_dict({"harnesses": {"claude-code": {"kind": "claude-code"}}})
     assert ai.resolve("claude-code", None, cfg).runner == "claude-code"
@@ -74,6 +72,28 @@ def test_the_migration_keeps_what_was_in_use(tmp_path: Path) -> None:
     assert "harness" not in (root / "model-only" / "pipeline.yaml").read_text()
     # once per data folder
     assert marker_path().exists() and migrate(toml, root)["done"] is False
+
+
+def test_a_new_install_is_not_migrated(tmp_path: Path) -> None:
+    """A data folder nothing has used yet (no ledger, no setup choice): a pipeline that names no
+    harness is new, so it keeps the builtin fallback instead of being pinned to claude-code."""
+    root = tmp_path / "pipelines"
+    p = _pipeline(root, "fresh", "nodes:\n  plan: { type: agent, prompt: plan it }\n")
+    before = p.read_text()
+    toml = tmp_path / "agentline.toml"
+    assert migrate(toml, root) == {"done": True, "harnesses": [], "pipelines": []}
+    assert p.read_text() == before and not toml.exists() and marker_path().exists()
+
+
+def test_an_install_with_a_ledger_is_migrated(tmp_path: Path) -> None:
+    root = tmp_path / "pipelines"
+    p = _pipeline(root, "old", "nodes:\n  plan: { type: agent, prompt: plan it }\n")
+    home = Path(os.environ["AGENTLINE_HOME"])
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "agentline.db").write_bytes(b"")
+    out = migrate(tmp_path / "agentline.toml", root)
+    assert out["harnesses"] == ["claude-code"] and out["pipelines"] == ["old/pipeline.yaml"]
+    assert "harness: claude-code" in p.read_text()
 
 
 def test_nothing_in_use_adds_nothing(tmp_path: Path) -> None:

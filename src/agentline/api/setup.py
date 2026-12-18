@@ -41,7 +41,7 @@ def create_setup_router(files: Any) -> APIRouter:
         try:
             preset = ai.HARNESS_PRESETS.get(name)
             if preset is not None and name not in ai.harnesses(files.config):
-                # a CLI harness picked in the setup: set it up first (Settings > Harnesses)
+                # a CLI harness picked in the setup: set it up first (Settings > AI tools)
                 from agentline.assistant import apply_setting
 
                 table = {"kind": preset.kind, "model": preset.model}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AUTH_NEEDED_EVENT, api } from "./api";
+import { AUTH_NEEDED_EVENT, api, takeTokenFromUrl } from "./api";
 import { Assistant } from "./components/Assistant";
 import { CollapseButton, SidePanel, panels, usePanelBreakpoint, usePanelCollapsed } from "./components/Chrome";
 import { Icon } from "./components/Icon";
@@ -21,12 +21,19 @@ import { AppReports } from "./components/AppReports";
 import { LessonsPage } from "./components/Review";
 import { CommandPalette } from "./components/CommandPalette";
 import { EngineBanner } from "./components/EngineBanner";
+import { RestoreBanner } from "./components/RestoreBackup";
 import { SignIn } from "./components/SignIn";
 import { setBadge } from "./lib/badge";
+import { PRIMARY_NAV, badgeCount } from "./lib/nav";
+import { MoreMenu } from "./components/MoreMenu";
+import { PipelinesHome } from "./components/Home";
+import { RunsHome } from "./components/RunsHome";
 import { buildCommands, dialogOpen, isTypingTarget, SequenceKeys } from "./lib/commands";
 import { REFRESH_EVENT, refresh, restartEngine, useEngineHealth } from "./lib/engine";
 import { isMacApp } from "./lib/native";
 import { startNotifier } from "./lib/notify";
+import { onRunsChanged } from "./lib/live";
+import { Toasts } from "./components/Toasts";
 
 // Hash routes: #/pipelines/<name>, #/runs/<id>, #/lessons, #/settings
 type Route =
@@ -97,6 +104,17 @@ export function App() {
     window.addEventListener(AUTH_NEEDED_EVENT, on);
     return () => window.removeEventListener(AUTH_NEEDED_EVENT, on);
   }, []);
+  // the sign-in address (`/#token=...`) pasted into a tab already on the app changes only the
+  // hash: take the token then too, and start over signed in
+  useEffect(() => {
+    const on = () => {
+      if (!takeTokenFromUrl()) return;
+      setSignIn(false);
+      setSession((n) => n + 1);
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   // a browser (not the Mac app): the service worker routes notification clicks; notifications
   // start if they were turned on in Settings
   useEffect(() => {
@@ -123,6 +141,7 @@ function Studio() {
   const engine = useEngineHealth();
   const [palette, setPalette] = useState(false);
   const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
+  const [pipelinesLoaded, setPipelinesLoaded] = useState(false);
   const [types, setTypes] = useState<NodeTypes | null>(null);
   const [error, setError] = useState<string | null>(null);
   // node types carry the harnesses and models for the pickers: reload them after Settings saves
@@ -158,7 +177,10 @@ function Studio() {
     if (route.view !== "pipelines") return;
     api
       .pipelines()
-      .then((r) => setPipelines(r.pipelines))
+      .then((r) => {
+        setPipelines(r.pipelines);
+        setPipelinesLoaded(true);
+      })
       .catch((e: Error) => setError(e.message));
   }, [route, pipelinesVersion]);
 
@@ -192,9 +214,11 @@ function Studio() {
         .catch(() => {});
     void tick();
     const t = setInterval(tick, 5000);
+    const off = onRunsChanged(() => void tick()); // with the run header, not a poll later
     return () => {
       live = false;
       clearInterval(t);
+      off();
     };
   }, [route.view, refreshVersion]);
   useEffect(() => setBadge(counts.approvals), [counts.approvals]);
@@ -263,35 +287,19 @@ function Studio() {
     <div className="app">
       <header className="top">
         <span className="logo">Agentline Studio</span>
-        <nav>
-          <a className={route.view === "pipelines" ? "on" : ""} href="#/pipelines">
-            Pipelines
-          </a>
-          <a className={route.view === "runs" ? "on" : ""} href="#/runs">
-            Runs
-          </a>
-          <a className={route.view === "approvals" ? "on" : ""} href="#/approvals">
-            Approvals{counts.approvals > 0 && <span className="nav-badge">{counts.approvals}</span>}
-          </a>
-          <a className={route.view === "problems" ? "on" : ""} href="#/problems">
-            Problems{counts.problems > 0 && <span className="nav-badge">{counts.problems}</span>}
-          </a>
-          <a className={route.view === "lessons" ? "on" : ""} href="#/lessons" title="What run reviews learned about each pipeline">
-            Lessons
-          </a>
-          <a className={route.view === "insights" ? "on" : ""} href="#/insights" title="Trends of finished runs: time, cost, failures, ratings">
-            Insights
-          </a>
-          <a className={route.view === "costs" ? "on" : ""} href="#/costs">
-            Costs
-          </a>
-          <a className={route.view === "logs" ? "on" : ""} href="#/logs">
-            Logs
-          </a>
-          <a className={route.view === "settings" ? "on" : ""} href="#/settings">
-            Settings
-          </a>
+        <nav aria-label="Pages">
+          {PRIMARY_NAV.map((i) => {
+            const count = badgeCount(i, counts);
+            return (
+              <a key={i.view} className={route.view === i.view ? "on" : ""} href={i.href}>
+                {i.title}
+                {count > 0 && <span className="nav-badge">{count}</span>}
+              </a>
+            );
+          })}
         </nav>
+        <MoreMenu view={route.view} counts={counts} />
+        <MoreMenu view={route.view} counts={counts} compact />
         <button
           type="button"
           className="palette-toggle"
@@ -314,6 +322,7 @@ function Studio() {
         </button>
       </header>
       <EngineBanner state={engine} />
+      <RestoreBanner />
       {error && engine === "up" && <div className="banner banner-error">{error}</div>}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
@@ -352,6 +361,14 @@ function Studio() {
           </section>
         ) : route.view === "fix" ? (
           <p className="muted pad">Preparing the fix request…</p>
+        ) : route.view === "pipelines" && !route.name ? (
+          <section className="content">
+            <PipelinesHome
+              pipelines={pipelines}
+              loaded={pipelinesLoaded}
+              onChanged={() => setPipelinesVersion((v) => v + 1)}
+            />
+          </section>
         ) : route.view === "pipelines" ? (
           <>
             <SidePanel name="pipelines" side="left" label="Pipelines" className="list">
@@ -382,7 +399,7 @@ function Studio() {
                   )}
                 </button>
               ))}
-              {!pipelines.length && !error && <p className="muted pad">No *.yaml files.</p>}
+              {!pipelines.length && !error && <p className="muted pad">No pipelines yet.</p>}
             </SidePanel>
             <section className="content">
               {route.name && types ? (
@@ -403,7 +420,7 @@ function Studio() {
           <>
             <RunList selected={route.id} onSelect={(id) => go(`/runs/${id}`)} />
             <section className="content">
-              {route.id && route.id !== "new" ? <RunView key={route.id} id={route.id} /> : <p className="muted pad">Pick a run.</p>}
+              {route.id && route.id !== "new" ? <RunView key={route.id} id={route.id} ai={types?.ai} /> : <RunsHome />}
             </section>
           </>
         )}
@@ -421,6 +438,7 @@ function Studio() {
           </aside>
         )}
       </main>
+      <Toasts />
     </div>
   );
 }

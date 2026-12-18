@@ -1,0 +1,1 @@
+{"type": "object", "required": ["id", "status", "summary"], "properties": {"id": {"type": "string"}, "status": {"enum": ["DONE", "BLOCKED"]}, "summary": {"type": "string"}, "tests": {"type": "string"}, "lint": {"type": "string"}, "perf": {"type": "string"}, "claims": {"type": "array", "items": {"type": "string"}}}}

@@ -17,6 +17,8 @@ from ..pipeline.fakes import World, make_registry
 from ..pipeline.test_spec import EXAMPLE
 from .test_runs_api import to_gate
 
+pytestmark = pytest.mark.cli_harnesses  # examples/ticket-to-eod runs on claude-code
+
 SHARED = "shared-secret-token-for-tests-0123456789"
 
 

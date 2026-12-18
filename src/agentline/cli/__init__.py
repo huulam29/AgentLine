@@ -16,6 +16,7 @@ from collections.abc import Sequence
 from agentline.cli import commands as c
 from agentline.cli.env import CliEnv
 from agentline.errors import AgentlineError
+from agentline.ledger import LedgerVersionError
 from agentline.logs import setup_logging
 
 
@@ -28,13 +29,17 @@ def _globals(p: argparse.ArgumentParser, *, sub: bool) -> None:
         "$AGENTLINE_HOME/agentline.db, AGENTLINE_HOME defaults to ~/.agentline)",
     )
     p.add_argument(
-        "--config", default=d, help="agentline.toml (default $AGENTLINE_CONFIG or ./agentline.toml)"
+        "--config",
+        default=d,
+        help="agentline.toml (default $AGENTLINE_CONFIG or ./agentline.toml; serve: the data"
+        " folder's unless ./agentline.toml exists)",
     )
     p.add_argument(
         "--pipelines",
         metavar="DIR",
         default=d,
-        help="pipelines directory (default pipelines_dir in config, else ./pipelines)",
+        help="pipelines directory (default pipelines_dir in config, else ./pipelines; serve:"
+        " $AGENTLINE_HOME/pipelines unless ./agentline.toml exists)",
     )
     p.add_argument(
         "--log-format", choices=("text", "json"), default=argparse.SUPPRESS if sub else "text"
@@ -72,7 +77,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--wait",
         action="store_true",
-        help="run an in-process worker until the run is done, dead, waiting or needs review",
+        help="run an in-process worker until the run is done, dead, rejected, waiting or needs"
+        " review",
     )
     p.add_argument(
         "--timeout", type=float, default=None, help="seconds to --wait (default: no limit)"
@@ -98,6 +104,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--port", type=int, default=8080)
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument("--lease-ttl", type=float, default=30.0)
+    p.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="also answer requests for this host name (a tunnel or a LAN name); repeatable;"
+        " also AGENTLINE_ALLOW_HOSTS=name,name. 127.0.0.1, localhost and IP addresses always work",
+    )
 
     runs = add(sub, "runs", None, "list, show, retry or cancel runs")
     rs = runs.add_subparsers(dest="runs_command", required=True, metavar="subcommand")
@@ -108,7 +122,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = add(rs, "show", c.cmd_runs_show, "everything about one run, plus what to do next")
     p.add_argument("run")
     p.add_argument("--json", action="store_true")
-    p = add(rs, "retry", c.cmd_runs_retry, "give dead executions a fresh set of attempts")
+    p = add(
+        rs, "retry", c.cmd_runs_retry, "give dead or rejected executions a fresh set of attempts"
+    )
     p.add_argument("run")
     p.add_argument("--node", help="only this node (dead or needs-review); keeps finished tasks")
     p = add(rs, "cancel", c.cmd_runs_cancel, "cancel a run")
@@ -148,7 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="apply this image proposal to agentline.toml, build, retry the node",
     )
 
-    p = add(sub, "reject", c.cmd_reject, "reject a waiting gate (the run goes dead)")
+    p = add(sub, "reject", c.cmd_reject, "reject a waiting gate (the run ends rejected)")
     p.add_argument("run")
     p.add_argument("--node")
     p.add_argument("--comment")
@@ -215,6 +231,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("name", help="pipeline name in the pipelines folder, e.g. review/pipeline")
     p.add_argument("-o", "--output", help="output file (default: <folder>.agentline.zip)")
 
+    p = add(sub, "backup", c.cmd_backup, "back up the data folder (ledger, settings...) to a .zip")
+    p.add_argument(
+        "--to", metavar="FILE", help="zip to write (default: ./agentline-backup-<time>.zip)"
+    )
+    p.add_argument(
+        "--include-secrets",
+        action="store_true",
+        help="also copy secrets.env (API keys) into the zip",
+    )
+    p.add_argument("--json", action="store_true")
+
+    p = add(sub, "restore", c.cmd_restore, "replace the data folder with a backup (engine stopped)")
+    p.add_argument("file", help="a zip written by agentline backup")
+    p.add_argument("--json", action="store_true")
+
     p = add(sub, "import", c.cmd_import, "import a pipeline .zip into the pipelines folder")
     p.add_argument("file")
     p.add_argument("--folder", help="folder to import into (default: the bundle's)")
@@ -269,6 +300,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     handler = setup_logging(args.log_format, args.log_level, redactor=env.redactor)
     try:
         return int(args.func(env, args))
+    except LedgerVersionError as e:  # one plain line, no traceback (phase 69)
+        env.err(str(e))
+        return 1
     except (AgentlineError, PermissionError, FileNotFoundError) as e:
         env.err(f"error: {e}")
         return 1

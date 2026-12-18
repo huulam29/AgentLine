@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 from agentline.fsutil import rmtree
 
@@ -95,9 +96,7 @@ class Target:
 
 
 def probes_dir() -> Path:
-    from agentline.workspaces.git import agentline_home
-
-    return agentline_home() / "probes"
+    return paths.probes_dir()
 
 
 # -- what to replay ---------------------------------------------------------------------------
@@ -365,12 +364,22 @@ async def replay(files: Any, t: Target, budget_usd: float, probe_id: str) -> dic
         request = RunRequest(prompt=prompt, inputs=t.inputs, limits=limits, workspace=ws,
                              params=params, run_id=f"probe-{t.run_id}", node_id=t.node,
                              iteration=t.execution.iteration)  # fmt: skip
+        from agentline import jobs
+
+        pricing = dict(getattr(runner, "pricing", None) or {})
+        turns = int(limits.max_turns or 1)
+        meter = jobs.call_started(
+            jobs.estimate_call_usd(len(prompt), dict(params), pricing, turns=turns)
+        )
         try:
             res = await runner.run(request)
         except RunnerError as e:
+            if e.cost_usd:  # else the estimate stands: it may have been billed
+                jobs.call_ended(meter, float(e.cost_usd))
             out.update(error=str(e), cost_usd=float(e.cost_usd or 0.0),
                        transcript=e.transcript or "")  # fmt: skip
         else:
+            jobs.call_ended(meter, float(res.cost_usd or 0.0))
             out.update(output=res.output, cost_usd=float(res.cost_usd or 0.0),
                        transcript=res.transcript or "")  # fmt: skip
             if n.output_schema is not None:
@@ -563,3 +572,24 @@ async def probe(
             save()
         _inflight.discard(pid)
     return dict(p)
+
+
+def mark(store: Any, review_id: str, index: int, status: str, reason: str) -> None:
+    """Record a probe that didn't run (skipped by the daily budget, cancelled, interrupted):
+    the reason shows on the proposal's card, where the probe's result would."""
+    rec = store.get(review_id)
+    if rec is None:
+        return
+    shown = "failed" if status == "failed" else "skipped"
+    key = str(index)
+    pid = "p" + hashlib.sha1(f"{review_id}:{index}".encode()).hexdigest()[:12]
+    old = (rec.get("probes") or {}).get(key) or {}
+    p = {"id": pid, "index": index, "node": None, "iteration": None, "verdict": None,
+         "reasoning": "", "cost_usd": 0.0, "edit": "", "notes": [], "baseline": None,
+         "candidate": None, "samples": 1, **old, "status": shown, "error": reason,
+         "at": old.get("at", time.time()), "finished_at": time.time()}  # fmt: skip
+    rec.setdefault("probes", {})[key] = p
+    acts = rec.get("actions") or []
+    if 0 <= index < len(acts):
+        acts[index]["probe"] = {"status": shown, "verdict": None, "reasoning": reason[:400]}
+    store.save(rec)

@@ -112,6 +112,8 @@ def test_restart_runs_the_same_command_again(cli: Cli, monkeypatch: pytest.Monke
         app.state.restart = True  # what POST /api/engine/restart sets, with the stop event
 
     fake_uvicorn(monkeypatch, during)
+    monkeypatch.setenv("AGENTLINE_API_TOKEN", "x")  # restored (unset) after the test: the
+    monkeypatch.delenv("AGENTLINE_API_TOKEN")  # restart puts this start's token in the env
     monkeypatch.setattr(sys, "argv", ["agentline", "serve", "--port", "18995"])
     monkeypatch.setattr(commands.os, "execv", lambda exe, argv: calls.append([exe, *argv]))
     cli.ok("serve", "--port", "18995")
@@ -119,6 +121,7 @@ def test_restart_runs_the_same_command_again(cli: Cli, monkeypatch: pytest.Monke
         [sys.executable, sys.executable, "-m", "agentline.cli", "serve", "--port", "18995"]
     ]
     assert not (home() / "engine.run.json").exists()  # stopped cleanly before the exec
+    assert len(os.environ["AGENTLINE_API_TOKEN"]) >= 40  # the restart keeps the start's token
 
 
 def test_inside_the_mac_app_no_marker_is_kept(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -129,3 +132,32 @@ def test_inside_the_mac_app_no_marker_is_kept(cli: Cli, monkeypatch: pytest.Monk
     cli.ok("serve", "--port", "18994")
     assert seen == {"marker": True}  # the app's own checks own unclean exits: not touched
     assert [i for i in IncidentStore().list() if i["kind"] == runmarker.KIND] == []
+
+
+def test_localhost_serve_always_needs_a_token(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Phase 62: no AGENTLINE_API_TOKEN -> a token per start, a printed sign-in address, and an
+    API that refuses requests without it; a foreign Host is refused (DNS rebinding)."""
+    from fastapi.testclient import TestClient
+
+    seen: dict[str, Any] = {}
+
+    def during(app: Any) -> None:
+        c = TestClient(app, base_url="http://127.0.0.1:18993")
+        seen["no_token"] = c.get("/api/app/info").status_code
+        seen["app"] = app
+        seen["client"] = c
+
+    fake_uvicorn(monkeypatch, during)
+    monkeypatch.delenv("AGENTLINE_API_TOKEN", raising=False)
+    code, _, err = cli.run("serve", "--port", "18993", "--allow-host", "tunnel.example")
+    assert code == 0, err
+    line = next(x for x in err.splitlines() if "#token=" in x)
+    token = line.split("#token=", 1)[1].split()[0]
+    assert line.startswith("serve: open http://127.0.0.1:18993/#token=") and len(token) >= 40
+    assert seen["no_token"] == 401
+    c = seen["client"]
+    auth = {"Authorization": f"Bearer {token}"}
+    assert c.get("/api/app/info", headers=auth).status_code == 200
+    assert c.get("/api/app/info", headers={**auth, "Host": "evil.example:18993"}).status_code == 421
+    assert c.get("/api/app/info", headers={**auth, "Host": "tunnel.example"}).status_code == 200
+    assert "AGENTLINE_API_TOKEN" not in os.environ  # never left in the environment

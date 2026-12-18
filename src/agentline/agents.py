@@ -22,6 +22,7 @@ provider.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -38,6 +39,16 @@ class HarnessKind:
     description: str
     default_bin: str | None = None
     subscription: bool = False  # can use a Claude subscription login
+
+
+def program_of(harness: Any, kind: HarnessKind) -> str | None:
+    """The program a harness runs: its `bin`, else (Claude Code) `$AGENTLINE_CLAUDE_BIN`, else
+    the kind's default. The claude-code runner uses the same rule, so setup checks agree."""
+    if getattr(harness, "bin", None):
+        return str(harness.bin)
+    if kind.name == "claude-code" and os.environ.get("AGENTLINE_CLAUDE_BIN"):
+        return os.environ["AGENTLINE_CLAUDE_BIN"]
+    return kind.default_bin
 
 
 KINDS: dict[str, HarnessKind] = {
@@ -100,6 +111,8 @@ KINDS: dict[str, HarnessKind] = {
 # defines an entry with the same name (Settings edits create that override). Model ids checked
 # against the providers' model lists on 2026-10-19; `openrouter/free` routes to whatever free
 # models OpenRouter has, so it doesn't go stale when individual free models come and go.
+# `haiku-openrouter` (checked 2026-12-16) is the OpenRouter default: free models are rate-limited
+# and often fail, so nothing picks `free` unless the user does.
 BUILTIN_PROVIDERS: dict[str, Provider] = {
     p.name: p
     for p in (
@@ -155,7 +168,15 @@ BUILTIN_MODELS: dict[str, ModelProfile] = {
             "openrouter/free",
             input_usd_per_mtok=0.0,
             output_usd_per_mtok=0.0,
-            description="OpenRouter's free models (rate-limited; good for small tasks)",
+            description="OpenRouter's free models (free, may be slow or rate-limited)",
+        ),
+        ModelProfile(
+            "haiku-openrouter",
+            "openrouter",
+            "anthropic/claude-haiku-5.5",
+            input_usd_per_mtok=0.10,
+            output_usd_per_mtok=0.50,
+            description="Claude Haiku through OpenRouter: reliable and low-cost",
         ),
         ModelProfile(
             "auto", "openrouter", "openrouter/auto", description="OpenRouter picks a model"
@@ -164,12 +185,23 @@ BUILTIN_MODELS: dict[str, ModelProfile] = {
     )
 }
 
+
+def recommended_ids(provider: str) -> set[str]:
+    """Model ids of a source that the built-in list recommends: priced and not free (phase 73),
+    listed first in Add models."""
+    return {
+        m.model
+        for m in BUILTIN_MODELS.values()
+        if m.provider == provider and (m.input_usd_per_mtok or 0) > 0
+    }
+
+
 # Only agentline's own harness is built in (phase 44); the CLI harnesses are added by the user
-# (Settings > Harnesses, the setup, the Chat), from these presets. An install that relied on a
+# (Settings > AI tools, the setup, the Chat), from these presets. An install that relied on a
 # built-in claude-code / codex / aider got it written to agentline.toml once (harness_migration).
 BUILTIN_HARNESSES: dict[str, HarnessProfile] = {
     "builtin": HarnessProfile(
-        "builtin", "builtin", model="free", description="Works with just an API key"
+        "builtin", "builtin", model="haiku-openrouter", description="Works with just an API key"
     ),
 }
 HARNESS_PRESETS: dict[str, HarnessProfile] = {
@@ -185,6 +217,51 @@ HARNESS_PRESETS: dict[str, HarnessProfile] = {
     )
 }
 FALLBACK_HARNESS = "builtin"  # a node that names no harness and has no pipeline default
+
+
+def effective(
+    harness_ref: str | None,
+    model_ref: str | None,
+    config: Config | None,
+    profiles: dict[str, HarnessProfile] | None = None,
+) -> tuple[str, str | None]:
+    """The harness name (and model ref) a step really uses: its own choice; else, when it names
+    neither, the AI tool picked in setup (`setup_choice`, while it is set up); else the
+    built-in one. The one place this rule lives (resolve, preflight, bundles). `profiles=None`
+    skips the setup pick (agentline's own uses of `resolve(..., presets=True)`)."""
+    if harness_ref is None and model_ref is None and profiles is not None:
+        chosen = setup_choice(profiles)
+        if chosen is not None:
+            harness_ref, model_ref = chosen
+    name = harness_name(harness_ref, config) or ("builtin" if model_ref else FALLBACK_HARNESS)
+    return name, model_ref
+
+
+def setup_choice(profiles: dict[str, HarnessProfile]) -> tuple[str, str | None] | None:
+    """The AI tool (and model) picked in first-run setup (`setup.json`), used by a step that
+    names neither a harness nor a model and has no pipeline default: the setup screen says the
+    AI tool it picked is the one agentline uses, so pipelines follow it too, not only the Chat.
+    None when nothing was picked or the pick isn't set up any more (then FALLBACK_HARNESS)."""
+    import json
+
+    from agentline import paths
+
+    try:
+        data = json.loads(paths.setup_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    choice = data.get("assistant") if isinstance(data, dict) else None
+    if not isinstance(choice, dict):
+        return None
+    harness = choice.get("harness") or choice.get("agent")
+    if not isinstance(harness, str) or HARNESS_ALIASES.get(harness, harness) not in profiles:
+        return None
+    model = choice.get("model")
+    return HARNESS_ALIASES.get(harness, harness), model if isinstance(
+        model, str
+    ) and model else None
+
+
 # Old harness names still accepted where a harness is named (`agent: llm` in older pipelines).
 HARNESS_ALIASES = {"llm": "builtin"}
 
@@ -298,12 +375,16 @@ def resolve(
     profiles = harnesses(config)
     if presets:
         profiles = {**HARNESS_PRESETS, **profiles}
-    name = harness_name(harness_ref, config) or ("builtin" if model_ref else FALLBACK_HARNESS)
+    name, model_ref = effective(
+        harness_ref, model_ref, config, profiles=None if presets else profiles
+    )
     if name not in profiles:
         if name in HARNESS_PRESETS:
+            program = KINDS[kind_name(HARNESS_PRESETS[name].kind)].default_bin
             raise ValidationError(
-                f"harness {name!r} isn't set up: add it under Settings > Harnesses"
-                " (or pick a configured one)"
+                f"harness {name!r} isn't set up: add it under Settings > AI tools"
+                f" (it runs the {program!r} program, which must be installed on this computer),"
+                " or pick a harness you have set up for this step"
             )
         known = ", ".join(sorted(profiles))
         raise ValidationError(f"unknown harness {name!r} (known: {known})")
@@ -497,7 +578,11 @@ def summary(
     provs = providers(config)
     ok = {n: (ready or {}).get(n, (True, "")) for n in provs}
     configured = set(config.providers) if config else set()
+    default_harness, default_model = effective(None, None, config, harnesses(config))
     return {
+        # what a step that names no harness and no model runs on (the setup pick, else builtin)
+        "default_harness": default_harness,
+        "default_model": default_model,
         "kinds": {
             k.name: {
                 "runner": k.runner,

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
@@ -47,11 +48,11 @@ ACTION_TYPES = (
     "setting",  # add or change providers / models / harnesses / mcp (mcp: enabled = false)
     "delete_setting",  # providers: with_models = true also deletes the source's models
     "claude_logout",  # sign Claude Code out of a subscription source (Settings > Models)
-    "source_models",  # a model source's chosen models (Settings > Models checklist)
+    "source_models",  # a model source's chosen models (Settings > Models)
     "model_visibility",  # hide a model from every picker or show it again (Models, the eye)
     "key",
     "delete_key",
-    "chat_uses",  # the Chat's harness + model (Settings > Harnesses > "Chat uses")
+    "chat_uses",  # the Chat's harness + model (Settings > AI tools > "Chat uses")
     "chat_vision",  # who reads images for harnesses that can't (Chat uses > Images)
     "chat_instructions",  # the Chat's general instructions (Settings > Chat apps)
     "fetch_skills",
@@ -59,9 +60,12 @@ ACTION_TYPES = (
     "delete_skill",  # your own skill, or one installed from a source
     "install_skills",  # from a GitHub repo / skills.sh (Settings > Skills > Add skills)
     "mcp_import",  # MCP servers found on this machine (Settings > MCP > Detect)
-    "chat_app",  # pair | test | unlink a chat app (Settings > Chat)
+    "chat_app",  # pair | test | unlink a chat app (Settings > Chat apps)
     "chat_notify",
     "engine",  # restart | choose_folder | reveal | export_reports (Settings > General, App reports)
+    "backup",  # the data folder as a .zip download, never secrets.env (Settings > General)
+    "restore_backup",  # restore the data folder from a backup .zip (Settings > General)
+    "setup_fix",  # fill one value a pipeline needs (the "Needs setup" Fix form)
     # pipelines
     "pipeline",
     "export",
@@ -73,6 +77,7 @@ ACTION_TYPES = (
     "start_run",
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
     "retry",
+    "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
     "gate",
     # problems and costs
     "issue",
@@ -93,6 +98,9 @@ ACTION_TYPES = (
     "feedback",  # rate a run or a node's output, with a comment (Run view > Feedback)
     "run_report",  # open a run's report (Run view > Report)
     "telemetry",  # OpenTelemetry export: on / off, collector, headers secret, test
+    # background AI (agentline.jobs; Settings > General > Background AI)
+    "background",  # daily budget for background AI, automatic triage / reviews on or off
+    "background_job",  # cancel a queued or running background AI job
     # people with their own API token (agentline.people, Settings > People; spec 007)
     "person",  # add | token | admin | revoke; Studio shows a new token, never the Chat
 )
@@ -177,12 +185,22 @@ gate, delete or restart unless they asked.
 
 RUNS: a failed run (dead / needs-review) can be retried as a whole or one node at a time with
 a `retry` action; a for_each node then reruns only its failed tasks. Fix the cause first
-(propose the pipeline / setting change) when the failure shows one. Failed runs are triaged
-automatically (TRIAGE in LIVE STATE: ai-instruction, infrastructure or external, with its
-proposals); a `triage` action triages one again.
+(propose the pipeline / setting change) when the failure shows one. A `rejected` run is not a
+failure: a person said no at an approval step (its error says who and why). To do better,
+propose `try_again`: a NEW run with the same input plus the reason as `feedback`, which the
+pipeline's prompts read as {{#payload.feedback?}}...{{payload.feedback}}...{{/payload.feedback?}}.
+A plain `retry` of a rejected run asks the same step again without changes. When automatic
+triage is on, failed runs are triaged (TRIAGE in LIVE STATE: ai-instruction, infrastructure or
+external, with its proposals); a `triage` action triages one.
+
+BACKGROUND AI: automatic triage, reviews, probes and the effect advisor run one at a time in a
+queue (BACKGROUND AI in LIVE STATE) with a daily budget (`background` action; 0 turns paid
+background AI off). A job that can't run is skipped with its reason. Automatic triage and
+reviews are off unless turned on; a run is still reviewed when someone asks or gives it
+negative feedback.
 
 REVIEWS: finished runs that went the hard way (review loops, gate rejections, retries, stops
-for review, cost spikes) are reviewed automatically (REVIEWS in LIVE STATE): per-node findings,
+for review, cost spikes) are reviewed (REVIEWS in LIVE STATE): per-node findings,
 pipeline edit cards and at most one lesson for the pipeline's lesson library (LESSONS of the
 open pipeline). A `review` action reviews a run again; a `probe` action replays one of a
 review's pipeline edits on the node it changes and compares it with what the node did (one
@@ -208,6 +226,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "key", "name": "OPENROUTER_API_KEY", "why": "..."},
     {"type": "fetch_skills", "why": "the skill library isn't downloaded yet"},
     {"type": "retry", "run": "<run id>", "node": "<node id, optional>", "why": "..."},
+    {"type": "try_again", "run": "<a rejected run id>", "feedback": "<optional; default: the
+     rejection's reason>", "why": "..."},
     {"type": "skill", "name": "our-conventions", "description": "one line: when to use it",
      "body": "markdown instructions", "why": "..."},
     {"type": "pipeline", "path": "<folder>/pipeline.yaml", "summary": "...",
@@ -232,6 +252,13 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "engine", "op": "restart" | "choose_folder" | "reveal" | "export_reports",
      "path": "<full folder path, choose_folder in a browser>",
      "target": "data" | "pipelines" | "config" (reveal)},
+    {"type": "backup"} (the data folder as one .zip download: runs, settings, conversations,
+     artifacts, pipelines, lessons; never secrets.env; only on the engine's own machine),
+    {"type": "restore_backup"} (the user picks a backup .zip on the card; the current data
+     folder is replaced and kept as a safety copy; the engine restarts. Only when asked),
+    {"type": "setup_fix", "pipeline": "<NEEDS SETUP pipeline>", "name": "<a fill: NAME listed
+     for it>", "value": "<only for a value that isn't secret and that the user typed here, like
+     a Jira site address; never a token or key: the user types those on the card>"},
     {"type": "export", "pipeline": "<pipeline file name>"},
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
@@ -265,6 +292,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "telemetry", "enabled": true, "endpoint": "http://localhost:4318",
      "headers_secret": "<secret NAME holding k=v headers, optional>"} or
      {"type": "telemetry", "op": "test"},
+    {"type": "background", "daily_budget_usd": 1.0, "triage": true, "reviews": false},
+    {"type": "background_job", "op": "cancel", "id": "<BACKGROUND AI job id>"},
     {"type": "person", "op": "add" | "token" | "admin" | "revoke", "name": "<PEOPLE name>",
      "admin": false (add, admin)}
   ]
@@ -294,7 +323,9 @@ RULES = """\
 - Parallel branches: several edges out of one node run in parallel; a node with several
   incoming edges waits for all of them (a join). Reduce N reviews to one verdict with a
   shell.run script (`output: json`), then route on it (see the feature-factory reference).
-- for_each: `for_each: plan.steps` + `max_parallel: 3` runs one task per item ({{item}}).
+- for_each: `for_each: plan.steps` + `max_parallel: 3` runs one task per item ({{item}}). On a
+  rework loop, `rerun: review.changes` runs only the items named (by `id` or position).
+  In a for_each step, {{each.build}} is this item's own entry of the list input `build`.
 - github.merge_pr merges the `pr` input (squash by default) and is guarded to happen once.
   Templates `{{artifact.field}}` and `{{payload.field}}` may only use declared inputs.
 - agent: prompt (file path or inline), agent (from SETTINGS; empty = defaults / claude-code),
@@ -431,10 +462,7 @@ MAX_IMAGE = 10_000_000
 
 
 def attachments_dir() -> Path:
-    import os
-
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "assistant" / "attachments"
+    return paths.attachments_dir()
 
 
 def save_attachment(data: bytes, content_type: str) -> dict[str, Any]:
@@ -634,6 +662,43 @@ def check_pipeline(a: dict[str, Any], root: Path, registry: Any, cfg: Config | N
         ]
 
 
+def _setup_fields(issues: list[Any]) -> list[dict[str, Any]]:
+    """The values the pipeline's Fix forms ask for, each once."""
+    out: dict[str, dict[str, Any]] = {}
+    for i in issues:
+        for f in (i.action or {}).get("fields") or []:
+            out.setdefault(f["name"], f)
+    return list(out.values())
+
+
+def _check_setup_fix(a: dict[str, Any], live: Live) -> list[str]:
+    """A value for one setup item: the field must be one the pipeline still needs; a secret's
+    value is never taken from the model (the user types it on the card)."""
+    from agentline import preflight
+
+    name, pipeline = str(a.get("name") or ""), str(a.get("pipeline") or "")
+    if not _KEY.match(name):
+        return [f"bad name {name!r}"]
+    if live.flows is not None:
+        if pipeline not in live.setup:
+            return [f"{pipeline!r} doesn't need setup (NEEDS SETUP lists the ones that do)"]
+        fields = {f["name"]: f for f in live.setup_fields.get(pipeline, [])}
+        if name not in fields:
+            return [f"{pipeline} doesn't ask for {name} (it asks for: {', '.join(fields)})"]
+        info = fields[name]
+    else:
+        info = preflight.field(name)
+    a["label"], a["secret"] = info["label"], bool(info.get("secret", True))
+    for k in ("placeholder", "help", "link"):
+        if info.get(k):
+            a[k] = info[k]
+    if a["secret"]:
+        a.pop("value", None)  # never carry a secret value, even if the model made one up
+    elif "value" in a and not (isinstance(a["value"], str) and a["value"].strip()):
+        a.pop("value")
+    return []
+
+
 @dataclass
 class Live:
     """What exists right now beyond the config: shown to the agent (LIVE STATE) and used to
@@ -641,6 +706,10 @@ class Live:
 
     flows: list[str] | None = None  # loaded pipelines (what start_run takes)
     starts: dict[str, str] = field(default_factory=dict)  # pipeline -> its start input
+    # pipeline -> what this computer still needs to run it (agentline.preflight); absent: ready
+    setup: dict[str, list[str]] = field(default_factory=dict)
+    # pipeline -> the values its Fix forms ask for ({name, label, secret, ...}; preflight.field)
+    setup_fields: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status}
     gates: list[dict[str, Any]] | None = None  # waiting gates {run_id, node_id, prompt}
     issues: list[dict[str, Any]] | None = None
@@ -657,6 +726,8 @@ class Live:
     conversations: list[dict[str, Any]] | None = None  # the Chat's past conversations
     me: dict[str, Any] | None = None  # who is chatting: {kind, name, admin} (api.identity)
     people: list[dict[str, Any]] | None = None  # {name, admin}; only for an admin `me`
+    background: dict[str, Any] | None = None  # [background] + spent today (agentline.jobs)
+    jobs: list[dict[str, Any]] | None = None  # queued / running background AI jobs
 
 
 def gather_live(
@@ -695,6 +766,13 @@ def gather_live(
                     info = start_info(spec)
                     fields = f": {', '.join(info['fields'])}" if info["fields"] else ""
                     live.starts[name] = info["input"] + (fields if info["input"] == "json" else "")
+        with contextlib.suppress(Exception):
+            from agentline import preflight
+
+            for name in live.flows or []:
+                if needs := preflight.for_flow(app, name):
+                    live.setup[name] = [i.sentence() for i in needs]
+                    live.setup_fields[name] = _setup_fields(needs)
         with contextlib.suppress(Exception), app.ledger.tx() as tx:
             runs = tx.list_runs(None, 15)
             live.runs = [{"id": r.id, "flow": r.flow, "status": r.status} for r in runs]
@@ -767,6 +845,15 @@ def gather_live(
         from agentline import github_setup
 
         live.github = github_setup.status(files.config, files)
+    if app is not None:
+        with contextlib.suppress(Exception):
+            from agentline import jobs
+
+            live.background = jobs.status(app, files.config)
+            with app.ledger.read() as tx:
+                active = tx.list_jobs("running", 20) + tx.list_jobs("queued", 20)
+            live.jobs = [{k: getattr(j, k) for k in ("id", "kind", "subject", "status")}
+                         for j in active]  # fmt: skip
     with contextlib.suppress(Exception):
         from agentline import conversations
 
@@ -801,6 +888,14 @@ def live_text(live: Live) -> str:
         shown = [f"{f} ({live.starts[f]})" if f in live.starts else f for f in live.flows]
         lines.append("LOADED pipelines (start_run, with their start input): "
                      + (", ".join(shown) or "none"))  # fmt: skip
+        if live.setup:
+            lines.append("NEEDS SETUP (start_run is refused until the user sets these up; tell"
+                         " them the fix):")  # fmt: skip
+            for name, needs in live.setup.items():
+                lines += [f"  {name}: {x}" for x in needs]
+                if fill := live.setup_fields.get(name):
+                    listed = ", ".join(f"{f['name']} ({f['label']})" for f in fill)
+                    lines.append(f"  {name} fill (setup_fix): {listed}")
     if live.runs is not None:
         lines.append("Recent runs:")
         lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
@@ -863,6 +958,16 @@ def live_text(live: Live) -> str:
             + (" (on GitHub)" if t.get("github") else " (not reported yet)")
             for t in app
         ] or ["  none"]
+    if live.background is not None:
+        b = live.background
+        lines.append(
+            f"BACKGROUND AI: ${b['spent_today_usd']:.2f} of ${b['daily_budget_usd']:.2f} today;"
+            f" automatic triage {'on' if b['triage'] else 'off'}, automatic reviews"
+            f" {'on' if b['reviews'] else 'off'}"
+        )
+        lines += [
+            f"  {j['id']}: {j['kind']} {j['subject']} ({j['status']})" for j in live.jobs or []
+        ] or ["  no jobs waiting or running"]
     if live.reviews is not None:
         lines.append("REVIEWS (recent run reviews; probe takes the proposal index):")
         for r in live.reviews:
@@ -1040,6 +1145,10 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not prefs or not all(isinstance(v, bool) for v in prefs.values()):
             return [f"set one or more of {', '.join(NOTIFY_KEYS)} to true or false"]
         return []
+    if kind in ("backup", "restore_backup"):
+        return []
+    if kind == "setup_fix":
+        return _check_setup_fix(a, live)
     if kind == "engine":
         op = a.get("op")
         if op not in ENGINE_OPS:
@@ -1082,6 +1191,8 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             return ["text must be the words that start the run"]
         if text is None and live.starts.get(name) in ("text", "chat"):
             return [f"{name} starts from {live.starts[name]}: give 'text', not a payload"]
+        if needs := live.setup.get(name):  # the same refusal as POST /api/runs (preflight)
+            return [f"{name} needs setup before it can run: " + " ".join(needs)]
         return []
     if kind == "run_message":
         if not _RUN.match(str(a.get("run") or "")):
@@ -1090,6 +1201,11 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         return [] if isinstance(text, str) and text.strip() else ["what's the message?"]
     if kind == "retry":
         return [] if _RUN.match(str(a.get("run") or "")) else ["bad run id"]
+    if kind == "try_again":
+        if not _RUN.match(str(a.get("run") or "")):
+            return ["bad run id"]
+        fb = a.get("feedback")
+        return [] if fb is None or isinstance(fb, str) else ["feedback must be text"]
     if kind == "gate":
         run, node = str(a.get("run") or ""), str(a.get("node") or "")
         if not _RUN.match(run) or not node:
@@ -1224,6 +1340,26 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         except ValidationError as e:
             return [str(e)]
         return []
+    if kind == "background":
+        from agentline import jobs
+
+        keys = ("daily_budget_usd", "triage", "reviews")
+        if not any(k in a for k in keys):
+            return ["give daily_budget_usd, triage or reviews"]
+        try:
+            jobs.check({**jobs.settings(cfg), **{k: a[k] for k in keys if k in a}})
+        except ValidationError as e:
+            return [str(e)]
+        return []
+    if kind == "background_job":
+        jid = str(a.get("id") or "")
+        if a.get("op", "cancel") != "cancel":
+            return ["op must be cancel"]
+        if not re.fullmatch(r"j[0-9a-f]{12}", jid):
+            return [f"bad job id {jid!r}"]
+        if live.jobs is not None and not any(j["id"] == jid for j in live.jobs):
+            return [f"no queued or running job {jid!r} (BACKGROUND AI)"]
+        return []
     if kind == "person":
         from agentline.people import check_person_name
 
@@ -1312,6 +1448,9 @@ def title(a: dict[str, Any]) -> str:
         "chat_app": f"{a.get('op')} {a.get('platform')}",
         "chat_notify": "change chat notifications",
         "engine": f"engine: {a.get('op')}",
+        "backup": "back up the data folder",
+        "restore_backup": "restore the data folder from a backup",
+        "setup_fix": f"set {a.get('label') or a.get('name')} for {a.get('pipeline')}",
         "pipeline": f"{'update' if a.get('exists') else 'create'} pipeline {a.get('path')}",
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",
@@ -1321,6 +1460,7 @@ def title(a: dict[str, Any]) -> str:
         "start_run": f"start {a.get('pipeline')}",
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
+        "try_again": f"try run {a.get('run')} again with feedback",
         "gate": f"{a.get('decision')} {a.get('node')} in run {a.get('run')}",
         "issue": f"update issue #{a.get('number')}",
         "incident": {"clear": "delete crash reports", "seen": "mark a crash report seen"}.get(
@@ -1346,6 +1486,9 @@ def title(a: dict[str, Any]) -> str:
             if "enabled" in a
             else "change telemetry settings"
         ),
+        "background": "change background AI settings"
+        + (f" (daily budget ${a['daily_budget_usd']})" if "daily_budget_usd" in a else ""),
+        "background_job": f"cancel background job {a.get('id')}",
         "person": {
             "add": f"add {a.get('name')}" + (" as an admin" if a.get("admin") else ""),
             "token": f"issue a new token for {a.get('name')}",
@@ -1503,18 +1646,41 @@ async def _ask(
         runner = files.registry.get_runner(res.runner)
     except ValidationError as e:
         raise AssistantError(422, f"harness {harness!r} can't run: {e}") from None
+    from agentline.modeltimeout import model_timeout
+
+    # one direct model request (builtin harness): its own short timeout; a CLI harness: 5 min
+    direct = res.runner in ("llm", "anthropic")
     request = RunRequest(
         prompt=prompt,
         inputs={},
-        limits=Limits(allowed_tools=tools, max_turns=4, timeout=CHAT_TIMEOUT),
+        limits=Limits(
+            allowed_tools=tools,
+            max_turns=4,
+            timeout=model_timeout(res.params) if direct else CHAT_TIMEOUT,
+        ),
         workspace=workspace,
         params=dict(res.params),
         node_id="assistant",
     )
+    from agentline import jobs
+    from agentline.runners.common import ModelTimeout
+
+    # a background job counts this call against its budget, estimated until it reports a cost
+    pricing = dict(getattr(runner, "pricing", None) or {})
+    est = jobs.estimate_call_usd(len(prompt), dict(res.params), pricing, turns=1 if direct else 4)
+    meter = jobs.call_started(est)
     try:
         result = await runner.run(request)
-    except (AgentlineError, RunnerError, OSError) as e:
+    except ModelTimeout as e:
+        raise AssistantError(504, str(e)) from None
+    except RunnerError as e:  # no cost reported: the estimate stands (it may have been billed)
+        if e.cost_usd:
+            jobs.call_ended(meter, float(e.cost_usd))
         raise AssistantError(502, f"{harness} failed: {e}") from None
+    except (AgentlineError, OSError) as e:  # it never got to a model: nothing was spent
+        jobs.call_ended(meter, 0.0)
+        raise AssistantError(502, f"{harness} failed: {e}") from None
+    jobs.call_ended(meter, float(result.cost_usd or 0.0))
     return result.output, result.cost_usd
 
 
@@ -1672,6 +1838,8 @@ async def _builtin_turn(
             pricing=dict(getattr(runner, "pricing", None) or {}),
         )
     except chat_harness.HarnessError as e:
+        if e.timeout:
+            raise AssistantError(504, str(e)) from None
         raise AssistantError(502, f"{harness} failed: {e}") from None
     cost = out["cost_usd"] + sum(
         float(t.get("cost_usd") or 0) for t in transcripts.values() if not t["cached"]

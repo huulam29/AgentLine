@@ -27,10 +27,10 @@ interface Choice {
 }
 
 const CHOICES: Choice[] = [
-  { id: "openrouter", title: "OpenRouter", hint: "One key, hundreds of models; some are free.", provider: "openrouter", preset: "OpenRouter", kind: "key" },
+  { id: "openrouter", title: "OpenRouter", hint: "One key, hundreds of models; free ones may be slow or rate-limited.", provider: "openrouter", preset: "OpenRouter", kind: "key" },
   { id: "anthropic", title: "Anthropic API", hint: "Claude models, billed per token.", provider: "anthropic", preset: "Anthropic API key", kind: "key" },
   { id: "openai", title: "OpenAI", hint: "GPT models, billed per token.", provider: "openai", preset: "OpenAI", kind: "key" },
-  { id: "claude", title: "Claude subscription", hint: "Your Pro/Max login, for the Claude Code harness.", provider: "claude", preset: "Claude subscription", kind: "login" },
+  { id: "claude", title: "Claude subscription", hint: "Your Pro/Max login, used through Claude Code.", provider: "claude", preset: "Claude subscription", kind: "login" },
   { id: "ollama", title: "Local server", hint: "Ollama or another server on this computer. No key.", provider: "ollama", preset: "Ollama", kind: "url" },
   { id: "custom", title: "Custom endpoint", hint: "Any OpenAI-compatible URL: a private server, a gateway.", kind: "custom" },
 ];

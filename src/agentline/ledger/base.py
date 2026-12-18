@@ -166,6 +166,34 @@ class TaskRecord:
     finished_at: float | None = None
 
 
+@dataclass
+class Job:
+    """A background AI job (agentline.jobs): failure triage, a run review, a probe, an effect
+    advisor call, a run chat reply. `dedupe_key` (unique when set) keeps one subject from being
+    queued twice. `interactive` jobs are ones a person waits for (a click, a run chat reply):
+    they go ahead of queued work and don't count against the daily background budget.
+    status: queued | running | done | failed | cancelled | skipped."""
+
+    id: str
+    kind: str
+    subject: str
+    status: str
+    dedupe_key: str | None = None
+    payload: dict[str, Any] = field(default_factory=dict)
+    interactive: bool = False
+    attempts: int = 0
+    max_attempts: int = 2
+    owner: str | None = None
+    lease_expires: float | None = None
+    cost_usd: float = 0.0
+    error: str | None = None
+    result: dict[str, Any] = field(default_factory=dict)
+    created_at: float = 0.0
+    started_at: float | None = None
+    finished_at: float | None = None
+    updated_at: float = 0.0
+
+
 class LedgerTx(Protocol):
     # runs
     def insert_run(self, run: Run) -> None: ...
@@ -308,6 +336,54 @@ class LedgerTx(Protocol):
         """Ordered by execution, then idx."""
         ...
 
+    # background AI jobs (agentline.jobs; schema version 2)
+    def insert_job(self, job: Job) -> bool:
+        """Insert; False (nothing written) when a job with the same dedupe_key exists."""
+        ...
+
+    def get_job(self, job_id: str) -> Job | None: ...
+    def get_job_by_dedupe(self, dedupe_key: str) -> Job | None: ...
+    def update_job(self, job_id: str, *, expect_status: str | None = None, **fields: Any) -> bool:
+        """Set fields (and updated_at); with `expect_status`, only while the job has it."""
+        ...
+
+    def list_jobs(
+        self, status: str | None = None, limit: int = 100, kind: str | None = None
+    ) -> list[Job]:
+        """Newest first."""
+        ...
+
+    def claim_job(self, owner: str, now: float, lease_ttl: float) -> Job | None:
+        """The next queued job (oldest first, interactive ones before others), now running
+        under `owner` with a lease and one more attempt."""
+        ...
+
+    def expired_jobs(self, now: float) -> list[Job]:
+        """Running jobs whose lease has run out (their process stopped)."""
+        ...
+
+    def job_cost_since(self, since: float, interactive: bool = False) -> float:
+        """What jobs that finished (or started) since `since` cost."""
+        ...
+
+    def prune_jobs(self, before: float) -> int:
+        """Delete finished jobs older than `before`; returns how many."""
+        ...
+
+
+class LedgerVersionError(RuntimeError):
+    """The database's schema is newer than this agentline knows (it was opened by a newer
+    version). Nothing was changed; upgrade agentline or point it at another database. The
+    message is one plain line the CLI and `serve` print as is (phase 69)."""
+
+    def __init__(self, where: str, found: int, known: int) -> None:
+        self.where, self.found, self.known = where, found, known
+        super().__init__(
+            f"This data was made by a newer Agentline (schema {found}); this version"
+            f" understands up to {known}. Install the newer version or restore a backup."
+            f" Nothing was changed ({where})."
+        )
+
 
 class Ledger(Protocol):
     def tx(self) -> AbstractContextManager[LedgerTx]:
@@ -315,6 +391,14 @@ class Ledger(Protocol):
         on any exception. Transactions on one ledger behave as if run one at a time, except
         that a transaction whose first operation is `claim_next` may run concurrently with
         others (it only moves one ready/failed execution to running)."""
+        ...
+
+    def read(self) -> AbstractContextManager[LedgerTx]:
+        """A read-only transaction: the same row operations, but only the reading ones may be
+        called (a write raises). It sees one consistent snapshot of committed data, takes no
+        write lock and runs alongside `tx()` transactions and other readers. Use it for
+        anything that only looks (UI and API GETs, status checks); never read in `read()` and
+        then write in a separate `tx()` based on what was read (decide inside `tx()`)."""
         ...
 
     def close(self) -> None: ...

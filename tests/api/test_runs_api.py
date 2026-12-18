@@ -18,6 +18,8 @@ from agentline.pipeline import load_pipeline
 from ..pipeline.fakes import World, make_registry
 from ..pipeline.test_spec import EXAMPLE
 
+pytestmark = pytest.mark.cli_harnesses  # examples/ticket-to-eod runs on claude-code
+
 
 @pytest.fixture
 def app(tmp_path: Path) -> Iterator[App]:
@@ -69,6 +71,19 @@ def test_run_waiting_at_the_gate(app: App, client: TestClient) -> None:
     lin = {e["node"]: e for e in body["lineage"]}
     assert {r["name"] for r in lin["implement#2"]["reads"]} == {"ticket", "plan", "review"}
     assert body["effects"] and all("status" in e for e in body["effects"])
+
+
+def test_approvals_history_says_who_decided_and_why(app: App, client: TestClient) -> None:
+    assert client.get("/api/approvals/history").json() == []
+    run_id = to_gate(app)
+    assert client.get("/api/approvals").json()[0]["run_id"] == run_id
+    r = client.post(f"/api/runs/{run_id}/reject", json={"node": "approve", "comment": "too risky"})
+    assert r.status_code == 200
+    (h,) = client.get("/api/approvals/history").json()
+    assert h["run_id"] == run_id and h["pipeline"] == "ticket-to-eod"
+    assert h["decision"] == "rejected" and h["comment"] == "too risky" and h["node_id"] == "approve"
+    assert h["by"] and h["via"] == "app"
+    assert client.get("/api/approvals").json() == []
 
 
 def test_finished_run_and_artifacts(app: App, client: TestClient) -> None:

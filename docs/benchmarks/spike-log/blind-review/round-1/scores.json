@@ -1,0 +1,47 @@
+{
+  "1": {
+    "X": {"correctness": 8, "tests": 8, "rules": 8, "quality": 8},
+    "Y": {"correctness": 7, "tests": 7, "rules": 7, "quality": 7},
+    "verdict": "X",
+    "bugs": {
+      "X": [],
+      "Y": ["Low: 'Until tomorrow' ends at the next midnight, so a pause chosen at 23:50 lasts 10 minutes (alerts.py next_local_midnight); documented in D-058 but surprising"]
+    }
+  },
+  "11": {
+    "X": {"correctness": 9, "tests": 9, "rules": 8, "quality": 8},
+    "Y": {"correctness": 8, "tests": 7, "rules": 6, "quality": 7},
+    "verdict": "X",
+    "bugs": {"X": [], "Y": []}
+  },
+  "14": {
+    "X": {"correctness": 6, "tests": 7, "rules": 6, "quality": 7},
+    "Y": {"correctness": 9, "tests": 8, "rules": 8, "quality": 8},
+    "verdict": "Y",
+    "bugs": {
+      "X": ["Medium: thermal spikes are shown with the wrong unit: History's _fmt_value falls through to '2.0 GB' and the app history screen to '2%' (tui/history.py, tui/app_history.py not updated)",
+            "Low: D-058 says the thermal state 'is not stored', but each spike stores it as its peak"],
+      "Y": []
+    }
+  },
+  "16": {
+    "X": {"correctness": 8, "tests": 8, "rules": 8, "quality": 7},
+    "Y": {"correctness": 7, "tests": 7, "rules": 7, "quality": 7},
+    "verdict": "X",
+    "bugs": {
+      "X": ["Low: the forecast is held back for the forecast rule's own cooldown after a disk_free alert, not disk_free's cooldown as D-058 implies (alerts.py _disk_free_alerted uses c.cfg.cooldown)"],
+      "Y": ["Low: the forecast only shows in the alert; the menu bar, the Live tab and the dashboard never show 'full in about N h'"]
+    }
+  },
+  "55": {
+    "X": {"correctness": 8, "tests": 7, "rules": 8, "quality": 8},
+    "Y": {"correctness": 8, "tests": 8, "rules": 7, "quality": 7},
+    "verdict": "tie",
+    "bugs": {
+      "X": ["Low: test_cli_doctor_runs_without_the_real_mac patches doctor.run_command, but check_command_line_tools/check_agent bound run_command as a default argument when defined, so the test really runs xcode-select -p on the machine",
+            "Low: a check that raises an unexpected error (for example PermissionError from path.stat() in check_database) ends doctor with a traceback; there is no per-check guard",
+            "Low: a login item pointing at an older but working Cellar path is reported as FAIL (exit 1), not a warning"],
+      "Y": ["Low: the launchctl call reuses control._launchctl, which has no timeout, so a hung launchctl hangs doctor"]
+    }
+  }
+}

@@ -30,6 +30,7 @@ def c(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(create_server(app, [], pipelines_dir=tmp_path / "pipelines", config=cfg))
 
 
+@pytest.mark.cli_harnesses(chat=False)
 def test_nothing_works_then_a_key_makes_it_ready(
     c: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -55,10 +56,11 @@ def test_nothing_works_then_a_key_makes_it_ready(
     s = c.get("/api/setup").json()
     assert s["ready"] and s["needs_setup"]  # first run: still shown once
     builtin = next(h for h in s["harnesses"] if h["id"] == "builtin")
-    # only models whose source works, the preferred first; none from the missing Anthropic key
-    assert builtin["available"] and builtin["models"][:2] == ["free", "auto"]
-    assert "sonnet-api" not in builtin["models"] and builtin["model"] == "free"
-    assert s["assistant"] == {"harness": "builtin", "model": "free"}
+    # only models whose source works, the preferred first; none from the missing Anthropic key.
+    # Free models are rate-limited and often fail: last, never the default (phase 73).
+    assert builtin["available"] and builtin["models"] == ["haiku-openrouter", "auto", "free"]
+    assert "sonnet-api" not in builtin["models"] and builtin["model"] == "haiku-openrouter"
+    assert s["assistant"] == {"harness": "builtin", "model": "haiku-openrouter"}
     s = c.put("/api/setup/choice", json={"harness": "builtin", "model": "free"}).json()
     assert not s["needs_setup"] and s["choice"] == {"harness": "builtin", "model": "free"}
     assert c.put("/api/setup/choice", json={"harness": "ghost"}).status_code == 422

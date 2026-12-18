@@ -1,6 +1,7 @@
 // AI harnesses and models: pure helpers for the pickers, the canvas and the Settings page.
 // The rules mirror src/agentline/agents.py (`choose`, `resolve`, `summary`).
 
+import { harnessTitle } from "./words";
 import type {
   AiSummary,
   Defaults,
@@ -42,8 +43,8 @@ export function choose(
 }
 
 /** The harness `resolve` would run for a chosen (harness, model). */
-export function harnessFor(harness: string | null, model: string | null): string {
-  return harness ?? (model ? BUILTIN_HARNESS : FALLBACK_HARNESS);
+export function harnessFor(harness: string | null, model: string | null, ai?: AiSummary | null): string {
+  return harness ?? (model ? BUILTIN_HARNESS : (ai?.default_harness ?? FALLBACK_HARNESS));
 }
 
 export type HarnessSource = "node" | "defaults" | "fallback";
@@ -66,8 +67,10 @@ export function effective(
   const nodeModel = str(fields.model);
   const dHarness = str(defaults?.harness);
   const dModel = str(defaults?.model);
-  const [a, m] = choose(nodeHarness, nodeModel, dHarness, dModel);
-  const harness = harnessFor(a, m);
+  const [a, m0] = choose(nodeHarness, nodeModel, dHarness, dModel);
+  const viaSetup = a === null && m0 === null && !!ai?.default_harness;
+  const m = viaSetup ? (ai?.default_model ?? null) : m0;
+  const harness = harnessFor(a, m0, ai);
   const harnessSource: HarnessSource = nodeHarness ? "node" : dHarness ? "defaults" : "fallback";
   if (m !== null) return { harness, model: m, harnessSource, modelSource: nodeModel ? "node" : "defaults" };
   const own = ai?.harnesses.find((x) => x.name === harness)?.model ?? null;
@@ -101,7 +104,7 @@ export function chatModelOptions(
 ): Option[] {
   const names = compatible?.[harness] ?? [];
   const opts = names.map((m) => ({ value: m, label: m }));
-  if (current && !names.includes(current)) opts.unshift({ value: current, label: `${current} (not supported by ${harness})` });
+  if (current && !names.includes(current)) opts.unshift({ value: current, label: `${current} (not supported by ${harnessTitle(harness)})` });
   return opts;
 }
 
@@ -122,7 +125,7 @@ export function chatDefaultModelLabel(
   if (own) return mark(own);
   const kind = ai?.harnesses.find((h) => h.name === harness)?.kind;
   const needs = kind ? ai?.kinds[kind]?.needs_model : false;
-  return needs ? "pick a model" : `${harness}'s own model`;
+  return needs ? "pick a model" : `${harnessTitle(harness)}'s own model`;
 }
 
 /** After switching the Chat's harness: keep the model only if the new harness supports it. */
@@ -153,7 +156,11 @@ export interface Option {
 export function harnessOptions(ai: AiSummary | null | undefined): Option[] {
   return (ai?.harnesses ?? []).map((a) => ({
     value: a.name,
-    label: a.implicit ? `${a.name} (built-in)` : a.kind !== a.name ? `${a.name} (${a.kind})` : a.name,
+    label: a.implicit
+      ? harnessTitle(a.name)
+      : a.kind !== a.name && harnessTitle(a.name) === a.name
+        ? `${a.name} (${harnessTitle(a.kind)})`
+        : harnessTitle(a.name),
   }));
 }
 
@@ -164,14 +171,14 @@ export function emptyLabels(
   ai?: AiSummary | null,
 ): { harness: string; model: string } {
   const dHarness = str(defaults?.harness);
-  const harness = `(pipeline default: ${dHarness ?? FALLBACK_HARNESS})`;
+  const harness = `(pipeline default: ${harnessTitle(dHarness ?? ai?.default_harness ?? FALLBACK_HARNESS)})`;
   const withoutModel = effective({ ...fields, model: undefined }, defaults, ai);
   const model =
     withoutModel.modelSource === "defaults"
       ? `(pipeline default: ${withoutModel.model})`
       : withoutModel.model
-        ? `(harness default: ${withoutModel.model})`
-        : "(harness default)";
+        ? `(the AI tool's default: ${withoutModel.model})`
+        : "(the AI tool's default)";
   return { harness, model };
 }
 
@@ -325,7 +332,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
       api_key_env: "OPENROUTER_API_KEY",
       description: "OpenRouter: many models, some free (:free)",
     },
-    help: "Many models behind one key; ids ending in :free cost nothing.",
+    help: "Many models behind one key; ids ending in :free cost nothing but may be slow or rate-limited.",
   },
   {
     label: "Ollama",

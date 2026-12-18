@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
+from agentline import paths
 from agentline.errors import ValidationError
 
 # "@" is never in a [models] name, so these never clash with one (a built-in model is "auto")
@@ -131,8 +132,7 @@ def status(cfg: Any) -> dict[str, Any]:
 
 # -- cache -------------------------------------------------------------------------------------
 def cache_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "assistant" / "transcripts"
+    return paths.transcripts_dir()
 
 
 def _cache_path(att_id: str) -> Path:
@@ -212,7 +212,7 @@ async def transcribe(files: Any, att_id: str, *, refresh: bool = False) -> dict[
     if by is None:
         raise ValidationError(
             "the Chat's agent can't see images and no vision model is set up: pick one under"
-            " Settings > Harnesses > Chat uses > Images (Claude Code, or a model with a key)"
+            " Settings > Chat apps > Chat uses > Images (Claude Code, or a model with a key)"
         )
     if by == CLAUDE_CODE:
         ws_dir = attachments_dir().parent / "vision"
@@ -236,10 +236,12 @@ async def transcribe(files: Any, att_id: str, *, refresh: bool = False) -> dict[
             {"media_type": _media_type(src), "data": base64.b64encode(src.read_bytes()).decode()}
         ]
         params.setdefault("max_tokens", 2048)
+        from agentline.modeltimeout import model_timeout
+
         request = RunRequest(
             prompt=PROMPT,
             inputs={},
-            limits=Limits(timeout=300),
+            limits=Limits(timeout=model_timeout(params)),  # one direct request
             params=params,
             node_id="vision",
         )

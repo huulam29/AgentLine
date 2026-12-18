@@ -11,6 +11,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any
 
+from agentline.errors import RateLimited
 from agentline.proctree import kill_tree, resolve_argv
 from agentline.registry import Workspace
 
@@ -70,6 +71,64 @@ class RunnerError(RuntimeError):
 
 class ProcessTimeout(TimeoutError):
     pass
+
+
+class ModelTimeout(RunnerError):
+    """A direct model request got no answer within its timeout (agentline.modeltimeout).
+    Retryable; the user's to handle (another model, a longer timeout), never an App report."""
+
+
+class UsageLimited(RunnerError, RateLimited):
+    """The AI provider refused the call because a usage or rate limit was hit. The engine
+    waits until `resume_at` (epoch seconds) instead of spending one of the node's attempts."""
+
+    def __init__(self, message: str, resume_at: float, **kw: Any) -> None:
+        super().__init__(message, **kw)
+        self.resume_at = resume_at
+
+
+USAGE_LIMIT_WAIT_S = 15 * 60  # when the message names no reset time
+_LIMIT = re.compile(
+    r"(hit your (?:session |weekly |daily |opus |usage )?limit|usage limit reached|"
+    r"rate.limit(?:ed| reached| exceeded)|out of (?:extra )?usage)",
+    re.IGNORECASE,
+)
+_EPOCH = re.compile(r"limit reached\|(\d{9,11})")
+_RESETS = re.compile(
+    r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*([ap]m)?(?:\s*\(([\w/+\-]+)\))?",
+    re.IGNORECASE,
+)
+
+
+def usage_limit_resume(text: str, now: float) -> float | None:
+    """When a usage-limit message (Claude Code's "You've hit your session limit · resets
+    12:30am (America/Chicago)", or "Claude AI usage limit reached|<epoch>") says the limit
+    resets, as epoch seconds; `now + USAGE_LIMIT_WAIT_S` when it names no time; None when
+    `text` is not a usage-limit message."""
+    if not _LIMIT.search(text or ""):
+        return None
+    if m := _EPOCH.search(text):
+        return max(now, float(m.group(1)))
+    m = _RESETS.search(text)
+    if m is None:
+        return now + USAGE_LIMIT_WAIT_S
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    hour, minute, ampm, zone = int(m.group(1)), int(m.group(2) or 0), m.group(3), m.group(4)
+    if ampm:
+        hour = hour % 12 + (12 if ampm.lower() == "pm" else 0)
+    if hour > 23 or minute > 59:
+        return now + USAGE_LIMIT_WAIT_S
+    try:
+        tz = ZoneInfo(zone) if zone else None
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = None
+    here = datetime.fromtimestamp(now, tz)
+    at = here.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if at <= here:
+        at += timedelta(days=1)
+    return at.timestamp()
 
 
 def base_env() -> dict[str, str]:

@@ -1,17 +1,19 @@
 """The chat-link loop (run by `agentline serve`): Telegram in and out.
 
 In (only from the linked user; anyone else gets a "private bot" note):
-  /start <code> or <code>   link this chat (code from Settings > Chat > Link, 10 minutes)
+  /start <code> or <code>   link this chat (code: Settings > Chat apps > Link my ..., 10 min)
   /status /runs /pipelines  what's going on
   /approve <run> [node], /reject <run> [comment]   decide a gate (also: the buttons)
   /run <pipeline> [json]    start a run (text / chat start points: /run <pipeline> <words>)
   /say <run> <text>         talk to a run's gatekeeper (or reply to one of its messages)
   /answer <text>            answer the newest open question (or reply to it)
   /rate <run> up|down [comment]   rate a run (also: the 👍 / 👎 under a run's end notice)
+  /again <run> [feedback]   a rejected run as a new run with the reason (or these words) as
+                            feedback (also: the Try again button under a rejection)
   /new                      start a new assistant conversation
   anything else             the editor assistant (proposals come with Apply buttons; keys
                             are never accepted here)
-Out (Settings > Chat > Notify): gates waiting for approval (Approve / Reject; a gate that
+Out (Settings > Chat apps > Send me): gates waiting for approval (Approve / Reject; a gate that
 guards a deploy-class step asks for a second tap), questions from `chat.ask`, runs that end
 dead or needs-review, their failure triage verdicts, and finished runs. Every decision is
 audited with `via: <platform>:@<user>`; its actor is the person who asked for the pairing code
@@ -28,11 +30,13 @@ import time
 from pathlib import Path
 from typing import Any
 
+from agentline import preflight
 from agentline.app import App
 from agentline.chatlink import state
 from agentline.chatlink.telegram import MAX_TEXT, Telegram, TelegramError, token
 from agentline.errors import ValidationError
 from agentline.people import PeopleStore
+from agentline.words import failure_summary, run_problem_title
 
 log = logging.getLogger("agentline.chatlink")
 
@@ -61,6 +65,7 @@ HELP = (
     "/say <run> <text>: talk to a run's gatekeeper (or reply to its message)\n"
     "/approve <run> [node], /reject <run> [comment]: decide a gate\n"
     "/retry <run> [node]: retry a failed run, or one node (only its failed tasks)\n"
+    "/again <run> [feedback]: try a rejected run again as a new run, with the feedback\n"
     "/answer <text>: answer the newest question (or reply to it)\n"
     "/rate <run id> up|down [comment]: say how a run went (it helps improve the pipeline)\n"
     "/new: start a new assistant conversation\n"
@@ -207,8 +212,8 @@ class ChatLink:
         await asyncio.to_thread(
             tg.send,
             chat,
-            "This is a private agentline bot. To link it, open agentline Settings > Chat > "
-            "Link and send the code shown there.",
+            "This is a private agentline bot. To link it, open agentline Settings > Chat apps,"
+            " choose Link my ..., and send the code shown there.",
         )
 
     async def command(self, tg: Telegram, chat: int, text: str, link: dict[str, Any]) -> None:
@@ -242,6 +247,12 @@ class ChatLink:
                 await say("usage: /retry <run id> [node]")
                 return
             await say(await self.retry(parts[0], parts[1] if len(parts) > 1 else None, link))
+        elif cmd == "/again":
+            run_id, _, words = rest.partition(" ")
+            if not run_id:
+                await say("usage: /again <run id> [what to change]")
+                return
+            await say(await self.try_again(run_id, words.strip() or None))
         elif cmd == "/run":
             name, _, payload_text = rest.partition(" ")
             if not name:
@@ -256,7 +267,10 @@ class ChatLink:
                     payload: Any = {"text": payload_text.strip()}
                 else:
                     payload = json.loads(payload_text) if payload_text.strip() else {}
-                sub = await self.app.submit(name, payload)
+                sub = await preflight.submit(self.app, name, payload)
+            except preflight.SetupNeeded as e:  # this computer isn't set up for it: no run
+                await say(f"Couldn't start {name}: {e}")
+                return
             except (ValueError, ValidationError, KeyError) as e:
                 hint = f"\nIt takes JSON like {json.dumps(template)}" if template else ""
                 await say(f"Couldn't start {name}: {e}{hint}")
@@ -330,6 +344,12 @@ class ChatLink:
                 )
                 if msg.get("message_id"):
                     await asyncio.to_thread(tg.clear_buttons, chat, msg["message_id"])
+        elif kind == "ag":
+            run_id = (self.state.read().get("agains") or {}).get(arg)
+            if run_id:
+                await asyncio.to_thread(tg.send, chat, await self.try_again(run_id, None))
+                if msg.get("message_id"):
+                    await asyncio.to_thread(tg.clear_buttons, chat, msg["message_id"])
         elif kind in ("fu", "fd"):
             run_id = (self.state.read().get("rates") or {}).get(arg)
             if run_id:
@@ -394,6 +414,18 @@ class ChatLink:
         if not n:
             return f"Nothing to retry in run {run_id}" + (f" at {node}" if node else "") + "."
         return f"Retrying run {run_id}" + (f" at {node}" if node else "") + "."
+
+    async def try_again(self, run_id: str, feedback: str | None) -> str:
+        """A rejected run as a new run with the feedback (agentline.tryagain)."""
+        from agentline import tryagain
+
+        try:
+            out = await asyncio.to_thread(tryagain.try_again, self.app, run_id, feedback)
+        except preflight.SetupNeeded as e:
+            return f"Couldn't start it again: {e}"
+        except ValidationError as e:
+            return f"Couldn't try again: {e}"
+        return f"Started run {out['run_id']} with your feedback: {out['feedback']}"
 
     async def rate(self, run_id: str, rating: str, comment: str, link: dict[str, Any]) -> str:
         """Record a person's rating of a run (agentline.feedback), as `<platform>:@<user>`."""
@@ -577,7 +609,8 @@ class ChatLink:
         if prefs["failures"] or prefs["done"]:
             statuses = [s for s, on in (("dead", prefs["failures"]),
                                         ("needs-review", prefs["failures"]),
-                                        ("done", prefs["done"])) if on]  # fmt: skip
+                                        ("done", prefs["done"]),
+                                        ("rejected", prefs["done"])) if on]  # fmt: skip
             with self.app.ledger.tx() as tx:
                 runs = [r for s in statuses for r in tx.list_runs(s, 50)]
             for r in runs:
@@ -585,11 +618,24 @@ class ChatLink:
                 if key in sent or r.updated_at < since or r.id in gatekept:
                     continue  # a gatekeeper reports its own run's end in the thread
                 icon = {"done": "✅", "dead": "❌", "needs-review": "⚠️"}.get(r.status, "")
-                text = f"{icon} {r.flow} run {r.id}: {r.status}"
-                if r.error:
-                    text += f"\n{r.error[:1500]}"
+                if r.status == "rejected":  # a person's decision, not a failure
+                    text = f"🚫 {r.flow} run {r.id}: {(r.error or 'Rejected')[:1500]}"
+                else:
+                    title = run_problem_title(
+                        {"flow": r.flow, "status": r.status, "error": r.error}
+                    )
+                    text = f"{icon} {title} (run {r.id})"
+                    if r.error:
+                        text += f"\n{failure_summary(r.error)}"
                 rate = f"{len(self.state.read().get('rates') or {}) + 1}"
                 thumbs = [("👍", f"fu:{rate}"), ("👎", f"fd:{rate}")]
+                if r.status == "rejected":  # try again with the reason as feedback
+                    again = f"{len(self.state.read().get('agains') or {}) + 1}"
+                    text += f"\n\nTry again with this feedback: /again {r.id} [what to change]"
+                    rows = [[("Try again with this feedback", f"ag:{again}")], thumbs]
+                    mid = await asyncio.to_thread(tg.send, chat, text, buttons=rows)
+                    self._mark(key, mid, rates={rate: r.id}, agains={again: r.id})
+                    continue
                 if r.status == "done":
                     mid = await asyncio.to_thread(tg.send, chat, text, buttons=[thumbs])
                     self._mark(key, mid, rates={rate: r.id})

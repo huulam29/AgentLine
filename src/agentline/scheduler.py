@@ -31,6 +31,37 @@ from agentline.states import (
 log = logging.getLogger("agentline.scheduler")
 E = ExecStatus
 
+MAX_LIMIT_WAITS = 12  # usage-limit waits per execution before it counts as a failed attempt
+MAX_LIMIT_WAIT_S = 8 * 24 * 3600  # a weekly limit can reset up to 7 days later
+LIMIT_WAIT_SLACK_S = 60.0  # start a minute after the stated reset
+
+
+LIMIT_NOTE = "Waiting for the usage limit to reset"
+
+
+def limit_note(until: float, now: float) -> str:
+    """What a run waiting for a provider's usage limit says, in plain words."""
+    fmt = "%H:%M" if until - now < 20 * 3600 else "%Y-%m-%d %H:%M"
+    return f"{LIMIT_NOTE}. It carries on by itself at {time.strftime(fmt, time.localtime(until))}."
+
+
+def limit_wait_until(execs: list[Execution]) -> float | None:
+    """When a run whose steps are all backing off only for a usage limit carries on, else None.
+    A step that failed for any other reason since its last limit wait doesn't count."""
+    failed = [x for x in execs if x.status == E.FAILED]
+    if not failed:
+        return None
+    for x in failed:
+        until = x.detail.get("limit_until")
+        if until is None or x.next_attempt_at is None or abs(x.next_attempt_at - until) > 1e-6:
+            return None
+    return max(float(x.next_attempt_at or 0) for x in failed)
+
+
+def is_limit_wait(run: Run) -> bool:
+    """The run is only waiting for a usage limit to reset (shown instead of "failed")."""
+    return run.status == RunStatus.FAILED and (run.error or "").startswith(LIMIT_NOTE)
+
 
 @dataclass(frozen=True)
 class Fence:
@@ -177,6 +208,42 @@ class Scheduler:
         self.refresh_run(tx, run.id)
         return status
 
+    def wait_for_limit(
+        self, tx: LedgerTx, ex: Execution, error: str, resume_at: float, *, fence: Fence
+    ) -> ExecStatus:
+        """A provider's usage limit stopped the step: try again after `resume_at` without
+        spending an attempt. Past MAX_LIMIT_WAITS waits, or a reset over MAX_LIMIT_WAIT_S
+        away, it fails like any retryable error."""
+        now = self.clock()
+        waits = int(ex.detail.get("limit_waits") or 0) + 1
+        if waits > MAX_LIMIT_WAITS or resume_at - now > MAX_LIMIT_WAIT_S:
+            return self.fail(tx, ex, error, retryable=True, fence=fence)
+        at = max(now, resume_at) + LIMIT_WAIT_SLACK_S
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(at))
+        self._transition(
+            tx,
+            ex,
+            E.FAILED,
+            fence,
+            error=self.redactor.redact(f"{error} (waiting until {when}, attempt not used)"),
+            next_attempt_at=at,
+            lease_owner=None,
+            detail={**ex.detail, "limit_waits": waits, "limit_until": at},
+        )
+        tx.add_journal(
+            ex.run_id,
+            "limit",
+            limit_note(at, now),
+            execution_id=ex.id,
+            node_id=ex.node_id,
+            iteration=ex.iteration,
+            detail={"until": at},
+            at=now,
+        )
+        log.warning("%s waits for a usage limit until %s", ex.key, when, extra=_log_ctx(ex))
+        self.refresh_run(tx, ex.run_id)
+        return E.FAILED
+
     def needs_review(
         self,
         tx: LedgerTx,
@@ -241,12 +308,15 @@ class Scheduler:
         return False
 
     def reject(self, tx: LedgerTx, exec_id: str, error: str) -> None:
-        """A human rejected a gate: the run goes dead (it can be retried)."""
+        """A human rejected a gate: the gate and the run end `rejected`, a normal outcome and
+        not a failure (it can still be retried, which asks again)."""
         error = self.redactor.redact(error)
         ex = tx.get_execution(exec_id)
         if ex is None or ex.status != E.WAITING:
             raise ValidationError(f"execution {exec_id} is not waiting")
-        self._transition(tx, ex, E.DEAD, Fence(E.WAITING), error=error, finished_at=self.clock())
+        self._transition(
+            tx, ex, E.REJECTED, Fence(E.WAITING), error=error, finished_at=self.clock()
+        )
         self.refresh_run(tx, ex.run_id)
 
     def heartbeat(self, tx: LedgerTx, ex: Execution, lease_ttl: float) -> bool:
@@ -362,6 +432,7 @@ class Scheduler:
                            node_id=ex.node_id, iteration=ex.iteration,
                            detail={"attempt": ex.attempt, "lease_owner": owner},
                            at=self.clock())  # fmt: skip
+            self.refresh_run(tx, ex.run_id)  # pending or waiting for a limit -> running
         return ex
 
     def cancel(self, tx: LedgerTx, run_id: str) -> None:
@@ -374,8 +445,9 @@ class Scheduler:
         tx.update_run(run_id, status=RunStatus.CANCELLED)
 
     def retry_run(self, tx: LedgerTx, run_id: str, node_id: str | None = None) -> int:
-        """Give dead executions (of one node, or all) a fresh set of attempts; a needs-review
-        one of that node is resolved with retry. A for_each node keeps its finished tasks."""
+        """Give dead or rejected executions (of one node, or all) a fresh set of attempts; a
+        needs-review one of that node is resolved with retry. A for_each node keeps its finished
+        tasks."""
         n = 0
         for ex in tx.list_executions(run_id):
             if node_id is not None and ex.node_id != node_id:
@@ -384,12 +456,12 @@ class Scheduler:
                 self.resolve(tx, ex.id, "retry")
                 n += 1
                 continue
-            if ex.status == E.DEAD:
+            if ex.status in (E.DEAD, E.REJECTED):
                 self._transition(
                     tx,
                     ex,
                     E.READY,
-                    Fence(E.DEAD),
+                    Fence(ExecStatus(ex.status)),
                     attempt=1,
                     reclaims=0,
                     next_attempt_at=0.0,
@@ -480,13 +552,22 @@ class Scheduler:
         statuses = [ExecStatus(x.status) for x in execs]
         started = any(x.status not in (E.PENDING, E.READY) or x.attempt > 1 for x in execs)
         status = derive_run_status(statuses, started)
+        until = limit_wait_until(execs) if status == RunStatus.FAILED else None
+        note = limit_note(until, self.clock()) if until is not None else None
+        if status == run.status == RunStatus.FAILED and note != run.error:
+            tx.update_run(run_id, error=note)
         if status != run.status:
-            error = None
+            error = note
             if status == RunStatus.DEAD:
                 dead = [x for x in execs if x.status == E.DEAD]
                 error = "; ".join(f"{x.key}: {x.error}" for x in dead)
+            elif status == RunStatus.REJECTED:  # "Rejected by <who>: <reason>", as said
+                error = "; ".join(str(x.error) for x in execs if x.status == E.REJECTED)
             tx.update_run(run_id, status=status, error=error)
-            log.info("run %s: %s -> %s", run_id, run.status, status, extra={"run_id": run_id})
+            why = f" ({note})" if note else ""
+            log.info(
+                "run %s: %s -> %s%s", run_id, run.status, status, why, extra={"run_id": run_id}
+            )
         return status
 
     def _run(self, tx: LedgerTx, run_id: str) -> Run:

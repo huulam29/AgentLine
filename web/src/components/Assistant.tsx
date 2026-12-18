@@ -2,6 +2,7 @@
 // proposing cards the user applies; each applies through the same API as its GUI page
 // (lib/assistant.ts applyAction). Key values are typed into a password field here and go
 // straight to /api/secrets, never to the model.
+import { harnessTitle } from "../lib/words";
 import { Icon } from "./Icon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TokenDialog } from "./settings/PeoplePage";
@@ -13,6 +14,8 @@ import { isMacApp, nativeCall } from "../lib/native";
 import { useAppInfo } from "../lib/appinfo";
 import { restartEngine } from "../lib/engine";
 import { exportReports } from "./AppReports";
+import { backupNow } from "./BackupNow";
+import { restoreFromBackup } from "./RestoreBackup";
 import {
   actionDetails,
   actionTitle,
@@ -47,6 +50,7 @@ import type { NodeTypes } from "../types";
 import { ChatHistory } from "./ChatHistory";
 import { PanelHeader } from "./Chrome";
 import { DiffView } from "./DiffView";
+import { Markdown } from "./Markdown";
 
 function storage(): Storage | null {
   try {
@@ -57,10 +61,10 @@ function storage(): Storage | null {
 }
 
 const STARTERS = [
-  "Set up what I need to run pipelines",
-  "Build a full dev cycle pipeline: plan, implement, review, deploy",
-  "Import the MCP servers I already use",
+  "Make a pipeline that summarizes my notes each morning",
   "What needs my attention?",
+  "Set up what I need to run pipelines",
+  "Build a dev cycle pipeline: plan, implement, review",
 ];
 
 /** The API calls the cards use (the same ones the GUI pages use; triage cards elsewhere too). */
@@ -90,6 +94,9 @@ export const deps: ApplyDeps = {
   setPipelinesDir: api.setPipelinesDir,
   reveal: api.reveal,
   exportReports,
+  backup: backupNow,
+  restoreBackup: restoreFromBackup,
+  startInfo: api.startInfo,
   incidentSeen: api.incidentSeen,
   assistantApply: api.assistantApply,
   exportPipeline: async (name) => {
@@ -104,6 +111,7 @@ export const deps: ApplyDeps = {
   startRun: api.startRun,
   sendRunMessage: api.sendRunMessage,
   retryRun: api.retryRun,
+  tryAgain: api.tryAgain,
   approve: api.approve,
   reject: api.reject,
   updateIssue: api.updateIssue,
@@ -367,7 +375,7 @@ export function Assistant({
       ]);
     } catch (e) {
       if ((e as Error).name === "AbortError") {
-        setError("Cancelled. The harness was stopped; send another message when ready.");
+        setError("Cancelled. The AI tool was stopped; send another message when ready.");
       } else {
         setError(e instanceof ApiError ? e.message : String(e));
       }
@@ -434,17 +442,17 @@ export function Assistant({
       <div className="assistant-bar">
         <div className="assistant-pickers">
           <label className="small muted">
-            Harness{" "}
+            AI tool{" "}
             <select
               value={harness}
               onChange={(e) => (e.target.value === ADD_HARNESS ? setAdding(true) : pickHarness(e.target.value))}
-              aria-label="Chat harness"
+              aria-label="AI tool the Chat uses"
             >
-              <option value="">default: {saved?.harness ?? "…"}</option>
-              {harness && !harnesses.includes(harness) && <option value={harness}>{harness} (not set up)</option>}
+              <option value="">default: {saved?.harness ? harnessTitle(saved.harness) : "…"}</option>
+              {harness && !harnesses.includes(harness) && <option value={harness}>{harnessTitle(harness)} (not set up)</option>}
               {harnesses.map((n) => (
                 <option key={n} value={n}>
-                  {n}
+                  {harnessTitle(n)}
                 </option>
               ))}
               <AddHarnessOption presets={types?.ai?.presets} />
@@ -500,10 +508,9 @@ export function Assistant({
             {!messages.length && (
               <div className="assistant-empty">
                 <p className="muted">
-                  I can do what the app does: set up harnesses, models, keys, MCP
-                  servers, skills and chat apps; build, change, dry run, import or
-                  restore pipelines; start runs, retry them and answer gates; update
-                  problems and the budget. Changes show up as cards for you to apply.
+                  Ask me to build a pipeline, start a run, or fix a problem. I can also
+                  set things up for you, like AI models and chat apps. Anything I change
+                  shows up as a card for you to apply first.
                   {open ? (
                     <>
                       {" "}
@@ -525,7 +532,11 @@ export function Assistant({
             )}
             {messages.map((m, mi) => (
               <div key={mi} className={`msg msg-${m.role}`}>
-                <div className="msg-text">{m.content || (m.reply ? "" : "…")}</div>
+                {m.role === "assistant" && m.content ? (
+                  <Markdown className="msg-text msg-md" text={m.content} />
+                ) : (
+                  <div className="msg-text">{m.content || (m.reply ? "" : "…")}</div>
+                )}
                 {m.attachments && m.attachments.length > 0 && (
                   <div className="msg-images">
                     {m.attachments.map((id) => (
@@ -785,8 +796,8 @@ export function ActionCard({
           type="password"
           autoComplete="off"
           value={value}
-          placeholder="paste the key"
-          aria-label={`value for ${"name" in a ? a.name : "the key"}`}
+          placeholder={a.type === "setup_fix" ? undefined : "paste the key"}
+          aria-label={a.type === "setup_fix" ? (a.label ?? a.name) : `value for ${"name" in a ? a.name : "the key"}`}
           onChange={(e) => setValue(e.target.value)}
         />
       )}
@@ -799,11 +810,19 @@ export function ActionCard({
           onChange={(e) => setValue(e.target.value)}
         />
       )}
+      {!done && input === "text" && a.type === "setup_fix" && (
+        <input
+          value={value}
+          placeholder={a.placeholder}
+          aria-label={a.label ?? a.name}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      )}
       {!done && input === "file" && (
         <input
           type="file"
           accept=".zip,application/zip"
-          aria-label="pipeline bundle to import"
+          aria-label={a.type === "restore_backup" ? "backup to restore" : "pipeline bundle to import"}
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
       )}
@@ -813,7 +832,7 @@ export function ActionCard({
           disabled={
             state === "applying" ||
             native ||
-            ((input === "secret" || input === "path") && !value.trim()) ||
+            ((input === "secret" || input === "path" || input === "text") && !value.trim()) ||
             (input === "file" && !file) ||
             (invalid && a.type !== "pipeline")
           }
@@ -823,7 +842,7 @@ export function ActionCard({
               : undefined
           }
           onClick={() => {
-            onApply(input === "secret" || input === "path" ? { value } : input === "file" && file ? { file } : {});
+            onApply(input === "secret" || input === "path" || input === "text" ? { value } : input === "file" && file ? { file } : {});
             if (input === "secret") setValue("");
           }}
         >

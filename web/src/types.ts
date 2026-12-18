@@ -18,6 +18,43 @@ export interface StartInfo {
   input: StartInput;
   template: Record<string, unknown> | null;
   fields: string[];
+  /** what this computer still needs before a run can start (agentline.preflight) */
+  setup?: PreflightStatus;
+}
+
+/** One thing to set up on this computer before a pipeline can run (src/agentline/preflight.py). */
+export interface PreflightIssue {
+  /** the step; null: the pipeline's defaults */
+  node: string | null;
+  kind: "harness" | "program" | "model" | "key" | "mcp" | "integration" | string;
+  message: string;
+  fix: string;
+  /** the machine-readable fix behind the Fix button (preflight.py's module docstring) */
+  action?: SetupAction | null;
+}
+
+/** One value a Fix form asks for (preflight.field): a plain label first, the name second. */
+export interface SetupField {
+  name: string;
+  label: string;
+  secret: boolean;
+  placeholder?: string;
+  help?: string;
+  link?: string;
+}
+
+export type SetupAction =
+  | { kind: "secret"; title: string; fields: SetupField[]; test?: "jira" | "github" }
+  | { kind: "ai_tool"; harness: string; label: string }
+  | { kind: "sign_in"; provider: string; label: string; command: string }
+  | { kind: "install"; harness: string; label: string }
+  | { kind: "settings"; tab: string; label: string }
+  | { kind: "editor"; node: string | null; label: string; field?: string }
+  | { kind: "check"; label: string };
+
+export interface PreflightStatus {
+  status: "ready" | "needs_setup";
+  issues: PreflightIssue[];
 }
 
 /** A proposed run action on a gatekeeper message; it runs only after a Confirm. */
@@ -82,6 +119,8 @@ export interface Model {
   nodes: ModelNode[];
   edges: ModelEdge[];
   issues: Issue[];
+  /** this computer's preflight; null when not checked or the file doesn't parse */
+  setup?: PreflightStatus | null;
 }
 
 export interface PipelineSummary {
@@ -90,6 +129,7 @@ export interface PipelineSummary {
   pipeline: string | null;
   nodes: number;
   issues: number;
+  setup?: PreflightStatus | null;
 }
 
 export interface FieldSpec {
@@ -192,6 +232,9 @@ export interface AiSummary {
   /** CLI harnesses that aren't set up yet ("+ Add a harness…") */
   presets?: HarnessPreset[];
   compatible_models: Record<string, string[]>; // usable models only (source ready)
+  /** What a step naming no harness and no model runs on: the AI tool picked in setup, else builtin. */
+  default_harness?: string;
+  default_model?: string | null;
   removed_builtins?: string[];
 }
 
@@ -253,6 +296,8 @@ export interface TestedModel {
   id: string;
   name: string;
   free: boolean;
+  /** a built-in pick for this source (reliable, low-cost); listed first */
+  recommended?: boolean;
   context_length: number | null;
 }
 
@@ -292,6 +337,8 @@ export interface Run {
   created_at: number;
   updated_at: number;
   terminal: boolean;
+  /** Only waiting for a provider's usage limit to reset; `error` says until when. */
+  limit_wait?: boolean;
 }
 
 export interface Execution {
@@ -300,6 +347,7 @@ export interface Execution {
   iteration: number;
   key: string;
   status: string;
+  limit_wait?: boolean;
   attempt: number;
   reclaims: number;
   cost_usd: number;

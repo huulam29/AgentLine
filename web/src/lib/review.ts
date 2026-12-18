@@ -134,8 +134,9 @@ export interface Adoption {
 
 /** The `<Status>` to show for a review: a status for its tone and the word to print. */
 export function reviewStatus(
-  r: Pick<ReviewRecord, "status" | "keep" | "actions"> & Partial<Pick<ReviewRecord, "adopted" | "lesson_added">>,
+  r: Pick<ReviewRecord, "status" | "keep" | "actions"> & Partial<Pick<ReviewRecord, "adopted" | "lesson_added">> & { queued?: boolean },
 ): { s: string; word: string } {
+  if (r.status === "running" && r.queued) return { s: "pending", word: "Review queued" };
   if (r.status === "running") return { s: "running", word: "Reviewing" };
   if (r.status === "failed") return { s: "failed", word: "Review failed" };
   if (r.status === "skipped") return { s: "skipped", word: "Review skipped" };
@@ -248,5 +249,5 @@ export function reviewReply(r: ReviewRecord): ChatReply {
 
 /** Whether the run view offers "Review" for a run status. */
 export function canReview(status: string | undefined): boolean {
-  return status === "done" || status === "dead";
+  return status === "done" || status === "dead" || status === "rejected";
 }

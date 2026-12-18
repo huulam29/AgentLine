@@ -16,7 +16,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-MARKER_FILE = "engine.run.json"
+from agentline import paths
+
+MARKER_FILE = paths.RUN_MARKER
 KIND = "engine_unclean_exit"
 
 

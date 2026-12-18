@@ -8,7 +8,18 @@ from agentline.results import Route, Wait
 from agentline.states import ExecStatus, RunStatus
 from agentline.worker import Worker
 
-__version__ = "0.1.0.dev0"
+
+def _installed_version() -> str:
+    """The version pyproject.toml gave the installed package (one place to change it)."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("agentline")
+    except PackageNotFoundError:
+        return "0+unknown"
+
+
+__version__ = _installed_version()
 
 __all__ = [
     "Advice",

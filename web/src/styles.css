@@ -341,6 +341,9 @@ a.button-link:hover {
 .st-skip {
   color: var(--status-skipped);
 }
+.st-stop {
+  color: var(--status-stopped);
+}
 .st-run .icon {
   animation: spin calc(var(--dur-sweep) / 2) linear infinite; /* only while running */
 }
@@ -1222,6 +1225,9 @@ textarea.yaml {
 .pnode.run-skip {
   opacity: 0.4;
 }
+.pnode.run-stop {
+  border-color: var(--border-strong);
+}
 .pnode.status-not-started .pnode-status .st {
   color: var(--text-disabled);
 }
@@ -2040,6 +2046,13 @@ button.chat-history-section {
 }
 .problem-detail {
   overflow: auto;
+}
+.problem-summary {
+  font-size: var(--fs-md);
+  margin: var(--space-2) 0;
+}
+.problem-technical {
+  margin: var(--space-2) 0;
 }
 .issue-open {
   color: var(--status-failed);
@@ -3134,6 +3147,11 @@ button.ri-main:active:not(:disabled) {
 .feedback-head > span:first-child {
   flex: 1;
 }
+.thumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 .thumb[aria-pressed="true"] {
   background: var(--surface-raised);
   border-color: var(--accent-action);
@@ -3313,4 +3331,624 @@ button.ri-main:active:not(:disabled) {
   margin: var(--space-3) 0;
   word-break: break-all;
   user-select: all;
+}
+
+/* ------------------------------------------------- phase 56: start form, result, gates */
+.start-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.start-fields .field.check {
+  flex-direction: row;
+}
+
+/* Markdown (components/Markdown.tsx): Chat replies and run results */
+.md {
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.msg-text.msg-md {
+  white-space: normal;
+}
+.md > :first-child {
+  margin-top: 0;
+}
+.md > :last-child {
+  margin-bottom: 0;
+}
+.md p,
+.md ul,
+.md ol,
+.md blockquote,
+.md pre {
+  margin: 0 0 var(--space-2);
+}
+.md ul,
+.md ol {
+  padding-left: var(--space-5);
+}
+.md li + li {
+  margin-top: var(--space-0-5);
+}
+.md li.md-depth-1 {
+  margin-left: var(--space-4);
+}
+.md li.md-depth-2 {
+  margin-left: var(--space-8);
+}
+.md li.md-depth-3 {
+  margin-left: var(--space-12);
+}
+.md h4,
+.md h5 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--fs-base);
+  font-weight: 600;
+}
+.md h4 {
+  font-size: var(--fs-md);
+}
+.md code {
+  background: var(--surface-page);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-chip);
+  padding: 0 var(--space-1);
+}
+.md pre.md-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: var(--size-pre-max);
+  overflow: auto;
+  background: var(--surface-page);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-1-5) var(--space-2);
+}
+.md pre.md-code code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.md blockquote {
+  border-left: var(--border-width-strong) solid var(--border-strong);
+  padding-left: var(--space-2-5);
+  color: var(--text-secondary);
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--border-hairline);
+  margin: var(--space-3) 0;
+}
+
+/* run names: "<pipeline> #<n>" first, the id second */
+.toolbar .run-name {
+  font-weight: 600;
+  font-size: var(--fs-md);
+}
+.list-item .run-name {
+  display: block;
+  font-weight: 500;
+}
+/* a long run id or status word must not run into its neighbour */
+.list-item > .grow {
+  min-width: 0;
+}
+.list-item > .grow > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-item > .small.muted {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* a run's Result (components/RunResult.tsx) */
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.result .row button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.result p {
+  margin: 0;
+}
+.result-failed h3 {
+  color: var(--status-failed);
+}
+.result details pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: var(--size-pre-max);
+  overflow: auto;
+  background: var(--surface-page);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-1-5) var(--space-2);
+}
+.result-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.result-part h4 {
+  margin: 0;
+}
+.result-fields {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.result-field dt {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-0-5);
+}
+.result-field dd {
+  margin: 0;
+}
+.result-list {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+.result-list li + li {
+  margin-top: var(--space-1);
+}
+
+/* a waiting gate: its question with Approve / Reject (banner in the run view, node panel) */
+.gate-decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.gate-decision.banner::before {
+  display: none;
+}
+.node-run-head + .gate-decision,
+.panel > .gate-decision {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-2-5);
+  margin: var(--space-2) 0;
+}
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+.gate-head .icon {
+  color: var(--status-attention);
+}
+.gate-decision .row input {
+  min-width: 0;
+}
+.gate-decision .gate-comment {
+  flex: 1;
+}
+
+/* ---- phase 66: Pipelines home, template gallery, More menu, empty states ----------------- */
+.home {
+  width: 100%;
+  max-width: var(--size-home);
+  margin: 0 auto;
+}
+.home-intro h1 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--fs-xl);
+}
+.home-intro p {
+  margin: 0;
+  max-width: var(--size-form);
+}
+.home-grid,
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--size-home-card), 1fr));
+  gap: var(--space-3);
+}
+.home-card {
+  justify-content: space-between;
+}
+.home-card-title {
+  font-weight: 600;
+  font-size: var(--fs-md);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.home-card-title:hover {
+  color: var(--accent-action);
+}
+.home-card-desc {
+  margin: 0;
+  flex: 1;
+}
+.home-card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.home-last-run {
+  color: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.home-last-run:hover .muted {
+  color: var(--text-primary);
+}
+.template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-1-5);
+  white-space: normal;
+  text-align: left;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--border-hairline);
+  background: var(--decor-ticks), var(--surface-panel);
+  color: var(--text-primary);
+}
+.template-card:hover:not(:disabled) {
+  border-color: var(--accent-action);
+}
+.template-card.starter {
+  border-color: var(--accent-action);
+}
+.template-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.template-desc {
+  color: var(--text-secondary);
+  flex: 1;
+}
+.template-needs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--status-attention);
+}
+.template-needs.ok {
+  color: var(--status-done);
+}
+.template-name p {
+  margin: 0 0 var(--space-2);
+}
+.more-menu {
+  position: relative;
+  flex: none;
+  /* sits right after the nav links, at their spacing, not the top bar's */
+  margin-left: calc(var(--space-6) * -1 + var(--space-0-5));
+}
+.more-toggle {
+  border-color: transparent;
+  color: var(--text-secondary);
+  padding: var(--space-1-5) var(--space-2-5);
+}
+.more-toggle:hover:not(:disabled),
+.more-toggle[aria-expanded="true"] {
+  color: var(--text-primary);
+  background: var(--surface-panel);
+}
+.more-toggle.on {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  box-shadow: inset 0 calc(var(--border-width-strong) * -1) 0 var(--accent-action);
+}
+.more-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 40;
+  width: var(--size-add-menu);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+  padding: var(--space-1);
+}
+.more-list a {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.more-list a.on {
+  background: var(--surface-panel);
+}
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  max-width: var(--size-form);
+}
+.empty-state h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+.empty-state p {
+  margin: 0;
+}
+.setup-done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+/* Settings > General > Backup: Back up now and Restore from backup side by side, notes below */
+.backup .row {
+  flex-wrap: wrap;
+}
+.backup .row > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* Preflight: what this computer still needs before a pipeline can run (components/Preflight.tsx) */
+.preflight {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.preflight-lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.preflight-list {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.preflight-msg {
+  display: block;
+}
+.preflight-fix {
+  display: block;
+  color: var(--status-attention);
+  font-size: var(--fs-sm);
+}
+.preflight-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.preflight-item > .row {
+  margin-top: var(--space-0-5);
+}
+.preflight-fixbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-panel);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-control);
+}
+.preflight-fixbox .field {
+  margin: 0;
+}
+/* the test / save message: its line is kept even when empty, so the form doesn't move under
+   the pointer as messages come and go (phase 72) */
+.preflight-msg-line {
+  min-height: calc(var(--fs-sm) * var(--lh-body) * 2);
+  margin: 0;
+}
+.preflight-fixbox .field .help {
+  min-height: calc(var(--fs-sm) * var(--lh-body) * 2);
+}
+.preflight-cmd code {
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-page);
+  border-radius: var(--radius-chip);
+  overflow-wrap: anywhere;
+}
+.preflight-badge {
+  position: relative;
+}
+.preflight-pop {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 20;
+  width: min(var(--size-key-form), calc(100vw - var(--space-8)));
+  max-height: calc(100vh - var(--size-topbar) - var(--space-12));
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--surface-raised);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+}
+
+/* ---- phase 70 ------------------------------------------------------------------------------ */
+/* a rejected run: a person's decision, told neutrally (icon + words, no failure colors) */
+.banner-neutral {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+.banner-rejected {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.try-again {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  width: 100%;
+  max-width: 60ch;
+}
+.banner-neutral .icon,
+.result-rejected h3 .icon {
+  color: var(--status-stopped);
+}
+.result-rejected h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* the output a waiting gate asks about, in full; long output folds to a few lines */
+.gate-output {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-panel);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  max-width: var(--size-form-wide);
+}
+.gate-output-body {
+  width: 100%;
+}
+.gate-output.folded .gate-output-body {
+  max-height: var(--size-gate-fold);
+  overflow: hidden;
+  -webkit-mask: linear-gradient(var(--mask-solid) 60%, transparent);
+  mask: linear-gradient(var(--mask-solid) 60%, transparent);
+}
+
+/* confirmations after an action (components/Toasts.tsx) */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-4);
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(var(--size-toast), calc(100% - var(--space-8)));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-float);
+}
+.toast-done .icon {
+  color: var(--status-done);
+}
+.toast-neutral .icon {
+  color: var(--status-stopped);
+}
+.toast-error .icon {
+  color: var(--status-failed);
+}
+
+/* Approvals: the pipeline and what is asked lead; the run id is a detail */
+.approvals .card.approval {
+  max-width: var(--size-form-wide);
+}
+.approval-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.approval-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.approval-head .icon {
+  color: var(--status-attention);
+}
+.approval-summary {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.approval-meta {
+  margin: 0;
+}
+.approval-meta a {
+  color: var(--text-secondary);
+}
+.approval-history {
+  max-width: var(--size-form-wide);
+}
+.approval-history h3 {
+  font-size: var(--fs-base);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.approval-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.approval-history li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1-5) 0;
+  border-bottom: var(--border-width) solid var(--border-hairline);
+}
+
+/* editor: plain labels, the engine's own field names only under Advanced */
+.field-key {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--text-secondary);
+  margin-left: var(--space-1-5);
+}
+
+/* the top bar at narrow widths: one Menu button with every page instead of the links */
+.nav-compact {
+  display: none;
+}
+.top .more-menu.nav-compact {
+  margin-left: 0;
+}
+@media (max-width: 640px) {
+  .top nav,
+  .top .nav-more {
+    display: none;
+  }
+  .nav-compact {
+    display: block;
+  }
+  .top .logo {
+    font-size: 0;
+    gap: 0;
+  }
+  .palette-toggle kbd {
+    display: none;
+  }
+}
+
+/* run view: metrics and the step table fold under one line (the Result leads) */
+.run-more > summary {
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.run-more[open] > summary {
+  color: var(--text-primary);
+}
+.card.approval > button.link {
+  align-self: flex-start;
 }

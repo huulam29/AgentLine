@@ -28,6 +28,7 @@ from pydantic import BaseModel
 
 from agentline import lessons as lib
 from agentline import review as rv
+from agentline.api.triage import interactive
 from agentline.errors import ValidationError
 
 
@@ -62,7 +63,9 @@ def _flow_of(files: Any, path: Path) -> str:
     return ""
 
 
-def create_reviews_router(app: Any, files: Any, store: rv.ReviewStore | None = None) -> APIRouter:
+def create_reviews_router(
+    app: Any, files: Any, store: rv.ReviewStore | None = None, runner: Any = None
+) -> APIRouter:
     router = APIRouter()
     store = store or rv.ReviewStore()
 
@@ -74,7 +77,12 @@ def create_reviews_router(app: Any, files: Any, store: rv.ReviewStore | None = N
 
     @router.get("/reviews")
     def list_reviews(run: str | None = None, flow: str | None = None) -> dict[str, Any]:
-        return {"records": store.list(run, flow), "config": rv.config(files.config)}
+        conf = rv.config(files.config)
+        from agentline import jobs
+
+        if not jobs.reviews_on(files.config):  # [background] reviews (phase 65) decides first
+            conf = {**conf, "auto": "off"}
+        return {"records": store.list(run, flow), "config": conf}
 
     @router.get("/reviews/{rid}")
     def get_review(rid: str) -> dict[str, Any]:
@@ -82,8 +90,14 @@ def create_reviews_router(app: Any, files: Any, store: rv.ReviewStore | None = N
 
     @router.post("/reviews")
     async def run_review(body: ReviewBody) -> dict[str, Any]:
+        async def go(ctx: Any = None) -> dict[str, Any]:
+            rec = await rv.review(app, files, body.run, store=store, manual=True, force=True)
+            if ctx is not None:
+                ctx.cost = float(rec.get("cost_usd") or 0.0)
+            return rec
+
         try:
-            return await rv.review(app, files, body.run, store=store, manual=True, force=True)
+            return await (go() if runner is None else interactive(runner, "review", body.run, go))
         except KeyError:
             raise HTTPException(404, f"no run {body.run}") from None
 
@@ -92,8 +106,17 @@ def create_reviews_router(app: Any, files: Any, store: rv.ReviewStore | None = N
         from agentline import probe
 
         get(rid)
+
+        async def go(ctx: Any = None) -> dict[str, Any]:
+            p = await probe.probe(app, files, rid, body.index, store=store, force=True)
+            if ctx is not None:
+                ctx.cost = float(p.get("cost_usd") or 0.0)
+            return p
+
         try:
-            return await probe.probe(app, files, rid, body.index, store=store, force=True)
+            if runner is None:
+                return await go()
+            return await interactive(runner, "probe", f"{rid}#{body.index}", go)
         except KeyError:
             raise HTTPException(404, f"no proposal {body.index} in review {rid}") from None
 

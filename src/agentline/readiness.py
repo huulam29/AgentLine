@@ -43,7 +43,7 @@ def server_up(base_url: str | None) -> bool:
 def claude_bin(cfg: Config | None) -> dict[str, Any]:
     """Where the claude-code harness's CLI is (`path` None when it isn't installed / on PATH)."""
     profile = ai.harnesses(cfg).get("claude-code")
-    binary = (profile.bin if profile else None) or "claude"
+    binary = ai.program_of(profile, ai.KINDS["claude-code"]) or "claude"
     return {"bin": binary, "path": shutil.which(binary)}
 
 

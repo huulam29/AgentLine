@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.people")
@@ -35,8 +36,7 @@ RESERVED = frozenset({"shared-token", "local"})
 
 
 def people_path() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home.expanduser() / "people.json"
+    return paths.people_file()
 
 
 def token_hash(token: str) -> str:

@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from agentline import paths
 from agentline.errors import ValidationError
 
 ARCHIVE_DAYS = 7
@@ -31,8 +32,7 @@ _ID = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
 
 def conversations_dir() -> Path:
-    home = Path(os.environ.get("AGENTLINE_HOME") or Path.home() / ".agentline")
-    return home / "assistant" / "conversations"
+    return paths.conversations_dir()
 
 
 def valid_id(conv_id: str) -> bool:

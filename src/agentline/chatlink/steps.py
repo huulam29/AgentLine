@@ -52,7 +52,7 @@ def send_linked(text: str) -> Any:
             raise RuntimeError(f"{p.title}: {e}") from None  # retried like any outage
     if not sent:
         why = f" (keys missing for {', '.join(missing)})" if missing else ""
-        raise PermanentError("chat.send: no chat is linked yet (Settings > Chat)" + why)
+        raise PermanentError("chat.send: no chat is linked yet (Settings > Chat apps)" + why)
     return sent[0]
 
 

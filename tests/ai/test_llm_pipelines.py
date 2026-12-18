@@ -120,6 +120,7 @@ def build(base: str, tmp_path: Path, plan_model: str = "") -> tuple[App, Any]:
     return app, spec
 
 
+@pytest.mark.cli_harnesses
 def test_defaults_and_llm_router_on_openrouter(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -144,6 +145,7 @@ def test_defaults_and_llm_router_on_openrouter(
     assert summarize.detail["model"]["name"] == "cheap"
 
 
+@pytest.mark.cli_harnesses
 def test_llm_router_repairs_then_falls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -165,16 +167,22 @@ def test_defaults_are_a_pair() -> None:
     assert choose(None, "fast", "llm", "cheap") == ("llm", "fast")
 
 
-def test_claude_code_with_openrouter_model_is_a_validation_error(tmp_path: Path) -> None:
+@pytest.mark.cli_harnesses
+def test_claude_code_with_openrouter_model_is_a_setup_problem(tmp_path: Path) -> None:
     cfg = config("https://or.test/v1")
     spec = parse_spec(PIPELINE.format(plan_model="model: cheap"))
-    issues = [str(i) for i in validate_spec(spec, default_registry(cfg), cfg)]
+    assert validate_spec(spec, default_registry(cfg), cfg) == []  # valid: a setup problem
+    issues = [str(i) for i in validate_spec(spec, default_registry(cfg), cfg, readiness=True)]
     assert any(
         "nodes.plan" in i and "Claude Code uses Anthropic models only" in i and ":12:" in i
         for i in issues
     ), issues
     ok = parse_spec(PIPELINE.format(plan_model="model: opus"))
-    assert validate_spec(ok, default_registry(cfg), cfg) == []
+    assert not [
+        i
+        for i in validate_spec(ok, default_registry(cfg), cfg, readiness=True)
+        if "Anthropic models only" in i.message
+    ]
 
 
 def test_spec_errors_for_agent_fields() -> None:

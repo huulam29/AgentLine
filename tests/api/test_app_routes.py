@@ -94,6 +94,9 @@ def test_app_info(client: TestClient, pdir: Path, monkeypatch: pytest.MonkeyPatc
     assert info["mac_app"] is False and info["local"] is True and info["token_required"] is False
     assert info["can_reveal"] is True
     assert info["can_restart"] is False  # no serve loop behind this server
+    pyproject = Path(__file__).parents[2] / "pyproject.toml"
+    project = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]
+    assert info["version"] == project["version"]
     assert client.get("/api/app/info", headers=FWD).json()["local"] is False
     monkeypatch.setenv("AGENTLINE_PARENT_PID", "1")
     assert client.get("/api/app/info").json()["mac_app"] is True
@@ -192,7 +195,7 @@ def test_set_pipelines_folder_refuses_bad_paths_and_seeds_empty(
     empty = tmp_path / "empty"
     empty.mkdir()
     r = client.put("/api/app/pipelines-dir", json={"path": str(empty)}).json()
-    assert r["seeded"] is True and (empty / "ticket-to-eod" / "pipeline.yaml").exists()
+    assert r["seeded"] is True and (empty / "summarize-and-approve" / "pipeline.yaml").exists()
 
 
 def test_pipelines_from_the_command_line_get_a_note(client: TestClient, tmp_path: Path) -> None:

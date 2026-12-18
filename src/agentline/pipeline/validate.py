@@ -4,12 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from agentline.agents import choose, resolve
 from agentline.config import Config
-from agentline.errors import ValidationError
 from agentline.graph import DEFAULT_WHEN, EdgeDef, Graph, NodeDef, parse_input
 from agentline.pipeline.spec import Issue, NodeSpec, PipelineSpec, SpecError
-from agentline.pipeline.template import references, value_references
+from agentline.pipeline.template import each_references, references, value_references
 from agentline.registry import Registry
 
 BUILTIN_REFS = {"payload", "run", "node", "pipeline"}
@@ -36,11 +34,16 @@ def skeleton(spec: PipelineSpec) -> Graph:
 
 class _Validator:
     def __init__(
-        self, spec: PipelineSpec, registry: Registry | None, config: Config | None
+        self,
+        spec: PipelineSpec,
+        registry: Registry | None,
+        config: Config | None,
+        readiness: bool = False,
     ) -> None:
         self.spec = spec
         self.registry = registry
         self.config = config
+        self.readiness = readiness
         self.issues: list[Issue] = []
         self.file = str(spec.path) if spec.path else None
 
@@ -78,13 +81,23 @@ class _Validator:
         if not self.issues:
             self.data_flow(g)
             self.loop_bodies(g)
-        self.defaults()
         for n in spec.nodes.values():
             self.node(n, g)
             self.ai_choice(n)
         self.gates(g)
         self.trigger()
+        if self.readiness:
+            self.setup()
         return self.issues
+
+    def setup(self) -> None:
+        """This computer's setup (agentline.preflight), as issues: only with `readiness`."""
+        from agentline.preflight import check
+
+        for i in check(self.spec, self.config, self.registry):
+            path = f"nodes.{i.node}" if i.node else "defaults"
+            line = self.node_line(i.node) if i.node else self.spec.defaults.line
+            self.add(path, i.detail or i.message, line, i.fix)
 
     def trigger(self) -> None:
         t = self.spec.trigger
@@ -303,68 +316,23 @@ class _Validator:
                         )
 
     # -- per node -------------------------------------------------------------------------
-    def defaults(self) -> None:
-        d = self.spec.defaults
-        if d.harness is None and d.model is None:
-            return
-        try:
-            resolve(d.harness, d.model, self.config)
-        except ValidationError as e:
-            self.add("defaults", str(e), d.line, "pick from Settings → Harnesses / Models")
-
-    def mcp(self, n: NodeSpec, p: str, kind: str) -> None:
-        from agentline.mcp import MCP_KINDS
-
-        known = self.config.mcp if self.config else {}
-        missing = [m for m in n.mcp if m not in known]
-        if missing:
-            self.add(
-                f"{p}.mcp",
-                f"unknown MCP server(s) {', '.join(missing)}",
-                n.line,
-                "add them under Settings → MCP"
-                + (f" (known: {', '.join(sorted(known))})" if known else ""),
-            )
-        if kind not in MCP_KINDS:
-            self.add(
-                f"{p}.mcp",
-                f"harness kind {kind!r} can't use MCP servers ({', '.join(MCP_KINDS)} can)",
-                n.line,
-            )
-
     def ai_choice(self, n: NodeSpec) -> None:
-        """The node's harness + model exist and fit together (Claude Code: Anthropic only)."""
+        """Structure of an LLM router's choice. Whether a node's harness and model are set up
+        on this computer is not validity: that is agentline.preflight (phase 64)."""
         p = f"nodes.{n.id}"
         d = self.spec.defaults
-        try:
-            if (n.type == "agent" and not n.runner) or n.type == "chat":
-                res = resolve(*choose(n.harness, n.model, d.harness, d.model), self.config)
-                if n.mcp:
-                    self.mcp(n, p, res.harness.kind)
-                if self.registry is not None and res.runner not in self.registry.runners:
-                    self.add(
-                        p,
-                        f"harness {res.harness.name!r} needs runner {res.runner!r},"
-                        " which isn't registered",
-                        n.line,
-                    )
-            elif n.type == "router" and n.router_mode == "llm":
-                if not (n.model or d.model):
-                    self.add(
-                        p,
-                        "llm router has no model",
-                        n.line,
-                        "set model: on the router or defaults: { model: ... }",
-                    )
-                    return
-                resolve("llm", n.model or d.model, self.config)
-                labels = [e.when for e in self.spec.edges if e.src == n.id and e.when]
-                if not [x for x in labels if x != "default"]:
-                    self.add(
-                        p, "llm router needs out-edges with 'when' labels to choose from", n.line
-                    )
-        except ValidationError as e:
-            self.add(p, str(e), n.line, "pick from Settings → Harnesses / Models")
+        if n.type == "router" and n.router_mode == "llm":
+            if not (n.model or d.model):
+                self.add(
+                    p,
+                    "llm router has no model",
+                    n.line,
+                    "set model: on the router or defaults: { model: ... }",
+                )
+                return
+            labels = [e.when for e in self.spec.edges if e.src == n.id and e.when]
+            if not [x for x in labels if x != "default"]:
+                self.add(p, "llm router needs out-edges with 'when' labels to choose from", n.line)
 
     def skills(self, n: NodeSpec, p: str) -> None:
         """Skill names are checked against the local library once it has been fetched (before
@@ -391,16 +359,34 @@ class _Validator:
     def node(self, n: NodeSpec, g: Graph) -> None:
         p = f"nodes.{n.id}"
         available = {parse_input(x)[0] for x in n.inputs} | BUILTIN_REFS
+        declared = {parse_input(x)[0] for x in n.inputs}
+        texts_each = [n.prompt or "", *_strings(n.params)]
+        each_refs = set().union(*(each_references(t) for t in texts_each))
+        uses_each = "each" in set().union(*(references(t) for t in texts_each))
+        if uses_each and not n.for_each:
+            self.add(p, "each.<input> only works in a step with for_each", n.line,
+                     "add for_each, or read the whole input instead")  # fmt: skip
+        for name in sorted(each_refs - declared):
+            self.add(p, f"each.{name} reads {name!r}, which isn't a declared input", n.line,
+                     f"add {name!r} to 'in'")  # fmt: skip
         if n.for_each:
-            available |= {"item", "item_index"}
+            available |= {"item", "item_index", "each"}
             source = n.for_each.split(".")[0]
-            if source not in available - {"item", "item_index"}:
+            if source not in available - {"item", "item_index", "each"}:
                 self.add(
                     f"{p}.for_each",
                     f"for_each reads {source!r}, which isn't a declared input",
                     n.line,
                     f"add {source!r} to 'in'",
                 )
+        if n.rerun:
+            source = n.rerun.split(".")[0]
+            if not n.for_each:
+                self.add(f"{p}.rerun", "rerun needs for_each", n.line,
+                         "add for_each, or remove rerun")  # fmt: skip
+            elif source not in available - {"item", "item_index", "each"}:
+                self.add(f"{p}.rerun", f"rerun reads {source!r}, which isn't a declared input",
+                         n.line, f"add {source!r}? to 'in'")  # fmt: skip
         refs: set[str] = set(value_references(n.params))
         if n.prompt:
             refs |= references(n.prompt)
@@ -418,7 +404,7 @@ class _Validator:
                     n.line,
                     f"wrap it: {{{{#{ref}?}}}} ... {{{{{ref}.field}}}} ... {{{{/{ref}?}}}}",
                 )
-        for ref in sorted(refs - available):
+        for ref in sorted(refs - available - ({"each"} if uses_each else set())):
             self.add(
                 p,
                 f"template refers to {ref!r}, which isn't a declared input",
@@ -534,15 +520,26 @@ class _Validator:
 
 
 def validate_spec(
-    spec: PipelineSpec, registry: Registry | None = None, config: Config | None = None
+    spec: PipelineSpec,
+    registry: Registry | None = None,
+    config: Config | None = None,
+    *,
+    readiness: bool = False,
 ) -> list[Issue]:
-    return _Validator(spec, registry, config).run()
+    """Structural validity: the structure, data flow, gates, templates and the rest. Whether
+    this computer is set up to run it (harnesses, models, keys, integrations) is not validity
+    (phase 64): `readiness=True` adds those checks (agentline.preflight) as issues too."""
+    return _Validator(spec, registry, config, readiness).run()
 
 
 def check_spec(
-    spec: PipelineSpec, registry: Registry | None = None, config: Config | None = None
+    spec: PipelineSpec,
+    registry: Registry | None = None,
+    config: Config | None = None,
+    *,
+    readiness: bool = False,
 ) -> None:
-    if issues := validate_spec(spec, registry, config):
+    if issues := validate_spec(spec, registry, config, readiness=readiness):
         raise SpecError(issues)
 
 

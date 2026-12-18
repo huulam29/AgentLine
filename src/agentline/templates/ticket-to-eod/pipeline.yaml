@@ -1,7 +1,8 @@
 # Jira ticket assigned -> plan -> implement -> PR -> review loop -> approval -> EOD deploy -> tests
+# Needs the Claude Code harness (Settings > AI tools): its agents read and edit a repository.
 version: 1
 name: ticket-to-eod
-description: A Jira ticket becomes a reviewed PR, approved, deployed to EOD and tested
+description: A Jira ticket becomes a reviewed PR, approved, deployed to EOD and tested (needs Claude Code)
 trigger: { type: webhook, source: jira, event: issue_assigned }
 budget_usd: 5.0
 
