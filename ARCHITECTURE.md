@@ -1,6 +1,6 @@
 # agentline architecture
 
-Status: 1.0 release candidate (`1.0.0rc2`). This document began as the Phase 0 design and is kept as the design reference: sections marked *(Phase N)* were built in that phase, and later phases extended them as recorded in the decision log (§12), which is the place to add new decisions. The current state, phase by phase, is in the Status section of [CLAUDE.md](CLAUDE.md), with as-built notes in `docs/phase-N.md` and as-built specs in `specs/`.
+Status: 1.0 release candidate (`1.0.0rc3`). This document began as the Phase 0 design and is kept as the design reference: sections marked *(Phase N)* were built in that phase, and later phases extended them as recorded in the decision log (§12), which is the place to add new decisions. The current state, phase by phase, is in the Status section of [CLAUDE.md](CLAUDE.md), with as-built notes in `docs/phase-N.md` and as-built specs in `specs/`.
 
 ## 1. Goals and non-goals
 

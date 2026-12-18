@@ -2,9 +2,11 @@
 
 All notable changes to agentline are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/) (the Python package spells release candidates like `1.0.0rc2`).
+[Semantic Versioning](https://semver.org/) (the Python package spells release candidates like `1.0.0rc3`).
 
 ## [Unreleased]
+
+## [1.0.0-rc.3] - 2026-12-17
 
 ### Added
 
@@ -27,6 +29,9 @@ All notable changes to agentline are listed here. The format follows
   after it starts.
 
 ### Fixed
+
+- **The installed package serves the app.** `pip install agentline[server]` then `agentline serve`
+  used to show no page, because the built web UI wasn't in the package.
 
 - **A run's status is current while its steps work.** It used to say "Not started" while the
   first step ran, and "Waiting for usage limit" after the limit had reset, until a step finished.

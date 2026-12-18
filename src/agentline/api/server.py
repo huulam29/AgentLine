@@ -66,7 +66,16 @@ from agentline.issues import IssueStore
 from agentline.people import PeopleStore
 from agentline.registry import Registry
 
-DEFAULT_STATIC = Path(__file__).resolve().parents[3] / "web" / "dist"
+REPO_STATIC = Path(__file__).resolve().parents[3] / "web" / "dist"
+PACKAGED_STATIC = Path(__file__).resolve().parents[1] / "web"
+
+
+def default_static(repo: Path = REPO_STATIC, packaged: Path = PACKAGED_STATIC) -> Path:
+    """A source checkout serves its own build; an installed package serves the copy inside it."""
+    return repo if (repo / "index.html").is_file() else packaged
+
+
+DEFAULT_STATIC = default_static()
 TOKEN_ENV = "AGENTLINE_API_TOKEN"
 
 
