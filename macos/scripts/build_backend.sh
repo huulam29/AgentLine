@@ -67,8 +67,27 @@ fi
 rm -rf "$OUT/web"
 cp -R "$ROOT/web/dist" "$OUT/web"
 
+# 3b. Nothing from the build machine: a download must not carry the builder's home folder.
+# The app runs python3 -m agentline, so console scripts get a shebang relative to themselves.
+echo "==> remove build-machine paths"
+for f in "$OUT"/python/bin/*; do
+  [[ -f "$f" && ! -L "$f" ]] || continue
+  if sed -n 2p "$f" | grep -q "^'''exec' '"; then
+    sed -i '' "2s|^'''exec' '[^']*/python3'|'''exec' \"\$(dirname -- \"\$0\")/python3\"|" "$f"
+  fi
+done
+find "$OUT/python/lib" -name direct_url.json -path '*.dist-info/*' -delete
+for f in "$OUT"/python/lib/python3.*/_sysconfigdata_*.py; do
+  sed -i '' "s|$HOME/[^'\" ]*/python/cpython-[^/'\" ]*|/install|g" "$f"
+done
+if leaks="$(grep -rIl -- "$HOME" "$OUT" 2>/dev/null)" && [[ -n "$leaks" ]]; then
+  echo "build-machine paths left in:" >&2
+  echo "$leaks" >&2
+  exit 1
+fi
+
 # 4. Smoke check: the bundled interpreter runs the CLI and has the server deps.
 find "$OUT/python" -name "__pycache__" -type d -prune -exec rm -rf {} + 2>/dev/null || true
-"$PY" -m agentline.cli --help >/dev/null
-"$PY" -c 'import fastapi, uvicorn, ruamel.yaml, agentline; print("agentline", agentline.__version__)'
+PYTHONDONTWRITEBYTECODE=1 "$PY" -m agentline.cli --help >/dev/null
+PYTHONDONTWRITEBYTECODE=1 "$PY" -c 'import fastapi, uvicorn, ruamel.yaml, agentline; print("agentline", agentline.__version__)'
 du -sh "$OUT" | awk '{print "==> backend bundle: " $1 " at '"$OUT"'"}'
