@@ -230,7 +230,7 @@ lint, write the PR) and **open the PR** (`github.open_pr`, push and open).
 | **Usage limit** | Hit once; the run waited for the reset and carried on by itself |
 | **Interventions** | 1, user-approved: the integrate and QA prompts were changed mid-run so integrate builds tasks blocked on another task's code; the engine was restarted to load them |
 | **Tests and lint, re-run locally** | 378 passed, lint passes |
-| **GitHub CI on the PR** | 376 of 378 passed on the macOS runner: a new `?` key-help test depends on timing, and an older CPU-measurement test the PR didn't touch is flaky under load; lint, formula and other checks pass |
+| **GitHub CI on the PR** | First run: 376 of 378 on the macOS runner (a new `?` key-help test read the real Mac's processes, which re-sort on every refresh; an older CPU-measurement test is flaky under load). After one test fix by us (steady test data), all checks pass |
 
 ## What it showed
 

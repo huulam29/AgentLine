@@ -38,8 +38,8 @@ scored 153 and 158 from two reviewers. Round 1's token saving came mostly from d
 
 Then agentline shipped the whole 10-feature shortlist from one instruction as one pull request,
 [spike-log#29](https://github.com/huulam29/spike-log/pull/29): 2 h 17 min, $12.89, 20 commits,
-378 tests passing locally (376 of 378 on GitHub's macOS runner), with one intervention from us
-(tasks can't yet depend on each other). Full report, data and method:
+378 tests passing, with one intervention from us (tasks can't yet depend on each other) and one
+flaky test fixed by us afterwards. Full report, data and method:
 [docs/benchmarks/spike-log](docs/benchmarks/spike-log/README.md).
 
 ## For developers
