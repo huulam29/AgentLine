@@ -1,0 +1,1 @@
+{"type":"object","required":["id","verdict","findings"],"properties":{"id":{"type":"string"},"verdict":{"enum":["PASS","CHANGES"]},"findings":{"type":"array","items":{"type":"string"}}}}

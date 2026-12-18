@@ -1,0 +1,110 @@
+# Team: a manager turns your task list into briefs with checks for each task, two developers
+# build them in parallel (each on its own branch), one QA reviews every task against its checks
+# and its developer's own report, and rework (at most 2 rounds) redoes only what QA sent back.
+#   Start run > team, then paste the task list.
+# Needs Claude Code (Settings > AI tools) and one repository in Settings > General
+# ([repos.<name>] in agentline.toml). Branches stay in agentline's copy of the repository:
+# nothing is pushed.
+version: 1
+name: team
+description: A manager briefs your tasks, two developers build them, QA checks each one, and only rejected work is redone (needs Claude Code)
+trigger: { type: manual }
+start: { input: text }
+budget_usd: 80.0
+
+nodes:
+  plan:
+    type: agent
+    description: Reads the repository and writes a brief and QA checks for every task
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/manager.md
+    out: plan
+    output_schema: schemas/plan.json
+    allowed_tools: [read]
+    workspace: { type: local }
+    max_turns: 60
+    timeout: 30m
+
+  build:
+    type: agent
+    description: One developer per task, two at a time, each on its own branch
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/developer.md
+    in: [plan, review?]
+    out: build
+    for_each: plan.tasks
+    max_parallel: 2
+    rerun: review.changes
+    output_schema: schemas/developer.json
+    allowed_tools: [read, edit, bash]
+    workspace: { type: local }
+    max_turns: 150
+    timeout: 90m
+
+  qa:
+    type: agent
+    description: Checks each task against its brief, its QA checks and its developer's report
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/qa.md
+    in: [plan, build, review?]
+    out: qa
+    for_each: plan.tasks
+    max_parallel: 1
+    rerun: review.changes
+    output_schema: schemas/qa.json
+    allowed_tools: [read, bash]
+    workspace: { type: local }
+    max_turns: 60
+    timeout: 45m
+
+  gather:
+    type: action
+    description: Joins the QA verdicts; CHANGES when any task was sent back
+    uses: shell.run
+    in: [qa]
+    out: review
+    with:
+      cmd: 'python3 "{{pipeline.dir}}/scripts/gather.py"'
+      output: json
+      idempotent: true
+
+  check:
+    type: router
+    switch: review.result
+
+  integrate:
+    type: agent
+    description: Merges every task's branch into one, fixes what the combination broke, writes the PR
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/integrator.md
+    in: [plan, build]
+    out: branch
+    output_schema: schemas/integrator.json
+    allowed_tools: [read, edit, bash]
+    workspace: { type: local }
+    max_turns: 150
+    timeout: 90m
+
+  merged:
+    type: router
+    switch: branch.status
+
+  pr:
+    type: action
+    description: Pushes the combined branch and opens the pull request
+    uses: github.open_pr
+    in: [branch]
+    with:
+      title: "{{branch.pr_title}}"
+      body: "{{branch.pr_body}}"
+
+edges:
+  - plan -> build -> qa -> gather -> check
+  - { from: check, to: build, when: CHANGES, max_loops: 2, on_exhausted: needs-review }
+  - { from: check, to: integrate, when: PASS }
+  - integrate -> merged
+  - { from: merged, to: pr, when: DONE }

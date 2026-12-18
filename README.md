@@ -18,6 +18,30 @@ a browser. The [user guide](docs/user-guide.md) has both.
 - **Building the Mac app:** [macos/README.md](macos/README.md).
 - **What changed:** [CHANGELOG.md](CHANGELOG.md). This is release candidate `1.0.0-rc.2`.
 
+## Results on a real project
+
+We pointed agentline at [spike-log](https://github.com/huulam29/spike-log), a real macOS app, and
+compared it with Claude Code running the same team (a manager, 2 developers, QA) as subagents.
+Same tasks, model (Claude Sonnet), Claude login and role instructions; tokens counted the same way
+for both; quality scored by a separate reviewer that didn't know which side wrote which code.
+
+| 5 features | Agentline, round 1 | Agentline, round 2 | Claude Code subagents |
+|---|---|---|---|
+| Blind review (of 200) | 148 | **165** | 158 (153 in round 1) |
+| Input / output tokens | 5.29 M / 61 k | 8.56 M / 92 k | 8.39 M / 97 k |
+| Cost at API prices | $3.62 | $5.00 | $4.44 |
+| Restarts after the usage limit | 1 by hand | **0** (waited by itself) | 1 by hand |
+
+Round 2 added what round 1 taught us (QA sees each developer's report, rework redoes only what QA
+sent back, usage limits are waited out). Its quality lead is small: the same Claude Code code
+scored 153 and 158 from two reviewers. Round 1's token saving came mostly from doing less.
+
+Then agentline shipped the whole 10-feature shortlist from one instruction as one pull request,
+[spike-log#29](https://github.com/huulam29/spike-log/pull/29): 2 h 17 min, $12.89, 20 commits,
+378 tests passing locally (376 of 378 on GitHub's macOS runner), with one intervention from us
+(tasks can't yet depend on each other). Full report, data and method:
+[docs/benchmarks/spike-log](docs/benchmarks/spike-log/README.md).
+
 ## For developers
 
 Open-source, self-hosted platform for running multi-agent software-delivery pipelines.

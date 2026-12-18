@@ -8,6 +8,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Benchmark on a real project.** `docs/benchmarks/spike-log/`: agentline against Claude Code
+  subagents on 5 spike-log features (two rounds, blind-reviewed), then the whole 10-feature
+  shortlist shipped as one pull request; summary in the README.
 - **Rework only what was sent back.** A step that runs once per item can say which items to
   redo when the pipeline loops back, for example `rerun: review.changes`. Only those run again;
   the others keep their result. In the editor it's under Advanced, as "On rework, redo only".

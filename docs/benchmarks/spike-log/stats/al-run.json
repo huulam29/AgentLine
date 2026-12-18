@@ -1,0 +1,491 @@
+{
+  "run": {
+    "id": "r01a281ee36e0ec0dd407",
+    "pipeline": "team",
+    "status": "done",
+    "cost_usd": 3.623303,
+    "budget_usd": 500.0,
+    "dedupe_key": null,
+    "error": null,
+    "created_at": 1797476202.208776,
+    "updated_at": 1797490158.355671
+  },
+  "executions": [
+    {
+      "key": "plan#1",
+      "id": "x01a281ee36e17c421d76",
+      "node_id": "plan",
+      "iteration": 1,
+      "status": "done",
+      "attempt": 1,
+      "reclaims": 0,
+      "cost_usd": 0.524483,
+      "reason": null,
+      "error": null,
+      "detail": {
+        "attachments": [
+          "diff",
+          "transcript.first"
+        ]
+      }
+    },
+    {
+      "key": "build#1",
+      "id": "x01a281f008751d6e5617",
+      "node_id": "build",
+      "iteration": 1,
+      "status": "done",
+      "attempt": 1,
+      "reclaims": 0,
+      "cost_usd": 2.051003,
+      "reason": null,
+      "error": null,
+      "detail": {
+        "attachments": [
+          "diff.task0",
+          "diff.task1",
+          "diff.task2",
+          "diff.task3",
+          "diff.task4",
+          "transcript.first.task0",
+          "transcript.first.task1",
+          "transcript.first.task2",
+          "transcript.first.task3",
+          "transcript.first.task4"
+        ]
+      }
+    },
+    {
+      "key": "qa#1",
+      "id": "x01a282bcef8b1db4ce5f",
+      "node_id": "qa",
+      "iteration": 1,
+      "status": "done",
+      "attempt": 1,
+      "reclaims": 0,
+      "cost_usd": 1.047817,
+      "reason": null,
+      "error": null,
+      "detail": {
+        "attachments": [
+          "diff.task0",
+          "diff.task1",
+          "diff.task2",
+          "diff.task3",
+          "diff.task4",
+          "transcript.first.task0",
+          "transcript.first.task1",
+          "transcript.first.task2",
+          "transcript.first.task3",
+          "transcript.first.task4"
+        ]
+      }
+    },
+    {
+      "key": "gather#1",
+      "id": "x01a282c32ae3b7d20f2c",
+      "node_id": "gather",
+      "iteration": 1,
+      "status": "done",
+      "attempt": 1,
+      "reclaims": 0,
+      "cost_usd": 0.0,
+      "reason": null,
+      "error": null,
+      "detail": {}
+    },
+    {
+      "key": "check#1",
+      "id": "x01a282c32b081d419a52",
+      "node_id": "check",
+      "iteration": 1,
+      "status": "done",
+      "attempt": 1,
+      "reclaims": 0,
+      "cost_usd": 0.0,
+      "reason": null,
+      "error": null,
+      "detail": {}
+    },
+    {
+      "key": "finished#1",
+      "id": "x01a282c32b0a52038ff1",
+      "node_id": "finished",
+      "iteration": 1,
+      "status": "done",
+      "attempt": 1,
+      "reclaims": 0,
+      "cost_usd": 0.0,
+      "reason": null,
+      "error": null,
+      "detail": {}
+    }
+  ],
+  "effects": [
+    {
+      "node": "gather#1",
+      "name": "run#1",
+      "status": "committed",
+      "key": null,
+      "advice": null
+    },
+    {
+      "node": "finished#1",
+      "name": "run#1",
+      "status": "committed",
+      "key": null,
+      "advice": null
+    }
+  ],
+  "lineage": [
+    {
+      "node": "plan#1",
+      "reads": [],
+      "writes": [
+        {
+          "name": "transcript.first",
+          "summary": "{\"duration_api_ms\":117682,\"stop_reason\":\"end_turn\",\"session_id\":\"6cde676a-ca77-4550-ab24-3f73ede013\u2026\n(1 line)",
+          "size": 21533,
+          "hash": "27aa2203588d8ce2175d3308bedfb49c20de3f173bed90f3fd0bade831001014"
+        },
+        {
+          "name": "diff",
+          "summary": "0 files changed, +0 -0",
+          "size": 0,
+          "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "plan",
+          "summary": "{name: \"agentline/r01a281ee36e0ec0dd407\", sha: \"f559c22e4a312f60bd2b1cf9ab147ed372270d2b\", base_sha: \"f559c22e4a312f60bd2b1cf9ab147ed372270d2b\", repo: \"spike-log\", mirror: \"<repo>/ex\u2026\", worktree: \"<repo>/ex\u2026\", start_sha: \"f559c22e4a312f60b\u2026",
+          "size": 19184,
+          "hash": "7f0a0ae470f6fcd200ef88ab2f620bf52a57979187eabcdd7a0487038fabadfe"
+        }
+      ]
+    },
+    {
+      "node": "build#1",
+      "reads": [
+        {
+          "name": "plan",
+          "from": "plan#1",
+          "summary": "{name: \"agentline/r01a281ee36e0ec0dd407\", sha: \"f559c22e4a312f60bd2b1cf9ab147ed372270d2b\", base_sha: \"f559c22e4a312f60bd2b1cf9ab147ed372270d2b\", repo: \"spike-log\", mirror: \"<repo>/ex\u2026\", worktree: \"<repo>/ex\u2026\", start_sha: \"f559c22e4a312f60b\u2026",
+          "hash": "7f0a0ae470f6fcd200ef88ab2f620bf52a57979187eabcdd7a0487038fabadfe"
+        }
+      ],
+      "writes": [
+        {
+          "name": "transcript.first.task1",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"3e09dd9d-a30a-40e8-976a-8dacd13fcd\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "8d0232a1158eaa4490fc8c821ad21785077d46a3dfc3f2838f5d0ddb2e688ae3"
+        },
+        {
+          "name": "transcript.first.task0",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"67653d46-1ecb-410d-8e43-2754c329c7\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "6ec7f7e33bb36c38d826bb06ae1f1d78a714e721e467584aa4584180945b01c1"
+        },
+        {
+          "name": "transcript.first.task2",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"c706d2eb-547c-4688-8824-464df283ad\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "8beee0548b73b1169901aefef74f5e345e3dbe49e29a503b507ee3abf370b984"
+        },
+        {
+          "name": "transcript.first.task3",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"4d59767a-24ce-4041-8fe8-2ec83b5f3d\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "377f15fca04716626cddbee1e1aa3a1a89db1269df06cd0597b4a11b034dda43"
+        },
+        {
+          "name": "transcript.first.task4",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"9b54af34-0ad1-4f40-831f-897b83babd\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "0303837b7f5ff6bde6fc6e0ea275a9ddca73e4c7de04d6440c435b98dbf630ba"
+        },
+        {
+          "name": "transcript.first.task1",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"245a6901-b6cd-4484-9b4f-87482e0667\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "aec5d31d1928f4d635df380320adbeee03cee1885a3b0f9c72c11496df2ae32d"
+        },
+        {
+          "name": "transcript.first.task0",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"426b7320-46ad-428f-83c1-526bf65d72\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "7a1d3b007353049f0915b26ffa3ad2fe7b5228ce97d336988df8db21f69d8da9"
+        },
+        {
+          "name": "transcript.first.task2",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"635f6e7c-ea82-4880-9ba6-0dd33cf526\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "851e2f17e6d685fcbdcf3fd1ad2327edc7677f20c4c0fb2765e680c870674311"
+        },
+        {
+          "name": "transcript.first.task3",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"32ab5daa-7035-4e60-9986-b352499606\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "f9ce23e9cc0e560fe05a281fccbca8e223a4733f5367f8750d20bc2e882028e6"
+        },
+        {
+          "name": "transcript.first.task4",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"b6c29288-611d-4373-a6b4-f8e8e76865\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "773b6ee11b1d951f0d068713b57dfff9c39666ae19c60b2fed2decaf49524184"
+        },
+        {
+          "name": "transcript.first.task0",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"975d7316-68f5-40d5-ac89-757299d2c9\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "52a28fd6cfd8eda2f4f436de584cd8c6940acc8310f659a581cdfb6445509d2d"
+        },
+        {
+          "name": "transcript.first.task1",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"73f4c97c-79b9-4764-8627-ff149474cd\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "21ccce9d7b88774256aee53356a05461a804f01c5c19d05628f5503e9a169a40"
+        },
+        {
+          "name": "transcript.first.task2",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"a93459d4-922c-4fe0-b206-4035bd76df\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "2dc355312e5326a8ca2ef256e4aa67fc3467054e34e4006c2082ace92f83d91a"
+        },
+        {
+          "name": "transcript.first.task3",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"de53fe53-1c92-41dd-8354-5715248d44\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "18847bf1074f535c8d6d6c43c16469f271bad09ab0cc3478e5a644b184a8ef41"
+        },
+        {
+          "name": "transcript.first.task4",
+          "summary": "{\"duration_api_ms\":0,\"stop_reason\":\"stop_sequence\",\"session_id\":\"061b8e46-ae11-469d-926f-4ab8f4b38e\u2026\n(1 line)",
+          "size": 1311,
+          "hash": "7a9b96e064e0087e17818a93eb785d578a01ed71d915ada6946b06438d0b5482"
+        },
+        {
+          "name": "transcript.first.task1",
+          "summary": "{\"duration_api_ms\":23372,\"stop_reason\":\"end_turn\",\"session_id\":\"d2ea894c-cadf-4ba4-b57c-4f2a097a94e\u2026\n(1 line)",
+          "size": 2895,
+          "hash": "dd22ba4d1bcae37e1af5fd038b590f54e45ae7ce10a9457b133869598273d499"
+        },
+        {
+          "name": "diff.task1",
+          "summary": "4 files changed, +74 -3: CHANGELOG.md, src/spike_log/tui/settings.py, tests/test_alerts.py, tests/test_tui.py",
+          "size": 5777,
+          "hash": "7ecc34789cdc183c7b786664f3fde70f3e1bbc07afb577a404a83297ec6e5912"
+        },
+        {
+          "name": "transcript.first.task0",
+          "summary": "{\"duration_api_ms\":31864,\"stop_reason\":\"end_turn\",\"session_id\":\"8d81bdbd-8069-4d79-9845-30d757fe74e\u2026\n(1 line)",
+          "size": 3003,
+          "hash": "854f02786ba1b4aed16b6624b9b88f77d181f0f63467ad205e3cc77d925e2fa9"
+        },
+        {
+          "name": "diff.task0",
+          "summary": "6 files changed, +113 -15: CHANGELOG.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/daemon.py, src/spike_log/pause.py, tests/test_pause.py",
+          "size": 7524,
+          "hash": "52824d603ee7a84e166128de937ebe6b6d5e862c4a2ee27de3038a0a666ab37e"
+        },
+        {
+          "name": "transcript.first.task2",
+          "summary": "{\"duration_api_ms\":54203,\"stop_reason\":\"end_turn\",\"session_id\":\"1e1facb7-cb68-4725-b55c-cbc739eb6ce\u2026\n(1 line)",
+          "size": 3694,
+          "hash": "8a8dd0ac594630d0b05419bf5d0ef95c6e4e506e3105036f68ce496c2568e3f1"
+        },
+        {
+          "name": "diff.task2",
+          "summary": "13 files changed, +152 -6: CHANGELOG.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/alerts.py, src/spike_log/collector.py, src/spike_log/config.py, src/spike_log/thermal.py, src/spike_log/tui/settings.py, tests/conftest.py, tests/helpers.py, tests/test_alerts.py, t\u2026",
+          "size": 13390,
+          "hash": "9daef1cdf19549cf6579dfebaf7de81c4b61419adbdc09630e8e69be7817cade"
+        },
+        {
+          "name": "transcript.first.task4",
+          "summary": "{\"duration_api_ms\":55270,\"stop_reason\":\"end_turn\",\"session_id\":\"e68ee5a9-285d-48c0-928f-eced2462c91\u2026\n(1 line)",
+          "size": 2891,
+          "hash": "b4700f9a0bc97206098bc66be756390aa14f453ae1b57e68b16f075cf803b517"
+        },
+        {
+          "name": "diff.task4",
+          "summary": "8 files changed, +388 -2: CHANGELOG.md, README.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/cli.py, src/spike_log/doctor.py, tests/test_doctor.py",
+          "size": 20754,
+          "hash": "cb57f24833d2d0a80b1e69d8d72a60884220252263aca140ce7ead7e16ecaac4"
+        },
+        {
+          "name": "transcript.first.task3",
+          "summary": "{\"duration_api_ms\":120296,\"stop_reason\":\"end_turn\",\"session_id\":\"d5c07630-3ea2-4194-a80c-d9ddcb78d7\u2026\n(1 line)",
+          "size": 3626,
+          "hash": "81d6340d065a119bc93c0fc35c04c68d9a70ef1101d83e5b87bda27ed96cd7bb"
+        },
+        {
+          "name": "diff.task3",
+          "summary": "15 files changed, +380 -10: CHANGELOG.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/alerts.py, src/spike_log/collector.py, src/spike_log/config.py, src/spike_log/daemon.py, src/spike_log/forecast.py, src/spike_log/tui/app.py, src/spike_log/tui/app_history.py, src/\u2026",
+          "size": 29352,
+          "hash": "9d40201a0e37ddfc97005211b2bceaa0a007bdba364d9410fd4a0cf2b1dd99d4"
+        },
+        {
+          "name": "build",
+          "summary": "[5 items: dict]",
+          "size": 9225,
+          "hash": "61ce13f757f68e8f698381f46b0f97688e49afef6b1b55d5e91fbb4bd8565b42"
+        }
+      ]
+    },
+    {
+      "node": "qa#1",
+      "reads": [
+        {
+          "name": "plan",
+          "from": "plan#1",
+          "summary": "{name: \"agentline/r01a281ee36e0ec0dd407\", sha: \"f559c22e4a312f60bd2b1cf9ab147ed372270d2b\", base_sha: \"f559c22e4a312f60bd2b1cf9ab147ed372270d2b\", repo: \"spike-log\", mirror: \"<repo>/ex\u2026\", worktree: \"<repo>/ex\u2026\", start_sha: \"f559c22e4a312f60b\u2026",
+          "hash": "7f0a0ae470f6fcd200ef88ab2f620bf52a57979187eabcdd7a0487038fabadfe"
+        },
+        {
+          "name": "build",
+          "from": "build#1",
+          "summary": "[5 items: dict]",
+          "hash": "61ce13f757f68e8f698381f46b0f97688e49afef6b1b55d5e91fbb4bd8565b42"
+        }
+      ],
+      "writes": [
+        {
+          "name": "transcript.first.task0",
+          "summary": "{\"duration_api_ms\":5773,\"stop_reason\":\"end_turn\",\"session_id\":\"67ae0cdf-efe0-4fe1-9b64-5474a112ae1b\u2026\n(1 line)",
+          "size": 1870,
+          "hash": "eb3b7d0a1106abdd032c789f0e94a7d821d2fc3306b7b60d686ae600cc77f1a4"
+        },
+        {
+          "name": "diff.task0",
+          "summary": "6 files changed, +113 -15: CHANGELOG.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/daemon.py, src/spike_log/pause.py, tests/test_pause.py",
+          "size": 7524,
+          "hash": "52824d603ee7a84e166128de937ebe6b6d5e862c4a2ee27de3038a0a666ab37e"
+        },
+        {
+          "name": "transcript.first.task1",
+          "summary": "{\"duration_api_ms\":9678,\"stop_reason\":\"end_turn\",\"session_id\":\"5e667892-18d0-4a08-b9b6-26de0bc2346b\u2026\n(1 line)",
+          "size": 1885,
+          "hash": "4184797a68fbbc0742818cd70583a4f38f6b9e6254a72272f936c9f2e8a3072d"
+        },
+        {
+          "name": "diff.task1",
+          "summary": "4 files changed, +74 -3: CHANGELOG.md, src/spike_log/tui/settings.py, tests/test_alerts.py, tests/test_tui.py",
+          "size": 5777,
+          "hash": "7ecc34789cdc183c7b786664f3fde70f3e1bbc07afb577a404a83297ec6e5912"
+        },
+        {
+          "name": "transcript.first.task2",
+          "summary": "{\"duration_api_ms\":13988,\"stop_reason\":\"end_turn\",\"session_id\":\"9a673c05-5aa6-4855-a5db-85694c6751a\u2026\n(1 line)",
+          "size": 2614,
+          "hash": "5db077a3ee8326ac86af7d2d96d6924604d6dca7ae9eef5d94656355d5c0eb6f"
+        },
+        {
+          "name": "diff.task2",
+          "summary": "13 files changed, +152 -6: CHANGELOG.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/alerts.py, src/spike_log/collector.py, src/spike_log/config.py, src/spike_log/thermal.py, src/spike_log/tui/settings.py, tests/conftest.py, tests/helpers.py, tests/test_alerts.py, t\u2026",
+          "size": 13390,
+          "hash": "9daef1cdf19549cf6579dfebaf7de81c4b61419adbdc09630e8e69be7817cade"
+        },
+        {
+          "name": "transcript.first.task3",
+          "summary": "{\"duration_api_ms\":8012,\"stop_reason\":\"end_turn\",\"session_id\":\"44a9cff1-8b0f-446d-b005-61be314c58c7\u2026\n(1 line)",
+          "size": 1870,
+          "hash": "8f6b2a0d7c78157fde2773434817af24635a2f1afab39bdf6e8d3caeddddaf87"
+        },
+        {
+          "name": "diff.task3",
+          "summary": "15 files changed, +380 -10: CHANGELOG.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/alerts.py, src/spike_log/collector.py, src/spike_log/config.py, src/spike_log/daemon.py, src/spike_log/forecast.py, src/spike_log/tui/app.py, src/spike_log/tui/app_history.py, src/\u2026",
+          "size": 29352,
+          "hash": "9d40201a0e37ddfc97005211b2bceaa0a007bdba364d9410fd4a0cf2b1dd99d4"
+        },
+        {
+          "name": "transcript.first.task4",
+          "summary": "{\"duration_api_ms\":6040,\"stop_reason\":\"end_turn\",\"session_id\":\"7dd9ba5b-899c-4a09-9407-cb4257faa6f8\u2026\n(1 line)",
+          "size": 1892,
+          "hash": "b23f9fc112005d08ad51163f17855f4327ce71eee328d8d8b71b4ac80da524c4"
+        },
+        {
+          "name": "diff.task4",
+          "summary": "8 files changed, +388 -2: CHANGELOG.md, README.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/guides/usage.md, src/spike_log/cli.py, src/spike_log/doctor.py, tests/test_doctor.py",
+          "size": 20754,
+          "hash": "cb57f24833d2d0a80b1e69d8d72a60884220252263aca140ce7ead7e16ecaac4"
+        },
+        {
+          "name": "qa",
+          "summary": "[5 items: dict]",
+          "size": 3482,
+          "hash": "83eedb96d1fdd4bcdad8e186e38f60cc574457259c36a45d03868cdb3bb35a05"
+        }
+      ]
+    },
+    {
+      "node": "gather#1",
+      "reads": [
+        {
+          "name": "qa",
+          "from": "qa#1",
+          "summary": "[5 items: dict]",
+          "hash": "83eedb96d1fdd4bcdad8e186e38f60cc574457259c36a45d03868cdb3bb35a05"
+        }
+      ],
+      "writes": [
+        {
+          "name": "review",
+          "summary": "{exit_code: 0, stdout_tail: \"{\\\"result\\\": \\\"PASS\\\", \\\"verdicts\\\": {\\\"1\\\": \\\"P\u2026\", stderr_tail: \"\", result: \"PASS\", verdicts: {5 keys}, changes: {0 keys}}",
+          "size": 296,
+          "hash": "38c4e151291988cc49523f1a4f0a790cbca9caf7f0a3a2edf211d9375f231e6e"
+        }
+      ]
+    },
+    {
+      "node": "check#1",
+      "reads": [
+        {
+          "name": "review",
+          "from": "gather#1",
+          "summary": "{exit_code: 0, stdout_tail: \"{\\\"result\\\": \\\"PASS\\\", \\\"verdicts\\\": {\\\"1\\\": \\\"P\u2026\", stderr_tail: \"\", result: \"PASS\", verdicts: {5 keys}, changes: {0 keys}}",
+          "hash": "38c4e151291988cc49523f1a4f0a790cbca9caf7f0a3a2edf211d9375f231e6e"
+        }
+      ],
+      "writes": [
+        {
+          "name": "check",
+          "summary": "{switch: \"review.result\", value: \"PASS\", route: \"PASS\"}",
+          "size": 56,
+          "hash": "47abe2ca4c2c0134dbaa34ddbea94583f93e8039f1d2f2e5c247a004d54b640c"
+        }
+      ]
+    },
+    {
+      "node": "finished#1",
+      "reads": [
+        {
+          "name": "review",
+          "from": "gather#1",
+          "summary": "{exit_code: 0, stdout_tail: \"{\\\"result\\\": \\\"PASS\\\", \\\"verdicts\\\": {\\\"1\\\": \\\"P\u2026\", stderr_tail: \"\", result: \"PASS\", verdicts: {5 keys}, changes: {0 keys}}",
+          "hash": "38c4e151291988cc49523f1a4f0a790cbca9caf7f0a3a2edf211d9375f231e6e"
+        }
+      ],
+      "writes": [
+        {
+          "name": "finished",
+          "summary": "{exit_code: 0, stdout_tail: \"all tasks passed QA\", stderr_tail: \"\"}",
+          "size": 70,
+          "hash": "31b30eaf0d185334a265268055344d47dd06ba03839558bd36b380803b713c16"
+        }
+      ]
+    }
+  ],
+  "audit": [
+    {
+      "id": 1,
+      "at": 1797489113.984257,
+      "actor": "local-user",
+      "action": "retry",
+      "run_id": "r01a281ee36e0ec0dd407",
+      "node_id": null,
+      "detail": {
+        "executions": 1
+      }
+    }
+  ],
+  "next": []
+}

@@ -1,0 +1,103 @@
+{
+  "transcripts": 26,
+  "model_turns": 94,
+  "tool_calls": 88,
+  "tools": {
+    "Bash": 64,
+    "Read": 14,
+    "Grep": 9,
+    "Glob": 1
+  },
+  "models": [
+    "<synthetic>",
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input_tokens": 158,
+    "cache_creation_input_tokens": 635910,
+    "cache_read_input_tokens": 4656973,
+    "output_tokens": 61365,
+    "all_input": 5293041
+  },
+  "first": "2026-12-17T02:56:42.988Z",
+  "last": "2026-12-17T06:49:17.835Z",
+  "by_group": {
+    "agentline2-home-worktrees-spike-log-x01a281ee36e17c421d76:main": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 78661,
+      "cache_read_input_tokens": 584591,
+      "output_tokens": 15134,
+      "turns": 10
+    },
+    "agentline2-home-worktrees-spike-log-x01a281f008751d6e5617-task0:main": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 51866,
+      "cache_read_input_tokens": 351998,
+      "output_tokens": 4729,
+      "turns": 10
+    },
+    "agentline2-home-worktrees-spike-log-x01a281f008751d6e5617-task1:main": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 56733,
+      "cache_read_input_tokens": 307965,
+      "output_tokens": 3304,
+      "turns": 9
+    },
+    "agentline2-home-worktrees-spike-log-x01a281f008751d6e5617-task2:main": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 65891,
+      "cache_read_input_tokens": 695206,
+      "output_tokens": 7960,
+      "turns": 14
+    },
+    "agentline2-home-worktrees-spike-log-x01a281f008751d6e5617-task3:main": {
+      "input_tokens": 40,
+      "cache_creation_input_tokens": 87471,
+      "cache_read_input_tokens": 1574683,
+      "output_tokens": 17053,
+      "turns": 23
+    },
+    "agentline2-home-worktrees-spike-log-x01a281f008751d6e5617-task4:main": {
+      "input_tokens": 16,
+      "cache_creation_input_tokens": 60821,
+      "cache_read_input_tokens": 439719,
+      "output_tokens": 9225,
+      "turns": 11
+    },
+    "agentline2-home-worktrees-spike-log-x01a282bcef8b1db4ce5f-task0:main": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 43640,
+      "cache_read_input_tokens": 114057,
+      "output_tokens": 542,
+      "turns": 3
+    },
+    "agentline2-home-worktrees-spike-log-x01a282bcef8b1db4ce5f-task1:main": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 42773,
+      "cache_read_input_tokens": 167354,
+      "output_tokens": 543,
+      "turns": 4
+    },
+    "agentline2-home-worktrees-spike-log-x01a282bcef8b1db4ce5f-task2:main": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 49298,
+      "cache_read_input_tokens": 181909,
+      "output_tokens": 1431,
+      "turns": 4
+    },
+    "agentline2-home-worktrees-spike-log-x01a282bcef8b1db4ce5f-task3:main": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 51638,
+      "cache_read_input_tokens": 121905,
+      "output_tokens": 809,
+      "turns": 3
+    },
+    "agentline2-home-worktrees-spike-log-x01a282bcef8b1db4ce5f-task4:main": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 47118,
+      "cache_read_input_tokens": 117586,
+      "output_tokens": 635,
+      "turns": 3
+    }
+  }
+}

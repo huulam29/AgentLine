@@ -106,8 +106,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 9 (end-to-end acceptance): `python -m demo.e2e.run --tickets 10 --expect-clean` is clean
   under SIGKILL chaos. `docs/phase-9.md`.
 - Phase 10: real-run kit (`scripts/real_run.sh`, `examples/real-run/`) dry-runs clean with
-  `scripts/dry_claude.py`. **The real Claude Code run is still to do** (no `claude` CLI on the
-  build machine); record it in `docs/real-run.md`.
+  `scripts/dry_claude.py`. Real Claude Code runs done since: the spike-log benchmark
+  (`docs/benchmarks/spike-log/`, 3 rounds, ending in a real PR, spike-log#29).
 - Phase 11 (agents vs model sources): backend done on `phase-11` (providers/models/agents
   config, `agent:`/`model:` per node, `defaults:`, LLM routers, `llm` runner, secrets file,
   Settings API) and GUI (Settings page, pickers, defaults, LLM routers): merged.

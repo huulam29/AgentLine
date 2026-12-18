@@ -1,0 +1,198 @@
+{
+  "transcripts": 33,
+  "model_turns": 352,
+  "tool_calls": 352,
+  "tools": {
+    "Bash": 311,
+    "Read": 20,
+    "Grep": 7,
+    "bash": 5,
+    "Write": 3,
+    "Monitor": 3,
+    "Glob": 2,
+    "ReportFindings": 1
+  },
+  "models": [
+    "<synthetic>",
+    "claude-sonnet-5-5"
+  ],
+  "tokens": {
+    "input_tokens": 688,
+    "cache_creation_input_tokens": 1801223,
+    "cache_read_input_tokens": 29150466,
+    "output_tokens": 292148,
+    "all_input": 30952377
+  },
+  "first": "2026-12-17T21:03:52.222Z",
+  "last": "2026-12-17T23:21:07.239Z",
+  "by_group": {
+    "full-home-worktrees-spike-log-x01a285d1852bced48486:main": {
+      "input_tokens": 20,
+      "cache_creation_input_tokens": 117194,
+      "cache_read_input_tokens": 773087,
+      "output_tokens": 37942,
+      "turns": 10
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task0:main": {
+      "input_tokens": 26,
+      "cache_creation_input_tokens": 83410,
+      "cache_read_input_tokens": 951654,
+      "output_tokens": 20134,
+      "turns": 13
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task1:main": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 42059,
+      "cache_read_input_tokens": 219806,
+      "output_tokens": 1598,
+      "turns": 5
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task2:main": {
+      "input_tokens": 46,
+      "cache_creation_input_tokens": 97929,
+      "cache_read_input_tokens": 1920088,
+      "output_tokens": 23188,
+      "turns": 23
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task3:main": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 64839,
+      "cache_read_input_tokens": 672613,
+      "output_tokens": 7499,
+      "turns": 11
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task4:main": {
+      "input_tokens": 44,
+      "cache_creation_input_tokens": 82983,
+      "cache_read_input_tokens": 1655671,
+      "output_tokens": 14109,
+      "turns": 22
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task5:main": {
+      "input_tokens": 56,
+      "cache_creation_input_tokens": 106432,
+      "cache_read_input_tokens": 2562578,
+      "output_tokens": 28005,
+      "turns": 28
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task6:main": {
+      "input_tokens": 92,
+      "cache_creation_input_tokens": 125124,
+      "cache_read_input_tokens": 5126370,
+      "output_tokens": 35089,
+      "turns": 46
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task7:main": {
+      "input_tokens": 44,
+      "cache_creation_input_tokens": 81634,
+      "cache_read_input_tokens": 1645121,
+      "output_tokens": 15846,
+      "turns": 22
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task8:main": {
+      "input_tokens": 48,
+      "cache_creation_input_tokens": 94029,
+      "cache_read_input_tokens": 2038615,
+      "output_tokens": 25653,
+      "turns": 24
+    },
+    "full-home-worktrees-spike-log-x01a285d657bd4e401315-task9:main": {
+      "input_tokens": 36,
+      "cache_creation_input_tokens": 78896,
+      "cache_read_input_tokens": 1305576,
+      "output_tokens": 20470,
+      "turns": 18
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task0:main": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 87381,
+      "cache_read_input_tokens": 134090,
+      "output_tokens": 2270,
+      "turns": 4
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task1:main": {
+      "input_tokens": 4,
+      "cache_creation_input_tokens": 40951,
+      "cache_read_input_tokens": 60240,
+      "output_tokens": 751,
+      "turns": 2
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task2:main": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 53900,
+      "cache_read_input_tokens": 123169,
+      "output_tokens": 2507,
+      "turns": 4
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task3:main": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 47938,
+      "cache_read_input_tokens": 175495,
+      "output_tokens": 2085,
+      "turns": 5
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task4:main": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 52502,
+      "cache_read_input_tokens": 184042,
+      "output_tokens": 2792,
+      "turns": 5
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task5:main": {
+      "input_tokens": 22,
+      "cache_creation_input_tokens": 64800,
+      "cache_read_input_tokens": 694593,
+      "output_tokens": 5671,
+      "turns": 12
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task6:main": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 55200,
+      "cache_read_input_tokens": 307527,
+      "output_tokens": 2678,
+      "turns": 7
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task7:main": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 49901,
+      "cache_read_input_tokens": 239652,
+      "output_tokens": 1712,
+      "turns": 6
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task8:main": {
+      "input_tokens": 10,
+      "cache_creation_input_tokens": 54477,
+      "cache_read_input_tokens": 248817,
+      "output_tokens": 3300,
+      "turns": 6
+    },
+    "full-home-worktrees-spike-log-x01a2860965f2ed9222b4-task9:main": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 48327,
+      "cache_read_input_tokens": 178853,
+      "output_tokens": 1363,
+      "turns": 5
+    },
+    "full-home-worktrees-spike-log-x01a2862e40d92200dfbd-task4:main": {
+      "input_tokens": 28,
+      "cache_creation_input_tokens": 54626,
+      "cache_read_input_tokens": 801557,
+      "output_tokens": 5490,
+      "turns": 14
+    },
+    "full-home-worktrees-spike-log-x01a2863a9ea7be95c0ce-task4:main": {
+      "input_tokens": 14,
+      "cache_creation_input_tokens": 55003,
+      "cache_read_input_tokens": 384546,
+      "output_tokens": 2761,
+      "turns": 7
+    },
+    "full-home-worktrees-spike-log-x01a2863c196e7884f233:main": {
+      "input_tokens": 106,
+      "cache_creation_input_tokens": 161688,
+      "cache_read_input_tokens": 6746706,
+      "output_tokens": 29235,
+      "turns": 53
+    }
+  }
+}

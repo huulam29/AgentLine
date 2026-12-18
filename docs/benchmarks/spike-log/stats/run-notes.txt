@@ -1,0 +1,12 @@
+setup step: agentline refused (claude-code not added); added [harnesses.claude-code] to agentline.toml at 02:50:56Z
+02:56:27Z user asked to cut to 5 tasks; stopped both runs after ~6 min (CC: manager still planning; agentline: plan done, 2 developers started). Restarted fresh in agentline2/ and claude-code2/.
+06:31:53Z both hit the Pro session limit ~2.5 min in (02:58Z). agentline: build retried 3x within seconds, then the run went dead (retries don't wait for the limit reset). CC: claude -p exited with is_error (20 turns, $0.59). Intervention 1 each: agentline 'runs retry' + worker; CC 'claude -p --resume'.
+06:49:08Z CC finished: all 5 PASS (task 11 one rework). result2 total_cost_usd 3.85.
+06:49:30Z agentline finished: run done (plan, build, qa, gather PASS).
+15:09:20Z round 2 started: agentline3 = round-1 pipeline + rerun, each.build in QA, manager qa_checks, dev claims (phase 74-75 code, main d190f02).
+17:34Z round 2 done: run done, 0 interventions (limit wait 15:38Z-17:31Z handled by the engine). Report section added.
+21:59:51Z intervention 1 (user-approved): integrator prompt now builds tasks BLOCKED on another task's code (task 8 snooze waited on task 1's Mutes). Engine restart planned during QA to load it.
+22:00:00Z intervention 1b: QA prompt passes a task BLOCKED on another task's code as 'deferred: built at integration' (else rework would loop to needs-review).
+22:04:54Z qa started; restarting engine
+22:04:58Z worker started with the new prompts
+23:23:30Z done: PR huulam29/spike-log#29 open (20 commits, 37 files, +3525 -63); re-run: 378 passed, lint pass. Cost $12.89. 1 limit wait (22:07-22:31Z, auto). 1 intervention (prompt change + engine restart).

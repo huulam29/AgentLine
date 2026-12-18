@@ -1,0 +1,78 @@
+# Experiment: a manager, two developers and one QA work through spike-log's shortlist.
+version: 1
+name: team
+description: Manager briefs each task, two developers build in parallel, one QA reviews, rework up to 2 rounds
+trigger: { type: manual }
+budget_usd: 500
+
+nodes:
+  plan:
+    type: agent
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/manager.md
+    out: plan
+    output_schema: schemas/tasks.schema.json
+    allowed_tools: [read]
+    workspace: { type: local }
+    max_turns: 60
+    timeout: 30m
+
+  build:
+    type: agent
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/dev.md
+    in: [plan, review?]
+    out: build
+    for_each: plan.tasks
+    max_parallel: 2
+    rerun: review.changes
+    output_schema: schemas/dev.schema.json
+    allowed_tools: [read, edit, bash]
+    workspace: { type: local }
+    max_turns: 150
+    timeout: 90m
+
+  qa:
+    type: agent
+    harness: claude-code
+    model: sonnet
+    prompt: prompts/qa.md
+    in: [plan, build, review?]
+    out: qa
+    for_each: plan.tasks
+    max_parallel: 1
+    rerun: review.changes
+    output_schema: schemas/qa.schema.json
+    allowed_tools: [read, bash]
+    workspace: { type: local }
+    max_turns: 60
+    timeout: 45m
+
+  gather:
+    type: action
+    uses: shell.run
+    in: [qa]
+    out: review
+    with:
+      cmd: 'python3 "{{pipeline.dir}}/scripts/gather.py"'
+      output: json
+      idempotent: true
+
+  check:
+    type: router
+    switch: review.result
+
+  finished:
+    type: action
+    uses: shell.run
+    in: [review]
+    with:
+      cmd: 'echo all tasks passed QA'
+      idempotent: true
+
+edges:
+  - plan -> build -> qa -> gather -> check
+  - { from: check, to: build, when: CHANGES, max_loops: 2, on_exhausted: needs-review }
+  - { from: check, to: finished, when: PASS }
