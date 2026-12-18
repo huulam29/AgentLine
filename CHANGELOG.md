@@ -6,6 +6,12 @@ All notable changes to agentline are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
+  app, and `brew upgrade --cask agentline` updates it. It's the same unsigned app, so macOS still
+  asks you once to allow it.
+
 ## [1.0.0] - 2026-12-17
 
 ### Added
