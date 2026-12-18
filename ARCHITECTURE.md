@@ -621,3 +621,14 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 2. Review loop feedback: pass the whole `review` artifact or only unresolved comments?
 3. Should `needs-review` runs notify somewhere (Jira comment) or is `runs list` enough for v0.1?
 4. Cost data for Claude Code: trust its reported `total_cost_usd`, or compute from tokens?
+5. **Dependencies between `for_each` tasks (deferred by the user, 2026-12-17).** Every task of a
+   `for_each` node starts at the same time from the repository's base branch, so a task that
+   needs another task's code can't have it. Found in the spike-log shortlist run: the manager
+   built snooze (8) on pause's (1) shared mute code, the snooze developer stopped BLOCKED, and
+   the run only finished because the integrate step's prompt was changed mid-run to build such
+   tasks after merging. A fix would add a node option naming an item field that lists the ids a
+   task needs (e.g. `depends_on: needs`), start a task only once those are done, branch it from
+   their heads, and rerun it when one of them is rerun. Open decisions: what happens to a task
+   whose dependency failed, and how to combine several dependencies' branches (merge conflicts).
+   Lane 2 (pipeline format + durability): spec first. Workaround until then: give the pipeline's
+   integrate step a prompt that builds tasks BLOCKED on another task's code after the merges.
