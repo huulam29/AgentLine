@@ -8,8 +8,9 @@ Nothing reaches production without your OK, and a crash never makes a step run t
 It comes as a **Mac app** (Agentline Studio) and the same screens in a web browser: connect an
 AI provider, pick a template, run it, approve, and read the result, with no code or config files.
 **Download:** [Agentline for Mac](https://github.com/huulam29/AgentLine/releases/latest) (Apple
-silicon, macOS 15+; not signed by Apple yet, so macOS asks you once to allow it), or
-`pip install` the package from the same page and use it in a browser. The
+silicon, macOS 15+; not signed by Apple yet, so macOS asks you once to allow it), or with
+Homebrew: `brew install --cask huulam29/agentline/agentline`. Or `pip install` the package
+from the release page and use it in a browser. The
 [user guide](docs/user-guide.md) has the steps.
 
 ## Get started
