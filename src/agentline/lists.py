@@ -360,6 +360,8 @@ class ListRunner:
             rows = tx.list_batch_rows(b.id)
         if _working(rows) >= b.at_once:
             return 0
+        if any(r.state == "started" and r.run_status == "failed" for r in rows):
+            return 0  # one waits for its next try, mostly for a busy provider: don't add to it
         if why := self._why_pause(b, rows):
             because, note = why
             with self.app.ledger.tx() as tx:
