@@ -15,6 +15,7 @@ All notable changes to agentline are listed here. The format follows
 - **A text too long for a model on your computer is noticed.** Ollama can drop part of a long text without
   saying so; the step now stops and says how to fix it.
 - **A schedule that keeps failing says so** on its card and under Scheduled ("The last 12 runs failed").
+- **Signing in to Claude is easier**: copy the command with one click, and the app notices when you come back signed in.
 - **Search your pipelines** by name or description, once you have more than nine.
 - **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
   key from another provider, and goes straight on once it works, without choosing among hundreds of models.
