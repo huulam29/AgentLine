@@ -8,6 +8,7 @@ import { isMacApp } from "./native";
 import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
 import type { RunFilter } from "./runList";
+import { browserZone, CATCHUP_LABELS, schedulesApi, type Catchup, type ScheduleBody } from "./schedules";
 
 
 type Why = { why?: string };
@@ -70,6 +71,18 @@ export type MoreAction = (
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
   | { type: "restore"; pipeline: string; commit: string }
   | { type: "delete_pipeline"; pipeline: string }
+  | {
+      type: "schedule";
+      op: "set" | "pause" | "resume" | "clear";
+      pipeline: string;
+      cron?: string;
+      timezone?: string;
+      catchup?: Catchup;
+      input?: Record<string, unknown>;
+      replace?: boolean;
+      /** the schedule in words, added by the server's check */
+      sentence?: string | null;
+    }
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
@@ -221,6 +234,12 @@ export function actionTitle(a: AssistantAction): string {
       return `Restore ${a.pipeline} to ${a.commit.slice(0, 8)}`;
     case "delete_pipeline":
       return `Delete pipeline ${a.pipeline}`;
+    case "schedule":
+      return a.op === "set"
+        ? `Run ${a.pipeline} on a schedule`
+        : a.op === "clear"
+          ? `Turn off the schedule of ${a.pipeline}`
+          : `${a.op === "pause" ? "Pause" : "Resume"} the schedule of ${a.pipeline}`;
     case "start_run":
       return `Start ${a.pipeline}`;
     case "run_message":
@@ -338,6 +357,17 @@ export function actionDetails(a: AssistantAction): string[] {
       return ["writes that version back (the current one stays in the history)"];
     case "delete_pipeline":
       return ["removes it (its own folder too); pipeline history keeps a copy"];
+    case "schedule":
+      if (a.op === "clear") return ["its times and what its runs work on are removed; you start it by hand"];
+      if (a.op === "pause") return ["nothing starts until you resume it"];
+      if (a.op === "resume") return ["times that passed while it was paused don't run"];
+      return [
+        a.sentence ?? `custom timing: ${a.cron}`,
+        ...Object.entries(a.input ?? {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`),
+        ...(a.catchup ? [`if Agentline was closed: ${CATCHUP_LABELS[a.catchup].toLowerCase()}`] : []),
+        ...(a.replace ? ["replaces how it starts now"] : []),
+        "runs start only while Agentline is open on this computer",
+      ];
     case "install_skills":
       return ["downloads them from GitHub; skills are instructions your agents follow"];
     case "lesson":
@@ -408,6 +438,7 @@ const OWN_CLICK = new Set([
   "incident",
   "restore",
   "delete_pipeline",
+  "schedule",
   "chat_app",
   "start_run",
   "run_message",
@@ -473,6 +504,8 @@ export interface ApplyDeps {
   dryRun(body: { name: string; payload?: unknown; routes?: Record<string, string[]> }): Promise<{ status: string; error: string | null; nodes: { node: string; status: string }[] }>;
   historyRestore(name: string, commit: string): Promise<unknown>;
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
+  /** phase 82 (default: lib/schedules.ts's client) */
+  schedules?: Pick<typeof schedulesApi, "get" | "set" | "pause" | "resume" | "clear">;
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
@@ -674,6 +707,22 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "delete_pipeline": {
       const r = await deps.deletePipeline(a.pipeline);
       return { changed: "pipelines", result: `Deleted ${r.removed}` };
+    }
+    case "schedule": {
+      const s = deps.schedules ?? schedulesApi;
+      if (a.op !== "set") {
+        await s[a.op](a.pipeline);
+        const result = { pause: "Paused", resume: "Resumed", clear: "Turned off" }[a.op];
+        return { changed: "pipelines", result };
+      }
+      const body: ScheduleBody = { cron: a.cron ?? "" };
+      if (a.timezone) body.timezone = a.timezone;
+      else if (!(await s.get(a.pipeline)).schedule) body.timezone = browserZone(); // new: the user's own
+      if (a.input) body.input = a.input;
+      if (a.catchup) body.catchup = a.catchup;
+      if (a.replace) body.replace = true;
+      const r = await s.set(a.pipeline, body);
+      return { changed: "pipelines", result: r.schedule?.sentence ?? "Scheduled" };
     }
     case "start_run": {
       const r =

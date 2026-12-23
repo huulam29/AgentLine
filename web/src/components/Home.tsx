@@ -17,6 +17,7 @@ import { onRunsChanged } from "../lib/live";
 import type { PipelineSummary, RunRow } from "../types";
 import { Icon, Status } from "./Icon";
 import { ImportButton } from "./ImportExport";
+import { ScheduleLine, useSchedules } from "./ScheduleLine";
 import { rememberStartPipeline } from "./StartRun";
 import "../styles/runs.css";
 
@@ -89,6 +90,7 @@ export function PipelinesHome({
     };
   }, []);
   const last = new Map(runs.map((r) => [r.flow, r]));
+  const schedules = useSchedules();
   const created = (name: string) => {
     setGallery(false);
     onChanged();
@@ -135,6 +137,7 @@ export function PipelinesHome({
                   {pipelineTitle(flow)}
                 </a>
                 <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
+                <ScheduleLine name={p.name} loaded={schedules.loaded} row={schedules.rows.find((s) => s.name === p.name)} />
                 <div className="home-card-foot">
                   {r ? (
                     <a className="home-last-run small" href={`#/runs/${r.id}`} title={`${runTitle(r)}, ${formatTime(r.created_at)}`}>

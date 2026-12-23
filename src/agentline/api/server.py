@@ -53,6 +53,7 @@ from agentline.api.jobs import create_jobs_router
 from agentline.api.people import create_people_router
 from agentline.api.reviews import create_reviews_router
 from agentline.api.runs import create_runs_router
+from agentline.api.schedules import create_schedules_router
 from agentline.api.settings import create_settings_router
 from agentline.api.setup import create_setup_router
 from agentline.api.skills import create_skills_router
@@ -234,6 +235,7 @@ def create_server(
     server.include_router(
         create_runs_router(app, files, server.state.runchat), prefix="/api", dependencies=auth
     )
+    server.include_router(create_schedules_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_settings_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_skills_router(), prefix="/api", dependencies=auth)
     server.include_router(create_attachments_router(), prefix="/api")

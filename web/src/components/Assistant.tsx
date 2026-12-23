@@ -6,6 +6,7 @@ import { harnessTitle } from "../lib/words";
 import { Icon } from "./Icon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TokenDialog } from "./settings/PeoplePage";
+import { schedulesChanged } from "../lib/schedules";
 import { ApiError, api } from "../api";
 import { ADD_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
 import { AddHarnessDialog, AddHarnessOption } from "./AddHarness";
@@ -420,6 +421,10 @@ export function Assistant({
       if (r.changed === "pipelines" && r.pipeline) {
         editorLink.notifyChanged(r.pipeline);
         onPipelinesChanged(r.pipeline);
+      }
+      if (a.type === "schedule") {
+        editorLink.notifyChanged(a.pipeline);
+        schedulesChanged();
       }
       setState(mi, ai, "applied", undefined, r);
       if (r.conversations && a.type === "conversation") {

@@ -13,6 +13,7 @@ import {
   type AssistantAction,
   type ChatMessage,
 } from "./assistant";
+import { browserZone, type ScheduleDetail } from "./schedules";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import type { TriageRecord } from "./triage";
 
@@ -59,6 +60,13 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     importPipeline: rec("importPipeline", { name: "imported/pipeline", issues: [], applied: ["models.x"] }),
     dryRun: rec("dryRun", { status: "done", error: null, nodes: [{ node: "a", status: "done" }, { node: "b", status: "skipped" }] }),
     historyRestore: rec("historyRestore", {}),
+    schedules: {
+      get: rec("scheduleGet", { schedule: null } as unknown as ScheduleDetail),
+      set: rec("scheduleSet", { schedule: { sentence: "Every day at 8:00 AM, UTC" } } as unknown as ScheduleDetail),
+      pause: rec("schedulePause", {} as ScheduleDetail),
+      resume: rec("scheduleResume", {} as ScheduleDetail),
+      clear: rec("scheduleClear", {} as ScheduleDetail),
+    },
     deletePipeline: rec("deletePipeline", { deleted: "demo/pipeline", removed: "demo/" }),
     setVision: rec("setVision", {}),
     startRun: rec("startRun", { run_id: "r42" }),
@@ -342,5 +350,38 @@ describe("Chat engine actions in a browser (spec 006)", () => {
     const { deps, calls } = fakeDeps();
     await applyAction(act({ type: "incident", op: "seen", id: "abc" }), deps);
     expect(calls).toEqual(["incidentSeen abc"]);
+  });
+});
+
+describe("schedule cards", () => {
+  const act = (a: Record<string, unknown>) => ({ issues: [], type: "schedule", pipeline: "digest", ...a }) as unknown as AssistantAction;
+
+  it("set uses this computer's timezone for a new schedule and needs its own click", async () => {
+    const { deps, calls } = fakeDeps();
+    const a = act({ op: "set", cron: "0 8 * * *", input: { text: "The news" }, sentence: "Every day at 8:00 AM, your time" });
+    expect(needsOwnClick(a)).toBe(true);
+    expect(actionTitle(a)).toBe("Run digest on a schedule");
+    expect(actionDetails(a)).toEqual([
+      "Every day at 8:00 AM, your time",
+      "text: The news",
+      "runs start only while Agentline is open on this computer",
+    ]);
+    const r = await applyAction(a, deps);
+    expect(r).toEqual({ changed: "pipelines", result: "Every day at 8:00 AM, UTC" });
+    expect(calls).toEqual([
+      "scheduleGet digest",
+      `scheduleSet digest ${JSON.stringify({ cron: "0 8 * * *", timezone: browserZone(), input: { text: "The news" } })}`,
+    ]);
+  });
+
+  it.each([
+    ["pause", "Pause the schedule of digest", "schedulePause digest", "Paused"],
+    ["resume", "Resume the schedule of digest", "scheduleResume digest", "Resumed"],
+    ["clear", "Turn off the schedule of digest", "scheduleClear digest", "Turned off"],
+  ])("%s", async (op, title, call, result) => {
+    const { deps, calls } = fakeDeps();
+    expect(actionTitle(act({ op }))).toBe(title);
+    expect((await applyAction(act({ op }), deps)).result).toBe(result);
+    expect(calls).toEqual([call]);
   });
 });

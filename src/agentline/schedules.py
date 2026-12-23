@@ -21,6 +21,15 @@ until it finds a fire time that already has a run; the ones after it were missed
 nothing was running. `catchup` decides which of those fire: `latest` (default, only the
 most recent), `all` (every one, at most `LOOKBACK`), or `none` (only ones still within the
 grace period). A pipeline that has never fired starts fresh: nothing is caught up.
+
+`enabled: false` pauses a schedule. `ScheduleState` (`<home>/state/schedules.json`) remembers since
+when each schedule counts: the moment it was set, its timing was changed, or it was resumed. No
+fire time at or before that moment ever runs, also after a restart, so resuming doesn't replay
+the paused time. The API notes the change when it happens; the loop notes what it finds in the
+files (hand edits, also ones made while the engine was off). After an upgrade there is no state
+file: schedules found then have no such moment and catch up as described above.
+
+A run's payload is `trigger.input` plus `scheduled_for` and `pipeline`.
 """
 
 from __future__ import annotations
@@ -28,10 +37,15 @@ from __future__ import annotations
 import asyncio
 import calendar
 import contextlib
+import json
 import logging
+import os
+import tempfile
+import threading
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
+from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -309,6 +323,9 @@ class ScheduledPipeline:
     schedule: Schedule
     catchup: str = DEFAULT_CATCHUP
     cursor: datetime | None = None  # fire times at or before this are handled
+    enabled: bool = True  # False: paused
+    input: dict[str, Any] | None = None  # what its runs start with
+    since: datetime | None = None  # fire times at or before this never run (ScheduleState)
 
 
 def scheduled(pipelines: Iterable[Any]) -> list[ScheduledPipeline]:
@@ -324,6 +341,8 @@ def scheduled(pipelines: Iterable[Any]) -> list[ScheduledPipeline]:
                 p.name,
                 Schedule.parse(t.schedule, getattr(t, "timezone", None)),
                 getattr(t, "catchup", None) or DEFAULT_CATCHUP,
+                enabled=getattr(t, "enabled", True),
+                input=getattr(t, "input", None),
             )
         )
     return out
@@ -341,10 +360,11 @@ def _scheduled_safe(pipelines: Iterable[Any]) -> list[ScheduledPipeline]:
 
 
 def next_fire_times(pipelines: Iterable[Any], now: datetime, n: int = 1) -> list[dict[str, Any]]:
-    """For `agentline schedules`: each schedule pipeline with its next `n` fire times."""
+    """For `agentline schedules`: each schedule pipeline with its next `n` fire times (none, and
+    `paused: True`, for a paused one)."""
     rows: list[dict[str, Any]] = []
     for sp in scheduled(pipelines):
-        times = sp.schedule.upcoming(now, n)
+        times = sp.schedule.upcoming(now, n) if sp.enabled else []
         tz = sp.schedule.tz
         rows.append(
             {
@@ -354,9 +374,110 @@ def next_fire_times(pipelines: Iterable[Any], now: datetime, n: int = 1) -> list
                 "catchup": sp.catchup,
                 "next": [fire_iso(t) for t in times],
                 "next_local": [t.astimezone(tz).isoformat() for t in times],
+                **({} if sp.enabled else {"paused": True}),
             }
         )
     return rows
+
+
+# -- since when a schedule counts --------------------------------------------------------------
+class ScheduleState:
+    """`{pipeline: {key, active, since}}` in one small file, shared by the loop and the API.
+    `key` is the timing (cron and timezone); `since` the moment it was set, changed or resumed."""
+
+    _lock = threading.Lock()  # the API and the loop run in one process, on different threads
+
+    def __init__(self, path: Path | None = None) -> None:
+        from agentline import paths
+
+        self.path = path if path is not None else paths.schedule_state_file()
+
+    def _read(self) -> dict[str, dict[str, Any]] | None:
+        """None when there is no (readable) state yet."""
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(data, dict):
+            return None
+        return {k: v for k, v in data.items() if isinstance(v, dict)}
+
+    def _write(self, data: dict[str, dict[str, Any]]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".schedules.", dir=self.path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=1, sort_keys=True)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+
+    @staticmethod
+    def _apply(
+        data: dict[str, dict[str, Any]], name: str, key: str | None, now: datetime, first: bool
+    ) -> None:
+        old = data.get(name)
+        if key is None:  # paused or no schedule: whatever comes back later starts then
+            if old is not None:
+                old["active"] = False
+            return
+        if old is not None and old.get("active") and old.get("key") == key:
+            return
+        data[name] = {"key": key, "active": True, "since": None if first else fire_iso(now)}
+
+    def note(self, name: str, schedule: Schedule | None, now: datetime) -> None:
+        """What the API just saved for one pipeline (None: paused or turned off)."""
+        with self._lock:
+            data = self._read()
+            was = json.dumps(data, sort_keys=True)
+            data = {} if data is None else data
+            self._apply(data, name, schedule_key(schedule) if schedule else None, now, False)
+            if json.dumps(data, sort_keys=True) != was:
+                self._write(data)
+
+    def reconcile(
+        self,
+        found: Sequence[ScheduledPipeline],
+        others: Iterable[str],
+        now: datetime,
+        *,
+        gone: bool = False,
+    ) -> None:
+        """Compare with the pipelines as loaded and set each one's `since`. `others`: loaded
+        pipelines with no schedule. `gone`: pipelines not loaded at all were deleted (a live
+        reload); at start-up they may just be broken for now, so their place is kept."""
+        with self._lock:
+            data = self._read()
+            first = data is None  # an upgrade: schedules already there keep catching up
+            data = data or {}
+            was = None if first else json.dumps(data, sort_keys=True)
+            active = {sp.name for sp in found if sp.enabled}
+            for sp in found:
+                key = schedule_key(sp.schedule) if sp.enabled else None
+                self._apply(data, sp.name, key, now, first)
+            off = set(others) | (set(data) if gone else set())
+            for name in off - active:
+                self._apply(data, name, None, now, first)
+            if json.dumps(data, sort_keys=True) != was:
+                self._write(data)
+        for sp in found:
+            since = (data.get(sp.name) or {}).get("since")
+            sp.since = _parse_iso(since) if since else None
+
+
+def schedule_key(schedule: Schedule) -> str:
+    return f"{schedule.cron.expr} {getattr(schedule.tz, 'key', 'UTC')}"
+
+
+def _parse_iso(text: Any) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t.astimezone(UTC) if t.tzinfo is not None else None
 
 
 # -- the loop ---------------------------------------------------------------------------------
@@ -389,6 +510,9 @@ class ScheduleLoop:
         found = sp.cursor is not None
         for _ in range(LOOKBACK):
             t = sp.schedule.prev_before(t)
+            if sp.since is not None and t <= sp.since:
+                found = True  # it was active ever since: what came after really was missed
+                break
             if sp.cursor is not None:
                 if t <= sp.cursor:
                     break
@@ -417,7 +541,7 @@ class ScheduleLoop:
         sub = preflight.submit_automatic_sync(
             self.app,
             sp.name,
-            {"scheduled_for": iso, "pipeline": sp.name},
+            {**(sp.input or {}), "scheduled_for": iso, "pipeline": sp.name},
             dedupe_key(sp.name, t),
             trigger="schedule",
         )
@@ -432,6 +556,8 @@ class ScheduleLoop:
         now = _utc(self.clock())
         nxt: datetime | None = None
         for sp in self.pipelines:
+            if not sp.enabled:
+                continue
             due = self._missed(sp, now)
             chosen = self._choose(sp, due, now)
             skipped = len(due) - len(chosen)
@@ -457,6 +583,21 @@ class ScheduleLoop:
         return nxt
 
 
+def _note(
+    state: ScheduleState,
+    found: list[ScheduledPipeline],
+    pipelines: Sequence[Any],
+    clock: Clock,
+    *,
+    gone: bool = False,
+) -> None:
+    others = [p.name for p in pipelines if p.spec.trigger.type != "schedule"]
+    try:
+        state.reconcile(found, others, _utc(clock()), gone=gone)
+    except OSError:  # a full or read-only disk: schedules still run, catching up as before
+        log.exception("schedule: couldn't write %s", state.path)
+
+
 async def run_schedules(
     app: Any,
     pipelines: Sequence[Any],
@@ -474,8 +615,10 @@ async def run_schedules(
 
     if grace is None:
         grace = max(DEFAULT_GRACE, 2 * max_sleep)
-    loop = ScheduleLoop(app, _scheduled_safe(current(pipelines)), clock, grace)
     seen = version(pipelines)
+    loop = ScheduleLoop(app, _scheduled_safe(current(pipelines)), clock, grace)
+    state = ScheduleState()
+    _note(state, loop.pipelines, current(pipelines), clock)
     if not loop.pipelines and not isinstance(pipelines, LivePipelines):
         return
     log.info("schedule loop: %d pipeline(s)", len(loop.pipelines))
@@ -484,6 +627,7 @@ async def run_schedules(
             seen = version(pipelines)
             cursors = {sp.name: sp.cursor for sp in loop.pipelines}
             loop.pipelines = _scheduled_safe(current(pipelines))
+            _note(state, loop.pipelines, current(pipelines), clock, gone=True)
             for sp in loop.pipelines:
                 sp.cursor = cursors.get(sp.name, sp.cursor)
         try:
@@ -504,6 +648,7 @@ __all__ = [
     "CronError",
     "Schedule",
     "ScheduleLoop",
+    "ScheduleState",
     "dedupe_key",
     "fire_iso",
     "load_tz",

@@ -101,7 +101,8 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |
 | | dry run | `dry_run` (the outcome is shown on the card) |
 | | history restore | `restore` (commits from LIVE STATE HISTORY) |
-| | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
+| Pipelines, Scheduled | set or change a schedule, pause, resume, turn off (phase 82; PUT / POST / DELETE /schedules/x) | `schedule` op set / pause / resume / clear |
+| Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |

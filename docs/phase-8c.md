@@ -109,7 +109,12 @@ trigger:
   schedule: "0 2 * * *"     # or @hourly, @daily, @weekly, @monthly, @yearly
   timezone: Europe/Berlin   # optional, default UTC (IANA names via zoneinfo)
   catchup: latest           # latest (default) | all | none
+  enabled: false            # paused (phase 82; leave it out when active)
+  input: { text: "..." }    # what each run starts with (phase 82)
 ```
+
+`input` is merged into the run's payload next to `scheduled_for` and `pipeline`, which the engine
+always sets itself. Phase 82 also changed what counts as missed: see `docs/phase-82.md`.
 
 **Cron.**
 - Five fields, each `*`, `n`, `a-b`, lists, `*/n`, `a-b/n` or `a/n`. Month and weekday names

@@ -1,4 +1,3 @@
-import { triggerText } from "../lib/fieldWords";
 import { harnessTitle } from "../lib/words";
 import {
   Background,
@@ -63,6 +62,7 @@ import { StepsView } from "./StepsView";
 import { insertStep, isChain, removeStep } from "../lib/steps";
 import { StepTextContext, editedFiles, useStepTextStore } from "./StepText";
 import { prefs } from "../lib/prefs";
+import { StartsRow } from "./ScheduleLine";
 
 const DND_TYPE = "application/x-agentline-node";
 
@@ -578,6 +578,9 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   types={types}
                   issues={idx.general}
                   onChange={edit}
+                  name={name}
+                  unsaved={dirty || yaml !== null}
+                  onReload={() => void load()}
                 />
               )}
             </SidePanel>
@@ -612,11 +615,18 @@ function PipelinePanel({
   types,
   issues,
   onChange,
+  name,
+  unsaved,
+  onReload,
 }: {
   model: Model;
   types: NodeTypes;
   issues: Issue[];
   onChange: (m: Model) => void;
+  /** the file, whether the editor has unsaved changes, and reading the file again */
+  name: string;
+  unsaved: boolean;
+  onReload: () => void;
 }) {
   const d = model.defaults ?? null;
   const set = (key: keyof Defaults, v: string | number | undefined) =>
@@ -632,7 +642,9 @@ function PipelinePanel({
         <dt>Name</dt>
         <dd>{model.name}</dd>
         <dt>Starts</dt>
-        <dd>{triggerText(model.trigger)}</dd>
+        <dd>
+          <StartsRow name={name} trigger={model.trigger} unsaved={unsaved} onSaved={onReload} />
+        </dd>
         <dt>Budget per run</dt>
         <dd>
           <input

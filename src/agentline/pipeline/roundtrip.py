@@ -858,8 +858,8 @@ def apply_model(text: str, model: dict[str, Any]) -> tuple[str, list[str]]:
             # after the new key
             prev = _entry_slot(doc, keys[nodes_pos - 1]) if nodes_pos > 0 else None
             rest = _detach(prev) if nodes_pos < len(keys) else ""
-            # `defaults` / `start` are sections of their own: block style, like `trigger`
-            block = k in ("defaults", "start")
+            # sections of their own: block style
+            block = k in ("defaults", "start", "trigger")
             doc.insert(nodes_pos, k, build(value, flow=False if block else None))
             _attach(_entry_slot(doc, k), rest)
 

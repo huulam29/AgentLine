@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentline import App, SqliteLedger
+from agentline.api.editor import PipelineFiles
 from agentline.api.server import create_server
 from agentline.assistant import ACTION_TYPES, Live, check_actions, live_text, title
 from agentline.builtins import default_registry
@@ -161,6 +162,36 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "chat_vision", "choice": "auto"}, ""),  # the built-in model named "auto"
     ({"type": "chat_vision", "choice": "nope"}, "choice must be"),
     ({"type": "delete_pipeline", "pipeline": "nope"}, "nope"),
+    ({"type": "schedule", "pipeline": "dev", "op": "set", "cron": "0 8 * * 1-5"}, ""),
+    ({"type": "schedule", "pipeline": "dev", "op": "pause"}, ""),
+    ({"type": "schedule", "pipeline": "nope", "op": "pause"}, "nope"),
+    ({"type": "schedule", "pipeline": "dev", "op": "stop"}, "op must be"),
+    ({"type": "schedule", "pipeline": "dev", "op": "set"}, "cron"),
+    ({"type": "schedule", "pipeline": "dev", "op": "set", "cron": "at 8"}, "cron"),
+    (
+        {
+            "type": "schedule",
+            "pipeline": "dev",
+            "op": "set",
+            "cron": "@daily",
+            "timezone": "Mars/X",
+        },
+        "unknown timezone",
+    ),
+    (
+        {"type": "schedule", "pipeline": "dev", "op": "set", "cron": "@daily", "catchup": "some"},
+        "catchup must be",
+    ),
+    (
+        {
+            "type": "schedule",
+            "pipeline": "dev",
+            "op": "set",
+            "cron": "@daily",
+            "input": {"password": "hunter2"},
+        },
+        "looks like a password",
+    ),
     ({"type": "start_run", "pipeline": "dev-cycle", "payload": {"key": "T-1"}}, ""),
     ({"type": "start_run", "pipeline": "dev"}, "no loaded pipeline"),
     ({"type": "start_run", "pipeline": "helpdesk", "text": "fix login"}, ""),
@@ -398,3 +429,33 @@ def test_people_actions_need_an_admin(tmp_path: Path) -> None:
     text = live_text(live)
     assert "You are talking with kim (not an admin" in text and "PEOPLE" not in text
     assert "PEOPLE (Settings > People" in live_text(LIVE) and "bob" in live_text(LIVE)
+
+
+def test_schedule_actions_follow_live_state(tmp_path: Path) -> None:
+    """A schedule replaces a webhook only with a yes; pause needs a schedule."""
+    from agentline.assistant import _schedules_live
+
+    head = "version: 1\nname: {n}\ntrigger: {t}\nnodes: {{}}\n"
+    hook = "{ type: webhook, source: github, event: push }"
+    cron = '{ type: schedule, schedule: "0 8 * * 1-5", enabled: false }'
+    (tmp_path / "hook.yaml").write_text(head.format(n="hook", t=hook))
+    (tmp_path / "daily.yaml").write_text(head.format(n="daily", t=cron))
+    live = Live(schedules=_schedules_live(PipelineFiles(tmp_path)))
+    assert "  daily: Every weekday at 8:00 AM, UTC (paused)" in live_text(live)
+    put = {"type": "schedule", "op": "set", "pipeline": "hook", "cron": "@daily"}
+
+    def issues(a: dict[str, Any]) -> list[str]:
+        [out] = check_actions([a], tmp_path, None, CFG, live)
+        return out["issues"]
+
+    assert "ask the user" in issues(put)[0]
+    assert issues({**put, "replace": True}) == []
+    assert issues({"type": "schedule", "op": "pause", "pipeline": "hook"}) == [
+        "hook has no schedule"
+    ]
+    assert issues({"type": "schedule", "op": "resume", "pipeline": "daily"}) == []
+    [bad] = check_actions(
+        [{**put, "pipeline": "daily", "input": {"api_key": "s3cretvalue"}}],
+        tmp_path, None, CFG, live,
+    )  # fmt: skip
+    assert "s3cretvalue" not in str(bad)

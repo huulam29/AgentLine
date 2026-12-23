@@ -30,7 +30,7 @@ describe("field words", () => {
   });
   it("says what starts a pipeline", () => {
     expect(triggerText(null)).toBe("Starts when you start a run.");
-    expect(triggerText({ type: "schedule", schedule: "0 9 * * 1-5" })).toBe("Runs on a schedule (0 9 * * 1-5).");
+    expect(triggerText({ type: "schedule", schedule: "0 9 * * 1-5" })).toBe("Runs on a schedule.");
     expect(triggerText({ type: "poll", source: "jira" })).toBe("Starts when Jira has new work for you.");
     expect(triggerText({ type: "webhook", source: "github", event: "pull_request" })).toBe(
       "Starts when GitHub sends an event (pull_request).",

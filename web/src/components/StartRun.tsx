@@ -265,7 +265,7 @@ const KIND_HELP: Partial<Record<FormField["kind"], string>> = {
   json: "Advanced: a JSON value.",
 };
 
-function FieldInput({
+export function FieldInput({
   field,
   value,
   onChange,

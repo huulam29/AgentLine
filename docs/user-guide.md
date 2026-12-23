@@ -16,10 +16,12 @@ without one.
 - [5. Read the result](#5-read-the-result)
 - [6. "Needs setup": what it means and how to fix it](#6-needs-setup-what-it-means-and-how-to-fix-it)
 - [7. Make more pipelines](#7-make-more-pipelines)
-- [8. Problems, Logs and the rest of More](#8-problems-logs-and-the-rest-of-more)
-- [9. Costs and the background AI budget](#9-costs-and-the-background-ai-budget)
-- [10. Get help and send a report](#10-get-help-and-send-a-report)
-- [11. Your data](#11-your-data)
+- [8. Read pages, save files, send email](#8-read-pages-save-files-send-email)
+- [9. Run a pipeline on a schedule](#9-run-a-pipeline-on-a-schedule)
+- [10. Problems, Logs and the rest of More](#10-problems-logs-and-the-rest-of-more)
+- [11. Costs and the background AI budget](#11-costs-and-the-background-ai-budget)
+- [12. Get help and send a report](#12-get-help-and-send-a-report)
+- [13. Your data](#13-your-data)
 
 ## 1. Install
 
@@ -256,7 +258,7 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
-### Read pages, save files, send email
+## 8. Read pages, save files, send email
 
 **Add a step** in the editor offers three everyday steps besides asking the AI:
 
@@ -276,7 +278,23 @@ into French". The Chat shows the change as a card for you to accept.
 A web page can contain text written to mislead an AI. Before a step that acts on what a page said
 (an email, a comment), keep an approval step.
 
-## 8. Problems, Logs and the rest of More
+## 9. Run a pipeline on a schedule
+
+1. On **Pipelines**, choose **Run on a schedule** on the pipeline's card.
+2. Pick how often and at what time. The sentence and the next three dates show what you picked.
+3. Fill in what each run works on. Every scheduled run gets the same input. Don't put passwords
+   or keys there: Agentline refuses what looks like one.
+4. Choose **Save schedule**.
+
+Runs start only while Agentline is open and the computer is awake. If it was closed at a planned
+time, one run starts when it opens again; **Advanced** has the other choices. **More > Scheduled**
+lists everything that runs by itself. **Pause** stops a schedule for a while, and times that pass
+meanwhile don't run later. **Turn off** removes it.
+
+A pipeline has one way to start by itself: if yours starts from GitHub or Jira, a schedule
+replaces that, and Agentline asks first.
+
+## 10. Problems, Logs and the rest of More
 
 The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under
 **More**. A number on More means something under it needs you.
@@ -292,7 +310,7 @@ The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everyth
 
 You can also press ⌘K to jump to any page by name.
 
-## 9. Costs and the background AI budget
+## 11. Costs and the background AI budget
 
 AI providers charge per use (a local server is free). Agentline records what each run cost.
 
@@ -318,7 +336,7 @@ You control both in **Settings > General > Background AI**:
 Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
 against the daily budget.
 
-## 10. Get help and send a report
+## 12. Get help and send a report
 
 - **Ask the Chat.** It knows your pipelines and settings, and it can explain an error or make a
   change for you.
@@ -332,7 +350,7 @@ against the daily budget.
 
 If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
 
-## 11. Your data
+## 13. Your data
 
 Everything stays on your Mac:
 
