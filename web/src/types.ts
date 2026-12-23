@@ -66,6 +66,7 @@ export type SetupAction =
   | { kind: "install"; harness: string; label: string }
   | { kind: "settings"; tab: string; label: string }
   | { kind: "editor"; node: string | null; label: string; field?: string }
+  | { kind: "connect"; label: string }
   | { kind: "check"; label: string };
 
 export interface PreflightStatus {
@@ -505,6 +506,9 @@ export interface RunDetail {
   node_counts?: Record<string, TaskCounts>;
   /** waiting gate -> the steps whose output can be corrected there, with its hash (agentline.gateedits) */
   editable?: Record<string, Record<string, string>>;
+  /** a failure whose cause is plain (agentline.words.known_failure); `provider`: the AI provider
+   * itself is the problem, so the Chat can't help */
+  failure?: { summary: string; fix: string; link?: string; link_label?: string; provider?: string } | null;
   /** null: changes can't be asked for on this run */
   changes?: Changes | null;
 }

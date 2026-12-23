@@ -51,6 +51,7 @@ from agentline.builtins import default_registry
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp, public, test_server, used_by
+from agentline.preflight import SOURCE_LABELS
 from agentline.readiness import claude_bin, claude_login, forget_login, ready_sources
 from agentline.secrets import delete_secret, read_secrets, secret_status, set_secret
 from agentline.tomlwrite import delete_table, set_plain_table, set_table, write_file
@@ -209,10 +210,13 @@ def provider_failure(provider: Any, e: BaseException) -> dict[str, Any]:
         return out
     if isinstance(e, urllib.error.HTTPError):
         auth = e.code in (401, 403)
+        who = SOURCE_LABELS.get(provider.name, provider.name)
         out = {
             "ok": False,
-            "error": f"HTTP {e.code} from {provider.name}"
-            + (": the key was refused" if auth else ""),
+            "error": f"{who} didn't accept the key (HTTP {e.code}). Copy the whole key again, or"
+            " make a new one there."
+            if auth
+            else f"HTTP {e.code} from {provider.name}",
             "problem": "auth" if auth else "http",
             "models": [],
         }

@@ -248,7 +248,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {info && setup && (
           <PreflightIssues
             setup={setup}
-            pipeline={pipeline}
+            pipeline={pipelineTitle(pipeline)}
             recheck={async () => {
               const i = await api.startInfo(pipeline);
               if (!needsSetup(i.setup)) setInfo(i); // ready: the input form takes its place

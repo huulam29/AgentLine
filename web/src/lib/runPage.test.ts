@@ -85,6 +85,12 @@ describe("stepsAs", () => {
 });
 
 describe("runProblem", () => {
+  it("says what to do when the AI provider is the problem, and doesn't send you to the Chat", () => {
+    const d = detail("dead", [ex("write_text", "dead", { error: "PermanentError: model API 402" })]);
+    d.failure = { summary: "No credit left.", fix: "Add credit there.", link: "https://openrouter.ai/x", link_label: "Add credit", provider: "yes" };
+    expect(runProblem(d)).toMatchObject({ sentence: "No credit left.", todo: "Add credit there.", link: { label: "Add credit" }, noChat: true });
+  });
+
   it("says where, why and what to do", () => {
     expect(runProblem(detail("dead", [ex("write_text", "dead", { error: "PermanentError: no key" })]))).toMatchObject({
       step: "write_text", title: "The run stopped at Write text", sentence: "No key.", technical: "PermanentError: no key",

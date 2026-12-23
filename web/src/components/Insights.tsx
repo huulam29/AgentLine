@@ -65,7 +65,10 @@ export function Insights() {
           {insightsIntro(r.days)} <a href="#/lessons">Lessons</a> page.
         </p>
         {r.pipelines.length === 0 ? (
-          <p className="muted">No finished runs in this window.</p>
+          <div className="empty-state">
+            <h2>Nothing to show yet</h2>
+            <p className="muted">No run finished in the last {r.days} days. Later you see here how often each pipeline works, how long it takes and what it costs.</p>
+          </div>
         ) : (
           <table className="table insights-table">
             <thead>
@@ -106,6 +109,8 @@ export function Insights() {
             </tbody>
           </table>
         )}
+        {r.pipelines.length > 0 && (
+          <>
         <div className="toolbar">
           <h3>Per day{pipeline ? `: ${pipelineTitle(pipeline)}` : ""}</h3>
           <div className="tabs" role="group" aria-label="what the bars show">
@@ -132,6 +137,8 @@ export function Insights() {
           {adopted.size > 0 && <span>▲ marks a day an edit was adopted</span>}
           <span>{r.by_day[r.by_day.length - 1]?.day}</span>
         </div>
+          </>
+        )}
         {pipeline && (
           <>
             <h3>Steps of {pipelineTitle(pipeline)}</h3>

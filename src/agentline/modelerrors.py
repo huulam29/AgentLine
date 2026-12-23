@@ -1,0 +1,86 @@
+"""What an AI provider's error means for the person, and what to do about it.
+
+The runners raise `model API <status> at <url>: <body>` (or `anthropic API <status>: <body>`,
+`... API unreachable ...`). `explain` turns that into a sentence, a fix and a place to go. The
+links are ours, never one from the provider's text.
+"""
+
+from __future__ import annotations
+
+import re
+
+_STATUS = re.compile(r"\b(?:model|anthropic) API (\d{3})\b")
+_UNREACHABLE = re.compile(r"\b(?:model|anthropic) API unreachable\b|model server can't be reached")
+# no credit left comes as 402, or as 400 / 429 with one of these in the body
+_NO_CREDIT = re.compile(
+    r"insufficient[ _](?:credit|quota|funds)|credit balance is too low|out of credit", re.I
+)
+_LOCAL = re.compile(r"://(?:localhost|127\.0\.0\.1|\[::1\])[:/]")
+_PROVIDERS = (  # (hint in the text, name, where to add credit)
+    ("openrouter", "OpenRouter", "https://openrouter.ai/settings/credits"),
+    ("anthropic", "Anthropic", "https://platform.claude.com/spending/billing"),
+    ("openai.com", "OpenAI", "https://platform.openai.com/settings/organization/billing"),
+)
+MODELS_PAGE = "#/settings?tab=models"
+
+
+def out_of_credit(status: int, body: str) -> bool:
+    return status == 402 or (status in (400, 403, 429) and bool(_NO_CREDIT.search(body)))
+
+
+def explain(error: str) -> dict[str, str] | None:
+    """`{summary, fix, link?, link_label?}` for an error of the AI provider, else None."""
+    text = " ".join((error or "").split())
+    m = _STATUS.search(text)
+    low = text.lower()
+    who, credit = "The AI provider", ""
+    for hint, name, link in _PROVIDERS:
+        if hint in low:
+            who, credit = name, link
+            break
+    if m is None:
+        if not _UNREACHABLE.search(text):
+            return None
+        if _LOCAL.search(text):
+            return {
+                "summary": "The AI program on this computer isn't answering.",
+                "fix": "Start it (for example Ollama), then try the step again.",
+            }
+        return {
+            "summary": f"{who} couldn't be reached.",
+            "fix": "Check your internet connection, then try the step again.",
+        }
+    status = int(m.group(1))
+    if out_of_credit(status, text):
+        where = who if credit else "the AI provider"
+        out = {
+            "summary": f"Your account at {where} has no credit left.",
+            "fix": "Add credit there, then try the step again. Nothing you typed is lost.",
+        }
+        return {**out, "link": credit, "link_label": f"Add credit at {who}"} if credit else out
+    models = {"link": MODELS_PAGE, "link_label": "Open Settings > Models"}
+    if status in (401, 403):
+        return {
+            "summary": f"{who} refused the key (HTTP {status}).",
+            "fix": "Check the key under Settings → Models (the source's menu, Change key): it may"
+            " be wrong or expired. Then try the step again.",
+            **models,
+        }
+    if status == 404:
+        return {
+            "summary": f"{who} doesn't have the model this step uses.",
+            "fix": "It may have been retired. Choose another model for the step in the pipeline,"
+            " or under Settings → Models.",
+            **models,
+        }
+    if status == 429:
+        return {
+            "summary": f"{who} is getting too many requests, or your account reached a limit.",
+            "fix": "Wait a few minutes, then try the step again. Free models have low limits.",
+        }
+    if status == 408 or status >= 500:
+        return {
+            "summary": f"{who} had a problem on its side.",
+            "fix": "Wait a few minutes, then try the step again.",
+        }
+    return None

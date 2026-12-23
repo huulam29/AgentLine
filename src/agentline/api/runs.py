@@ -58,6 +58,7 @@ from agentline.errors import ValidationError
 from agentline.ledger.base import Execution, Run
 from agentline.scheduler import is_limit_wait, limit_wait_until
 from agentline.states import TERMINAL_RUN
+from agentline.words import known_failure
 
 ARTIFACT_CAP = 1024 * 1024
 _HASH = re.compile(r"^[0-9a-f]{16,128}$")
@@ -420,6 +421,8 @@ def create_runs_router(
             "next_commands": next_commands(run, execs),
             "tasks": [task_dict(t) for t in tasks],
             "node_counts": node_counts(execs, tasks),
+            # a failure whose cause is plain: what to do, without asking an AI
+            "failure": known_failure(run.error) if run.status == "dead" else None,
             "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
             "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
         }

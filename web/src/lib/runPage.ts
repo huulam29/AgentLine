@@ -134,6 +134,10 @@ export interface Problem {
   /** what to do about it */
   todo: string;
   technical: string;
+  /** where to fix it, when that is known */
+  link?: { href: string; label: string };
+  /** the AI provider itself failed: asking the Chat would fail too */
+  noChat?: boolean;
 }
 
 const REASONS: Record<string, [string, string]> = {
@@ -161,6 +165,18 @@ function titleOf(detail: RunDetail, id: string): string {
 export function runProblem(detail: RunDetail): Problem | null {
   const at = (id: string | null) => (id ? ` at ${titleOf(detail, id)}` : "");
   const f = runFailure(detail);
+  const known = f && detail.failure;
+  if (f && known) {
+    return {
+      step: f.node,
+      title: `The run stopped${at(f.node)}`,
+      sentence: known.summary,
+      todo: known.fix,
+      technical: f.technical,
+      ...(known.link && known.link_label ? { link: { href: known.link, label: known.link_label } } : {}),
+      ...(known.provider ? { noChat: true } : {}),
+    };
+  }
   if (f) return { step: f.node, title: `The run stopped${at(f.node)}`, sentence: f.sentence, todo: TRY, technical: f.technical };
   if (detail.run.status !== "needs-review") return null;
   const x = [...latestByNode(detail.executions).values()].map((s) => s.latest).find((e) => e.status === "needs-review");

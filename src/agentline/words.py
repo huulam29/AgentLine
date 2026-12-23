@@ -93,14 +93,19 @@ def plain_error(error: str | None) -> str:
     return _sentence(line) if line else "Something went wrong."
 
 
+def known_failure(error: str | None) -> dict[str, str] | None:
+    """A run's error when its cause is plain (agentline.triage.classify_locally)."""
+    from agentline.triage import classify_locally
+
+    first = _EXEC_KEY.sub("", (error or "").split("; ")[0])
+    return classify_locally(first) or classify_locally(error or "")
+
+
 def failure_summary(error: str | None) -> str:
     """One plain line saying why a run failed: the local classification of configuration
     failures (agentline.triage.classify_locally) when it knows the cause, else the error in
     plain words."""
-    from agentline.triage import classify_locally
-
-    first = _EXEC_KEY.sub("", (error or "").split("; ")[0])
-    known = classify_locally(first) or classify_locally(error or "")
+    known = known_failure(error)
     if known:
         return known["summary"]
     return plain_error(error)

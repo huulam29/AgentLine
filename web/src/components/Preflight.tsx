@@ -7,6 +7,7 @@ import { ApiError, api } from "../api";
 import { SETTINGS_CHANGED_EVENT } from "../lib/ai";
 import { copyText } from "../lib/clipboard";
 import { INSTALL_COMMANDS } from "../lib/models";
+import { openSetupAndReturn } from "../lib/setup";
 import { canSave, editorFixText, fieldProblems, saveAfterTest, fixButtonLabel, recheckSummary, settingsHref, valuesToSave } from "../lib/setupFix";
 import type { HarnessPreset, PreflightIssue, PreflightStatus, SetupAction, SetupField } from "../types";
 import { AddHarnessDialog } from "./AddHarness";
@@ -124,6 +125,8 @@ export function FixPanel({ action, ctx, onClose }: { action: SetupAction | null;
     );
   } else if (action.kind === "secret") {
     return <SecretForm action={action} recheck={ctx.recheck} onClose={onClose} />;
+  } else if (action.kind === "connect") {
+    return <ConnectFix recheck={ctx.recheck} onClose={onClose} />;
   } else if (action.kind === "ai_tool") {
     return <AddToolFix action={action} recheck={ctx.recheck} onClose={onClose} />;
   } else if (action.kind === "sign_in" || action.kind === "install") {
@@ -213,6 +216,28 @@ function CommandLine({ command }: { command: string }) {
   );
 }
 
+/** The setup popup, on top of whatever is open; checks again when a provider works. */
+function ConnectFix({ recheck, onClose }: { recheck: Recheck; onClose: () => void }) {
+  const latest = useRef({ recheck, onClose });
+  latest.current = { recheck, onClose };
+  useEffect(() => {
+    const on = () => {
+      latest.current.onClose();
+      void latest.current.recheck();
+    };
+    window.addEventListener(SETTINGS_CHANGED_EVENT, on);
+    openSetupAndReturn();
+    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, on);
+  }, []);
+  return (
+    <div className="row">
+      <button type="button" onClick={openSetupAndReturn}>
+        Connect an AI provider
+      </button>
+    </div>
+  );
+}
+
 /** Keys and connection values: saved to the secrets file only (PUT /api/secrets/{name}). */
 function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction, { kind: "secret" }>; recheck: Recheck; onClose: () => void }) {
   const [values, setValues] = useState<Record<string, string>>({});
@@ -253,11 +278,16 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
     }
   };
   return (
-    <form
+    // not a <form>: this shows inside Start a run and Run a list, which are forms. A form in a
+    // form makes the browser reload the page, and the key is gone.
+    <div
       className="preflight-fixbox"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) void save();
+      role="group"
+      aria-label={action.title}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || !(e.target instanceof HTMLInputElement)) return;
+        e.preventDefault(); // Enter must not start the run behind it either
+        if (ready && busy === null) void save();
       }}
     >
       <strong>{action.title}</strong>
@@ -275,7 +305,7 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
       ))}
       <p className="small muted">Saved on this computer in the secrets file, never in the pipeline or the settings file.</p>
       <div className="row">
-        <button type="submit" className="primary" disabled={!ready || busy !== null}>
+        <button type="button" className="primary" onClick={() => void save()} disabled={!ready || busy !== null}>
           {busy === "save" ? "Saving…" : after.label}
         </button>
         {action.test && (
@@ -296,7 +326,7 @@ function SecretForm({ action, recheck, onClose }: { action: Extract<SetupAction,
           </>
         )}
       </p>
-    </form>
+    </div>
   );
 }
 

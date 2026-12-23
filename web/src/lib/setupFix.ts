@@ -67,6 +67,7 @@ export function fixButtonLabel(a: SetupAction | null | undefined): string {
     case "settings":
       return a.label;
     case "editor":
+    case "connect":
       return a.label;
     case "check":
       return "Check again";

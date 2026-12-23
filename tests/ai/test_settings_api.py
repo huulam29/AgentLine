@@ -248,6 +248,14 @@ else:
     assert not state.exists()
 
 
+def test_a_copied_key_loses_the_spaces_around_it(isolated_home: Path) -> None:
+    set_secret("OPENROUTER_API_KEY", f" \u200b{KEY} \n")
+    assert read_secrets() == {"OPENROUTER_API_KEY": KEY} and os.environ["OPENROUTER_API_KEY"] == KEY
+    for bad in ("  \n", "one\ntwo"):
+        with pytest.raises(ValidationError):
+            set_secret("OPENROUTER_API_KEY", bad)
+
+
 def test_secrets_api_never_returns_values(
     client: tuple[TestClient, Path], isolated_home: Path
 ) -> None:

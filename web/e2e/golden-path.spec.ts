@@ -58,6 +58,31 @@ test("first use: set up, create the starter, run it and approve", async ({ page 
   await expect(result).toContainText("Send the new travel policy by Friday");
 });
 
+test("a provider connected from Start a run keeps the run you were starting", async ({ page }) => {
+  const key = `${url()}/api/secrets/OPENROUTER_API_KEY`;
+  const headers = { Authorization: `Bearer ${token()}` };
+  // the engine got the key from its environment: replace it with a saved one, then take that out
+  await page.request.put(key, { headers, data: { value: "to-remove" } });
+  expect((await page.request.delete(key, { headers })).ok()).toBeTruthy();
+  try {
+    await page.addInitScript(() => sessionStorage.setItem("agentline:setup-skipped", "1"));
+    await page.goto(`${url()}/#token=${token()}`);
+    await page.goto(`${url()}/#/runs/new`);
+    const start = page.getByRole("dialog", { name: "Start a run" });
+    await expect(start).toContainText("needs an AI to do its work");
+    await start.getByRole("button", { name: "Connect an AI provider" }).click();
+    const setup = page.getByRole("dialog", { name: "Connect an AI provider" });
+    await setup.getByRole("button", { name: /^OpenRouter/ }).click();
+    await expect(setup.getByRole("link", { name: /openrouter.ai/ })).toBeVisible();
+    await setup.getByLabel("OpenRouter API key").fill("  sk-or-e2e ");
+    await page.keyboard.press("Enter");
+    await expect(setup).toBeHidden();
+    await expect(start.getByRole("textbox", { name: "Text to summarize" })).toBeVisible();
+  } finally {
+    await page.request.put(key, { headers, data: { value: "test-key-not-real" } });
+  }
+});
+
 test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
   await page.goto(`${url()}/#token=${token()}`);
   await startRun(page);

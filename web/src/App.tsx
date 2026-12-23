@@ -365,7 +365,6 @@ function Studio() {
       {error && engine === "up" && <div className="banner banner-error">{error}</div>}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
       {shortcuts && <Shortcuts mod={isMac ? "⌘" : "Ctrl"} onClose={() => setShortcuts(false)} />}
-      <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
       <main className="main">
         {!OWN_HEADING.has(route.view) && <h1 className="sr-only">{page}</h1>}
         {route.view === "today" ? (
@@ -495,6 +494,8 @@ function Studio() {
         )}
       </main>
       <StartRunHost onStarted={(id) => go(`/runs/${id}`)} />
+      {/* after everything else: it opens on top of Start a run */}
+      <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
       <Toasts />
     </div>
   );

@@ -40,3 +40,9 @@ export function needsChoice(s: SetupStatus): boolean {
 
 /** Ask for the setup popup from anywhere (Settings > General: "Run setup again"). */
 export const OPEN_SETUP_EVENT = "agentline:open-setup";
+
+/** Ask for it from something that waits for a provider (Start a run): the popup closes as soon as
+ * one works, without its "You're connected" page, and SETTINGS_CHANGED_EVENT follows. */
+export function openSetupAndReturn(): void {
+  window.dispatchEvent(new CustomEvent(OPEN_SETUP_EVENT, { detail: { returning: true } }));
+}
