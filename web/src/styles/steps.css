@@ -185,3 +185,53 @@
 .step-kinds button:hover:not(:disabled) {
   background: var(--surface-panel);
 }
+.step-asks {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) var(--space-4) 0;
+  font-size: var(--fs-sm);
+}
+.editor > .toolbar > strong:first-child {
+  font-family: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.editor-more {
+  position: relative;
+}
+.editor-more-list {
+  display: contents;
+}
+.editor-more-list:not(.open) > button {
+  display: none;
+}
+.editor-more-list.open {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: var(--size-id-input);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+}
+.editor-more-list.open > button {
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+.editor-more-list.open > button:hover {
+  background: var(--surface-panel);
+}
+@media (max-width: 640px) {
+  .editor-more-list.open {
+    right: auto;
+    left: 0;
+  }
+}

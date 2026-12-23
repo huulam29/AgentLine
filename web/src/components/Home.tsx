@@ -21,6 +21,9 @@ import { ImportButton } from "./ImportExport";
 import { ScheduleLine, useSchedules } from "./ScheduleLine";
 import "../styles/runs.css";
 import { rememberStartPipeline, tryWithExample } from "./StartRun";
+import { Modal } from "./Modal";
+import { RowMenu } from "./RowMenu";
+import { StartFromScratch } from "./StartFromScratch";
 import "../styles/gallery.css";
 
 const go = (path: string) => {
@@ -46,7 +49,6 @@ export function PipelinesHome({
   onChanged: () => void;
 }) {
   const [gallery, setGallery] = useState(() => /[?&]new\b/.test(window.location.hash));
-  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
   const [runs, setRuns] = useState<RunRow[]>([]);
   // #/pipelines?new (the command palette's New Pipeline…) opens the gallery
   useEffect(() => {
@@ -60,19 +62,6 @@ export function PipelinesHome({
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  useEffect(() => {
-    let live = true;
-    for (const p of pipelines) {
-      if (descriptions[p.name] !== undefined) continue;
-      api
-        .pipeline(p.name)
-        .then((r) => live && setDescriptions((d) => ({ ...d, [p.name]: r.model.description ?? "" })))
-        .catch(() => {});
-    }
-    return () => {
-      live = false;
-    };
-  }, [pipelines]);
   useEffect(() => {
     let live = true;
     const load = () =>
@@ -91,6 +80,8 @@ export function PipelinesHome({
       off();
     };
   }, []);
+  const [renaming, setRenaming] = useState<PipelineSummary | null>(null);
+  const [copying, setCopying] = useState<PipelineSummary | null>(null);
   const last = new Map(runs.map((r) => [r.flow, r]));
   const schedules = useSchedules();
   const created = (name: string, example?: boolean) => {
@@ -133,13 +124,22 @@ export function PipelinesHome({
           {pipelines.map((p) => {
             const flow = p.pipeline ?? p.name;
             const r = last.get(flow);
-            const desc = descriptions[p.name];
             return (
               <section key={p.name} className="card home-card">
-                <a className="home-card-title" href={`#/pipelines/${p.name}`} title={flow}>
-                  {pipelineTitle(flow)}
-                </a>
-                <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
+                <div className="home-card-head">
+                  <a className="home-card-title" href={`#/pipelines/${p.name}`} title={flow}>
+                    {pipelineTitle(flow)}
+                  </a>
+                  <RowMenu
+                    title={pipelineTitle(flow)}
+                    what="Rename or copy"
+                    items={[
+                      { icon: "edit", label: "Rename", pick: () => setRenaming(p) },
+                      { icon: "copy", label: "Make a copy", pick: () => setCopying(p) },
+                    ]}
+                  />
+                </div>
+                <p className="muted home-card-desc">{p.description || "No description yet."}</p>
                 <ScheduleLine name={p.name} loaded={schedules.loaded} row={schedules.rows.find((s) => s.name === p.name)} />
                 <div className="home-card-foot">
                   {r ? (
@@ -170,16 +170,99 @@ export function PipelinesHome({
           })}
         </div>
       </div>
+      {renaming && (
+        <NameDialog
+          heading="Rename this pipeline"
+          start={pipelineTitle(renaming.pipeline ?? renaming.name)}
+          help="Its runs, schedule and history stay with it."
+          action="Rename"
+          onSave={async (t) => {
+            await api.renamePipeline(renaming.name, t);
+            onChanged();
+          }}
+          onClose={() => setRenaming(null)}
+        />
+      )}
+      {copying && (
+        <NameDialog
+          heading="Make a copy"
+          start={`${pipelineTitle(copying.pipeline ?? copying.name)} (copy)`}
+          help="The copy has its own steps and instructions. It never starts by itself, even if this one runs on a schedule."
+          action="Make a copy"
+          onSave={async (t) => {
+            const made = await api.duplicatePipeline(copying.name, t);
+            created(made.name);
+          }}
+          onClose={() => setCopying(null)}
+        />
+      )}
       {gallery && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
           <div className="modal wide">
             <h2 id="gallery-title">New pipeline</h2>
-            <p className="muted">Pick what you want help with. You can change everything later.</p>
             <TemplateGallery taken={takenNames(pipelines)} onCreated={created} onCancel={() => setGallery(false)} />
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+/** One name to type: rename a pipeline, or name its copy. */
+function NameDialog({
+  heading,
+  start,
+  help,
+  action,
+  onSave,
+  onClose,
+}: {
+  heading: string;
+  start: string;
+  help: string;
+  action: string;
+  onSave: (title: string) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [title, setTitle] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Modal title={heading} onClose={onClose}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!title.trim()) return setError("Give it a name.");
+          setBusy(true);
+          try {
+            await onSave(title);
+            onClose();
+          } catch (err) {
+            setError(errText(err));
+            setBusy(false);
+          }
+        }}
+      >
+        <label className="field">
+          <span className="field-name">Name</span>
+          <input autoFocus value={title} maxLength={120} onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} />
+          <span className="help">{help}</span>
+        </label>
+        {error && (
+          <p className="issue" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-foot">
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {action}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -200,6 +283,7 @@ export function TemplateGallery({
   const [chosen, setChosen] = useState<TemplateCard | null>(null);
   const [query, setQuery] = useState("");
   const [trying, setTrying] = useState<string | null>(null);
+  const [scratch, setScratch] = useState(false);
   const tryIt = async (c: TemplateCard) => {
     setTrying(c.name);
     setError(null);
@@ -220,10 +304,11 @@ export function TemplateGallery({
   }, []);
   useEffect(() => {
     if (!onCancel) return;
-    const on = (e: KeyboardEvent) => e.key === "Escape" && !chosen && onCancel();
+    const on = (e: KeyboardEvent) => e.key === "Escape" && !chosen && !scratch && onCancel();
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [onCancel, chosen]);
+  }, [onCancel, chosen, scratch]);
+  if (scratch) return <StartFromScratch onBack={() => setScratch(false)} onCreated={onCreated} />;
   if (chosen)
     return (
       <NameForm
@@ -236,11 +321,20 @@ export function TemplateGallery({
   const groups = templateGroups(cards ?? [], query);
   return (
     <>
+      {onCancel && <p className="muted">Pick what you want help with. You can change everything later.</p>}
       <label className="gallery-search">
         <span className="sr-only">Search templates</span>
         <Icon name="search" />
         <input type="search" value={query} placeholder="Search: meeting, reply, feedback…" onChange={(e) => setQuery(e.target.value)} />
       </label>
+      <div className="scratch-card">
+        <p>
+          <strong>Nothing fits?</strong> <span className="muted">Say in your own words what the AI should do.</span>
+        </p>
+        <button type="button" onClick={() => setScratch(true)}>
+          <Icon name="plus" /> Start from scratch
+        </button>
+      </div>
       {error && (
         <p className="issue" role="alert">
           {error}

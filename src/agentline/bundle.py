@@ -131,7 +131,7 @@ def requirements(spec: PipelineSpec, cfg: Config | None) -> dict[str, Any]:
     }
 
 
-def _referenced(text: str, base: Path, root: Path) -> list[Path]:
+def referenced_files(text: str, base: Path, root: Path) -> list[Path]:
     """Files a top-level pipeline mentions: prompt / output_schema paths and scripts/…"""
     out: set[Path] = set()
     try:
@@ -167,7 +167,7 @@ def export_bundle(root: Path, path: Path, cfg: Config | None) -> tuple[bytes, st
         ]
     else:
         folder = path.stem
-        files = [path, *_referenced(text, base, root)]
+        files = [path, *referenced_files(text, base, root)]
     if len(files) > MAX_FILES:
         raise ValidationError(f"{len(files)} files is too many to export (max {MAX_FILES})")
     from agentline import __version__

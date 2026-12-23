@@ -42,6 +42,11 @@ def test_result_title(value: Any, title: str) -> None:
             {"text": "Team, travel is running 18% over plan. " + "More words follow here. " * 5},
             "Team, travel is running 18% over plan",
         ),
+        (
+            {"text": "Hi Anna,\n\nCan we move the visit to Friday?"},
+            "Can we move the visit to Friday?",
+        ),
+        ({"text": "Hi, can you help?"}, "Hi, can you help?"),
         ({"issue_key": "PROJ-7"}, "PROJ-7"),
         ({"issue": {"key": "PROJ-7", "fields": {"summary": "Fix login"}}}, "PROJ-7 Fix login"),
         ({"file": "orders.csv"}, "orders.csv"),
@@ -207,3 +212,36 @@ def test_catch_up_for_the_command_line(app: App) -> None:
     run_id = go(app, {"text": "alpha"})
     assert rt.RunIndex(app).catch_up() is True
     assert ids(rt.search(app, "alpha")) == [run_id]
+
+
+def test_a_run_that_ends_by_saving_is_named_after_what_it_saved(tmp_path: Path) -> None:
+    from agentline.builtins import default_registry
+    from agentline.config import Config
+    from agentline.pipeline import build_pipeline, parse_spec
+
+    spec = parse_spec(
+        """\
+version: 1
+name: digest
+nodes:
+  write: { type: action, uses: shell.run, with: { cmd: "echo '# News'", idempotent: true } }
+  ok: { type: gate, prompt: "Save it?" }
+  save: { type: action, uses: file.save, with: { content: "{{write}}", name: N.md }, in: [write] }
+edges: [write -> ok -> save]
+"""
+    )
+    app = App(SqliteLedger(tmp_path / "l.db"), artifact_root=tmp_path / "artifacts")
+    app.register_pipeline(build_pipeline(spec, default_registry(), Config()))
+
+    async def go() -> str:
+        sub = await app.submit("digest", {})
+        await app.worker().run_until_idle()
+        await app.approve(sub.run_id, actor="ann", via="cli")
+        await app.worker().run_until_idle()
+        return sub.run_id
+
+    run = app.get_run(asyncio.run(go()))
+    assert run.status == "done"
+    with app.ledger.read() as tx:
+        steps = rt.result_steps(app, run, tx.list_executions(run.id))
+    assert [x.node_id for x in steps] == ["write"]

@@ -146,6 +146,8 @@
   --size-search: 320px;
   --size-cost-card: 200px;
   --size-home-card: 300px; /* a pipeline or template card on the home page */
+  --size-run-page: 760px; /* a run's result and steps: a readable line */
+  --size-run-graph: 420px;
   --size-home: 1080px; /* the home page's width */
   --size-cost-col: 260px;
   --size-problem-list-min: 280px;

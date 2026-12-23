@@ -18,6 +18,8 @@ const PATHS: Record<string, ReactElement> = {
   pin: <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />,
   archive: <path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4" />,
   edit: <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />,
+  undo: <path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3.5-3.5M9 7l3.5 3.5" />,
+  redo: <path d="M15 7H9a5 5 0 0 0 0 10h7M15 7l-3.5-3.5M15 7l-3.5 3.5" />,
   minus: <path d="M5 12h14" />,
   ban: (
     <>
@@ -97,6 +99,8 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
     </>
   ),
+  print: <path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z" />,
+  compare: <path d="M4 5h6v14H4zM14 5h6v14h-6zM12 3v18" />,
   download: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
 };
 

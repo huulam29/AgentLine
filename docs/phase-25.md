@@ -101,8 +101,11 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | create from a template, or try it with an example (phase 83) | `use_template` (`example: true` opens Start a run with the sample filled in) |
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |
 | | dry run | `dry_run` (the outcome is shown on the card) |
+| | try one step (phase 86) | `try_step` (`inputs` optional; the answer is shown on the card) |
 | | history restore | `restore` (commits from LIVE STATE HISTORY) |
 | Pipelines, Scheduled | set or change a schedule, pause, resume, turn off (phase 82; PUT / POST / DELETE /schedules/x) | `schedule` op set / pause / resume / clear |
+| | rename a pipeline, make a copy (phase 92) | `rename_pipeline`, `duplicate_pipeline` (a copy never starts by itself) |
+| | start from scratch, edit the questions, rename or copy a step (phase 92) | `pipeline` (writes the file) |
 | Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
@@ -112,6 +115,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | retry a run / a node | `retry` |
 | | try a rejected run again with feedback (Run view, phase 72) | `try_again` (`feedback` optional) |
 | | rename, pin, archive runs (Runs list, phase 81) | `run_edit` (`runs`, `title` / `pinned` / `archived`) |
+| | compare two runs (phase 90) | `compare_runs` (opens them side by side) |
 | | search and filter the Runs list (phase 81) | `find_runs` (opens the list with the filter) |
 | Approvals | approve / reject a gate | `gate` decision approve / reject |
 | Problems | issue status, add a note | `issue` |

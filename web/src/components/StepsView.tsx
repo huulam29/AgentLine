@@ -4,7 +4,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { aiLine } from "../lib/ai";
 import { triggerText } from "../lib/fieldWords";
 import { canInsertAfter, moveProblem, moveStep, stepList, type NewStep } from "../lib/steps";
-import { harnessTitle, nodeKindWord } from "../lib/words";
+import { readKeys, readQuestions } from "../lib/questions";
+import { harnessTitle, listWords, nodeKindWord } from "../lib/words";
 import type { AiSummary, Issue, Model } from "../types";
 import { Icon, type IconName } from "./Icon";
 import "../styles/steps.css";
@@ -30,6 +31,8 @@ export function StepsView({
   onChange,
   onPipeline,
   onGraph,
+  onDuplicate,
+  onQuestions,
 }: {
   model: Model;
   ai?: AiSummary | null;
@@ -43,8 +46,12 @@ export function StepsView({
   onChange: (m: Model) => void;
   onPipeline: () => void;
   onGraph: () => void;
+  onDuplicate: (id: string) => void;
+  /** change what a run asks for; absent: this pipeline is started by chatting */
+  onQuestions?: () => void;
 }) {
   const steps = stepList(model);
+  const asks = onQuestions ? readQuestions(model, readKeys(model, {})).map((q) => q.label) : [];
   const slot = (after: string | null) =>
     !disabled && canInsertAfter(model, after) ? <InsertHere onPick={(t, uses) => onInsert(t, after, uses)} last={after === steps.at(-1)?.id || !steps.length} /> : <span className="step-gap" />;
   return (
@@ -54,6 +61,18 @@ export function StepsView({
           <span className="muted small">When it runs</span>
           <span>{triggerText(model.trigger)}</span>
         </button>
+        {onQuestions && (
+          <p className="step-asks">
+            <span className="muted">
+              {asks.length ? `Asks for: ${listWords(asks.length > 4 ? [...asks.slice(0, 3), `${asks.length - 3} more`] : asks)}` : ""}
+            </span>
+            {!disabled && (
+              <button type="button" className="link" onClick={onQuestions}>
+                Edit questions
+              </button>
+            )}
+          </p>
+        )}
         {slot(null)}
         <ol className="step-list">
           {steps.map((s) => {
@@ -97,6 +116,12 @@ export function StepsView({
                     <span className="step-tools">
                       <Tool label={`Move ${s.title} up`} icon="chevronDown" flip why={up} onClick={() => onChange(moveStep(model, s.id, -1))} />
                       <Tool label={`Move ${s.title} down`} icon="chevronDown" why={down} onClick={() => onChange(moveStep(model, s.id, 1))} />
+                      <Tool
+                        label={`Copy ${s.title}`}
+                        icon="copy"
+                        why={s.type === "chat" ? "There is one chat step" : canInsertAfter(model, s.id) ? null : "Copy steps in the Graph tab: the way on branches here"}
+                        onClick={() => onDuplicate(s.id)}
+                      />
                       <Tool label={`Remove ${s.title}`} icon="x" why={null} onClick={() => onRemove(s.id)} />
                     </span>
                   )}

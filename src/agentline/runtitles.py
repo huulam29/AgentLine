@@ -47,12 +47,16 @@ INPUT_TITLE_KEYS = ("title", "subject", "headline", "summary", "name")
 TICKET_KEYS = ("issue_key", "ticket_key", "ticket", "issue", "key")
 TEXT_KEYS = ("text", "topic", "question", "message", "request", "task", "description", "prompt")
 NESTED_KEYS = ("fields", "issue", "ticket", "pull_request")
+DELIVERIES = frozenset({"file.save", "email.send", "chat.send"})  # hand a result on, make none
 SKIPPED_KEYS = frozenset({"feedback"})  # Try again's note is about the earlier run
 
 _TICKET = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
 _MARKUP = re.compile(r"^(#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)+")
 _HEADING = re.compile(r"^#{1,3}\s+(.+?)\s*#*$", re.MULTILINE)
 _SENTENCE = re.compile(r"^(.{12,}?[.!?])\s+\S")
+_GREETING = re.compile(
+    r"^(hi|hello|hey|dear|good (morning|afternoon|evening))\b[^,.!?:]{0,40}[,.!:]?$", re.IGNORECASE
+)
 _IDLIKE = re.compile(r"^[0-9a-f-]{16,}$|^https?://\S+$", re.IGNORECASE)
 
 
@@ -80,10 +84,10 @@ def _clean(line: str) -> str:
 
 
 def first_line(text: str) -> str:
-    """The first line that says something; only its first sentence when the line is long."""
-    line = next(
-        (c for ln in text.splitlines() if (c := _clean(ln)) and any(map(str.isalnum, c))), ""
-    )
+    """The first line that says something, not a greeting; only its first sentence when the line
+    is long."""
+    lines = [c for ln in text.splitlines() if (c := _clean(ln)) and any(map(str.isalnum, c))]
+    line = next((c for c in lines if not _GREETING.match(c)), lines[0] if lines else "")
     if len(line) > TITLE_MAX and (m := _SENTENCE.match(line)) and len(m[1]) <= TITLE_MAX:
         line = m[1].rstrip(".")
     return shorten(line)
@@ -202,18 +206,25 @@ def _is_gate(x: Execution) -> bool:
 def result_steps(app: Any, run: Run, execs: Sequence[Execution]) -> list[Execution]:
     """The steps whose outputs are the run's result, latest first: like the run view's Result
     (web/src/lib/result.ts), the last steps of the graph that wrote something, approval steps
-    aside; else the step that finished last."""
+    and steps that only save or send aside; else the step that finished last."""
     latest: dict[str, Execution] = {}
     for x in execs:
         if x.node_id not in latest or x.iteration >= latest[x.node_id].iteration:
             latest[x.node_id] = x
     gates = {n for n, x in latest.items() if _is_gate(x)}
-    done = [x for n, x in latest.items() if n not in gates and x.status == "done" and x.result_ref]
-    done.sort(key=lambda x: x.finished_at or 0, reverse=True)
+    wrote = [x for n, x in latest.items() if n not in gates and x.status == "done" and x.result_ref]
+    wrote.sort(key=lambda x: x.finished_at or 0, reverse=True)
+    done = wrote
     with contextlib.suppress(Exception):  # a removed pipeline has no graph: use the last step
-        forward = [e for e in app.graph(run.flow, run).edges if e.max_loops is None]
-        last_gates = gates - {e.src for e in forward}  # "summarize -> approve" ends at summarize
-        inner = {e.src for e in forward if e.dst not in last_gates}
+        graph = app.graph(run.flow, run)
+        spec = graph.meta.get("spec")
+        aside = gates | {n for n, s in (spec.nodes if spec else {}).items() if s.uses in DELIVERIES}
+        done = [x for x in wrote if x.node_id not in aside] or wrote
+        forward = [e for e in graph.edges if e.max_loops is None]
+        # "summarize -> approve -> save" ends at summarize
+        inner = {e.src for e in forward}
+        for _ in aside:
+            inner = {e.src for e in forward if e.dst in inner or e.dst not in aside}
         if ends := [x for x in done if x.node_id not in inner]:
             return ends
     return done[:1]

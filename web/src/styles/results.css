@@ -126,3 +126,22 @@
 .result-part + .result-part {
   margin-top: var(--space-4);
 }
+
+/* where the result went: saved as a file, sent */
+.deliveries {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+.deliveries li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.deliveries .icon {
+  color: var(--status-done);
+}

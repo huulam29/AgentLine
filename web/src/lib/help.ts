@@ -106,6 +106,7 @@ const FOR_VIEW: Record<string, string> = {
   today: "see-what-needs-you",
   pipelines: "make-more-pipelines",
   runs: "read-the-result",
+  compare: "compare-two-runs",
   approvals: "approve",
   settings: "connect-an-ai-provider",
   problems: "needs-setup-what-it-means-and-how-to-fix-it",

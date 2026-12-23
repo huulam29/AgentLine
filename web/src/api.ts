@@ -1,6 +1,8 @@
 // Thin fetch wrapper. The bearer token (when the server has AGENTLINE_API_TOKEN set) is kept in
 // localStorage; a 401 forgets it and fires AUTH_NEEDED_EVENT, and App shows the sign-in screen.
 
+import type { ScratchBody } from "./components/StartFromScratch";
+import { forSave } from "./lib/graph";
 import type { ChatMessage, ChatReply } from "./lib/assistant";
 import type { ConversationSummary } from "./lib/conversations";
 import type { DocxBlock } from "./lib/exports";
@@ -441,6 +443,9 @@ export const api = {
   archiveRuns: (runs: string[], archived: boolean) =>
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
+  /** The run worth comparing this one with: what it was tried again from, else the one before. */
+  compareWith: (id: string) =>
+    call<{ suggested: (RunRow & { why: "tried-again" | "previous" }) | null }>("GET", `/runs/${encodeURIComponent(id)}/compare-with`),
   journal: (id: string, node?: string) =>
     call<{ journal: JournalEntry[] }>(
       "GET",
@@ -644,6 +649,12 @@ export const api = {
       "GET",
       `/history/show?name=${encodeURIComponent(name)}&commit=${encodeURIComponent(commit)}`,
     ),
+  /** The files that differ between two saved versions. */
+  historyCompare: (name: string, a: string, b: string) =>
+    call<{ files: { path: string; a: string | null; b: string | null }[] }>(
+      "GET",
+      `/history/compare?name=${encodeURIComponent(name)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
+    ),
   historyRestore: (name: string, commit: string) =>
     call<{ source: string }>("POST", "/history/restore", { name, commit }),
   costs: (days = 30) => call<CostReport>("GET", `/costs?days=${days}`),
@@ -654,6 +665,16 @@ export const api = {
   templates: () => call<TemplateInfo[]>("GET", "/templates"),
   createFromTemplate: (template: string, name: string) =>
     call<{ name: string; path: string }>("POST", `/templates/${encodeURIComponent(template)}/create`, { name }),
+  /** Start from scratch (agentline/scratch.py): one AI step, its questions, approval, then what. */
+  createPipeline: (body: ScratchBody) => call<{ name: string; pipeline: string; title: string }>("POST", "/pipelines", body),
+  /** A copy with its own files, started by hand; `automatic`: the original starts by itself. */
+  duplicatePipeline: (name: string, title?: string) =>
+    call<{ name: string; pipeline: string; title: string; automatic: boolean }>("POST", `/pipelines/${enc(name)}/duplicate`, { title }),
+  /** Change the name people see; `name:` in the file stays, so runs and schedules hold. */
+  renamePipeline: async (name: string, title: string): Promise<void> => {
+    const p = await api.pipeline(name);
+    await api.saveModel(name, { ...forSave(p.model), title: title.trim() || null }, p.source);
+  },
   approve: (runId: string, node: string, comment: string) =>
     call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment }),
   reject: (runId: string, node: string, comment: string) =>

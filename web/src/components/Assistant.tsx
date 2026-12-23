@@ -47,6 +47,7 @@ import {
 import { historyGroups, loadCurrent, newConversationId, saveCurrent } from "../lib/conversations";
 import { reviewReply } from "../lib/review";
 import { runsChanged } from "../lib/live";
+import { openCompare } from "../lib/compare";
 import { openRuns } from "../lib/runList";
 import { triageReply } from "../lib/triage";
 import type { NodeTypes } from "../types";
@@ -109,6 +110,14 @@ export const deps: ApplyDeps = {
     return { filename };
   },
   importPipeline: api.importPipeline,
+  tryStep: async (pipeline, node, inputs) => {
+    const saved = await api.pipeline(pipeline);
+    const step = { pipeline: saved.name, source: saved.source, files: {}, node };
+    const known = await api.tryInputs(step);
+    if (known.problem) throw new Error(known.problem);
+    const values = Object.fromEntries(known.reads.filter((r) => r.found).map((r) => [r.name, r.value]));
+    return api.tryStep({ ...step, inputs: { ...values, ...inputs } });
+  },
   dryRun: api.dryRun,
   historyRestore: api.historyRestore,
   editRun: async (id, body) => {
@@ -121,7 +130,10 @@ export const deps: ApplyDeps = {
     return r;
   },
   openRuns,
+  openCompare,
   deletePipeline: api.deletePipeline,
+  duplicatePipeline: api.duplicatePipeline,
+  renamePipeline: api.renamePipeline,
   createFromTemplate: api.createFromTemplate,
   tryWithExample,
   startRun: api.startRun,

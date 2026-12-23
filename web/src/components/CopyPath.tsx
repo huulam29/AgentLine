@@ -19,13 +19,13 @@ export function CopyPath({
   const [note, setNote] = useState<string | null>(null);
   return (
     <span className="copy-path">
-      <span className="mono small">{label ?? path}</span>
+      {label !== "" && <span className="mono small">{label ?? path}</span>}
       <button
         type="button"
         className="link"
         onClick={async () => setNote((await copyText(path)) ? "Copied" : "Couldn't copy")}
       >
-        Copy
+        {label === "" ? "Copy its location" : "Copy"}
       </button>
       {canReveal && (
         <button

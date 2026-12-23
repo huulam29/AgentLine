@@ -3,6 +3,7 @@
 import type { ActionInfo, Model, ModelNode } from "../types";
 import { layout } from "./layout";
 import { startInput } from "./start";
+import { nodeTitle } from "./titles";
 import { fieldLabel } from "./words";
 
 export interface ValueItem {
@@ -29,6 +30,8 @@ export function schemaFields(schema: unknown): string[] {
 
 function payloadPaths(model: Model): string[] {
   if (startInput(model) !== "json") return ["text"];
+  const asked = Object.keys(model.start?.fields ?? {});
+  if (asked.length) return [...new Set([...asked, ...Object.keys(model.start?.template ?? {})])];
   const template = model.start?.template;
   if (template && typeof template === "object" && Object.keys(template).length) return Object.keys(template);
   const seen = new Set<string>();
@@ -62,7 +65,7 @@ export function valuesFor(model: Model, id: string, infos?: Record<string, Actio
     const gives = n.type === "action" ? (infos?.[str(n.fields.uses)]?.gives ?? []) : schemaFields(n.fields.output_schema);
     const fields = n.fields.for_each ? [] : gives;
     groups.push({
-      title: fieldLabel(src),
+      title: nodeTitle(n),
       items: fields.length
         ? [...fields.map((f) => ({ label: fieldLabel(f), path: `${name}.${f}` })), { label: "Everything", path: name }]
         : [{ label: "Its answer", path: name }],
@@ -70,7 +73,7 @@ export function valuesFor(model: Model, id: string, infos?: Record<string, Actio
   }
   const own = payloadPaths(model);
   if (own.length)
-    groups.push({ title: "The run's input", items: own.map((f) => ({ label: f === "text" ? "Text" : fieldLabel(f), path: `payload.${f}` })) });
+    groups.push({ title: "The run's input", items: own.map((f) => ({ label: model.start?.fields?.[f]?.label || (f === "text" ? "Text" : fieldLabel(f)), path: `payload.${f}` })) });
   return groups;
 }
 

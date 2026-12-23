@@ -6,7 +6,9 @@ import { addNode, clone, removeNode, setFields } from "./graph";
 import { nodeLine, withoutTemplates } from "./fieldWords";
 import { routerMode } from "./ai";
 import { layout } from "./layout";
+import { promptFile } from "./prompts";
 import { startInput, startNode } from "./start";
+import { nodeTitle } from "./titles";
 import { fieldLabel, listWords } from "./words";
 
 export interface Step {
@@ -50,7 +52,8 @@ function excerpt(n: ModelNode): string {
 export function stepList(model: Model): Step[] {
   const { ids, backEdges } = reading(model);
   const num = new Map(ids.map((id, i) => [id, i + 1]));
-  const name = (id: string) => `step ${num.get(id)}, ${fieldLabel(id)}`;
+  const byId = new Map(model.nodes.map((n) => [n.id, n]));
+  const name = (id: string) => `step ${num.get(id)}, ${nodeTitle(byId.get(id)!)}`;
   return ids.map((id, i) => {
     const node = model.nodes.find((n) => n.id === id)!;
     const out = model.edges.map((e, k) => ({ e, back: backEdges.has(k) })).filter((x) => x.e.src === id && num.has(x.e.dst));
@@ -65,7 +68,7 @@ export function stepList(model: Model): Step[] {
     if (plain.length > 1) ways.push(`Then at the same time: ${listWords(plain.map((x) => name(x.e.dst)))}`);
     else if (plain.length === 1 && num.get(plain[0].e.dst) !== i + 2) ways.push(`Then ${name(plain[0].e.dst)}`);
     else if (!out.length && i < ids.length - 1) ways.push("Ends here");
-    return { id, n: i + 1, title: fieldLabel(id), type: node.type ?? "?", line: describe(node), ways, excerpt: excerpt(node) };
+    return { id, n: i + 1, title: nodeTitle(node), type: node.type ?? "?", line: describe(node), ways, excerpt: excerpt(node) };
   });
 }
 
@@ -184,8 +187,8 @@ export function moveProblem(model: Model, id: string, dir: -1 | 1): string | nul
   if (i < 0 || j < 0 || j >= ids.length) return dir < 0 ? "Already the first step" : "Already the last step";
   const [a, b] = [Math.min(i, j), Math.max(i, j)].map((k) => model.nodes.find((n) => n.id === ids[k])!);
   if (a.type === "chat") return "The chat step always comes first";
-  if (reads(b).has(outName(a)) || reads(b).has(a.id)) return `${fieldLabel(b.id)} uses what ${fieldLabel(a.id)} makes`;
-  if (a.id === startNode(model) && reads(a).has("payload")) return `${fieldLabel(a.id)} takes the run's input, so it stays first`;
+  if (reads(b).has(outName(a)) || reads(b).has(a.id)) return `${nodeTitle(b)} uses what ${nodeTitle(a)} makes`;
+  if (a.id === startNode(model) && reads(a).has("payload")) return `${nodeTitle(a)} takes the run's input, so it stays first`;
   return null;
 }
 
@@ -199,4 +202,28 @@ export function moveStep(model: Model, id: string, dir: -1 | 1): Model {
   m.edges = ids.slice(1).map((dst, k) => ({ src: ids[k], dst }));
   if (m.start?.node) m.start = { ...m.start, node: ids[0] };
   return m;
+}
+
+/** A copy of a step right after it, reading the same and making its own output. Instructions in a
+ * file need a copy of their own: `copyFrom` is that file, for the caller to give it a new name. */
+export function duplicateStep(model: Model, id: string): { model: Model; id: string; copyFrom: string | null } | null {
+  const node = model.nodes.find((n) => n.id === id);
+  if (!node || node.type === "chat" || !canInsertAfter(model, id)) return null;
+  const base = id.replace(/_\d+$/, "");
+  const names = new Set(model.nodes.flatMap((n) => [n.id, outName(n)]));
+  const free = (b: string) => {
+    for (let i = 2; ; i++) if (!names.has(`${b}_${i}`)) return `${b}_${i}`;
+  };
+  const m = clone(model);
+  const copy: ModelNode = { id: free(base), type: node.type, fields: clone(node.fields) };
+  copy.fields.title = `${nodeTitle(node)} (copy)`.slice(0, 120);
+  if (node.fields.out) copy.fields.out = free(outName(node).replace(/_\d+$/, ""));
+  m.nodes.push(copy);
+  const out = m.edges.find((e) => e.src === id);
+  if (out) {
+    out.src = copy.id;
+    delete out.chain_index;
+  }
+  m.edges.push({ src: id, dst: copy.id });
+  return { model: m, id: copy.id, copyFrom: promptFile(node.fields.prompt) };
 }

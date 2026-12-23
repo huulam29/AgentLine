@@ -56,10 +56,14 @@ import { EdgePanel, NodePanel } from "./Panels";
 import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { startRun } from "./Home";
-import { pipelineTitle } from "../lib/approvals";
+import { templateTitle } from "../lib/templates";
+import { pipelineTitle } from "../lib/titles";
 import { SetupBadge } from "./Preflight";
 import { StepsView } from "./StepsView";
-import { insertStep, isChain, removeStep } from "../lib/steps";
+import { duplicateStep, insertStep, isChain, removeStep } from "../lib/steps";
+import { EMPTY, rebase, record, redo, sameModel, undo, type Trail } from "../lib/undo";
+import { QuestionsDialog } from "./QuestionsEditor";
+import { Icon } from "./Icon";
 import { StepTextContext, editedFiles, useStepTextStore } from "./StepText";
 import { prefs } from "../lib/prefs";
 import { StartsRow } from "./ScheduleLine";
@@ -130,6 +134,15 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
     if (!inspectorCollapsed) setAttention(false);
   }, [inspectorCollapsed]);
 
+  // undo and redo: every change of the model or of an instruction file is a step back
+  const [trail, setTrail] = useState<Trail>(EMPTY);
+  const onDisk = useRef<Model | null>(null); // the model as last read or saved
+  const fileTexts = useMemo(() => Object.fromEntries(Object.entries(texts.files).filter(([, f]) => !f.error).map(([p, f]) => [p, f.text])), [texts.files]);
+  useEffect(() => {
+    if (model) setTrail((t) => record(t, { model, files: fileTexts }, Date.now()));
+  }, [model, fileTexts]);
+  const [asking, setAsking] = useState(false); // the questions dialog
+
   const load = useCallback(async () => {
     setError(null);
     setConflict(false);
@@ -138,6 +151,8 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setBase(p.source);
       setPreview(p.source);
       setModel(p.model);
+      onDisk.current = p.model;
+      setTrail(EMPTY);
       setLoadedName(name);
       if (!opened.current) {
         opened.current = true;
@@ -192,6 +207,55 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const edit = (next: Model) => {
     setModel(next);
     setModelDirty(true);
+  };
+
+  const go = (to: Trail) => {
+    if (to === trail || !to.now || !onDisk.current || yaml !== null) return;
+    const next = rebase(to.now.model, onDisk.current);
+    setTrail({ ...to, now: { ...to.now, model: next } });
+    setModel(next);
+    setModelDirty(!sameModel(next, onDisk.current));
+    // a file that isn't in the older state was made after it: back to what is on disk
+    for (const [path, f] of Object.entries(texts.files)) {
+      const text = to.now.files[path] ?? f.base ?? "";
+      if (!f.error && text !== f.text) texts.set(path, text);
+    }
+    if (selection?.kind === "edge" || (selection?.kind === "node" && !next.nodes.some((n) => n.id === selection.id))) setSelection(null);
+  };
+  const goRef = useRef<(back: boolean) => void>(() => {});
+  goRef.current = (back) => go(back ? undo(trail) : redo(trail));
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || !["z", "y"].includes(e.key.toLowerCase())) return;
+      const t = e.target as HTMLElement | null;
+      // text boxes undo their own typing; a dialog isn't the editor
+      if (t?.closest('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable], [role="dialog"]')) return;
+      e.preventDefault();
+      goRef.current(e.key.toLowerCase() === "z" && !e.shiftKey);
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
+  const duplicate = async (id: string) => {
+    if (!model) return;
+    const r = duplicateStep(model, id);
+    if (!r) return;
+    let next = r.model;
+    if (r.copyFrom) {
+      try {
+        const own = texts.files[r.copyFrom]?.text ?? (await api.stepText(name, r.copyFrom)).text ?? "";
+        const path = await texts.free(r.id);
+        texts.set(path, own);
+        next = setFields(next, r.id, { ...next.nodes.find((n) => n.id === r.id)!.fields, prompt: path });
+      } catch (e) {
+        setError((e as Error).message);
+        return;
+      }
+    }
+    edit(next);
+    setSelection({ kind: "node", id: r.id });
+    panels.set("inspector", false);
   };
 
   const graph = useMemo(
@@ -266,6 +330,9 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setBase(r.source);
       setPreview(r.source);
       setModel(r.model);
+      onDisk.current = r.model;
+      // the same pipeline, read back: not a change to undo
+      setTrail((t) => (t.now ? { ...t, now: { ...t.now, model: r.model } } : t));
       setIssues(r.issues);
       setWarnings(r.warnings);
       setModelDirty(false);
@@ -288,6 +355,8 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setBase(r.source);
       setPreview(r.source);
       setModel(r.model);
+      onDisk.current = r.model;
+      setTrail(EMPTY);
       setIssues(r.issues);
       setYaml(null);
       setModelDirty(false);
@@ -316,7 +385,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
     <StepTextContext.Provider value={texts}>
     <div className="editor">
       <div className="toolbar">
-        <strong title={`${name}.yaml`}>{pipelineTitle(model.name ?? name)}</strong>
+        <strong title={`${name}.yaml`}>{model.title || pipelineTitle(model.name ?? name)}</strong>
         <div className="tabs">
           <button className={tab === "steps" ? "on" : ""} aria-pressed={tab === "steps"} onClick={() => show("steps")}>
             Steps
@@ -342,28 +411,36 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
           <span className="badge badge-ok">valid</span>
         )}
         <SetupBadge setup={model.setup} name={name} onPickNode={focus} />
-        <DryRunButton name={name} model={model} source={yaml ?? preview} />
-        <HistoryButton name={name} current={base ?? ""} onRestored={() => void load()} />
-        <ExportButton name={name} />
-        <button
-          type="button"
-          className="danger"
-          title="Delete this pipeline (its own folder too); pipeline history keeps a copy"
-          onClick={async () => {
-            const unsaved = dirty ? " Unsaved changes are lost." : "";
-            if (!window.confirm(`Delete pipeline ${name}?${unsaved} Pipeline history keeps a copy.`)) return;
-            try {
-              const r = await api.deletePipeline(name);
-              onDeleted?.(r.removed);
-            } catch (e) {
-              window.alert(`Couldn't delete ${name}: ${(e as Error).message}`);
-            }
-          }}
-        >
-          Delete
-        </button>
+        <EditorMore>
+          <DryRunButton name={name} model={model} source={yaml ?? preview} />
+          <HistoryButton name={name} current={base ?? ""} onRestored={() => void load()} />
+          <ExportButton name={name} />
+          <button
+            type="button"
+            className="danger"
+            title="Delete this pipeline (its own folder too); pipeline history keeps a copy"
+            onClick={async () => {
+              const unsaved = dirty ? " Unsaved changes are lost." : "";
+              if (!window.confirm(`Delete pipeline ${name}?${unsaved} Pipeline history keeps a copy.`)) return;
+              try {
+                const r = await api.deletePipeline(name);
+                onDeleted?.(r.removed);
+              } catch (e) {
+                window.alert(`Couldn't delete ${name}: ${(e as Error).message}`);
+              }
+            }}
+          >
+            Delete
+          </button>
+        </EditorMore>
         {tab !== "yaml" ? (
           <>
+            <button type="button" className="icon-btn" disabled={!trail.past.length || yaml !== null} aria-label="Undo" title="Undo the last change" onClick={() => go(undo(trail))}>
+              <Icon name="undo" />
+            </button>
+            <button type="button" className="icon-btn" disabled={!trail.future.length || yaml !== null} aria-label="Redo" title="Redo" onClick={() => go(redo(trail))}>
+              <Icon name="redo" />
+            </button>
             <button disabled={!dirty || saving} onClick={() => void load()}>
               Discard
             </button>
@@ -452,6 +529,8 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   panels.set("inspector", false);
                 }}
                 onGraph={() => show("graph")}
+                onDuplicate={(id) => void duplicate(id)}
+                onQuestions={startInput(model) === "chat" ? undefined : () => setAsking(true)}
               />
             ) : (
             <div
@@ -580,6 +659,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   onChange={edit}
                   name={name}
                   unsaved={dirty || yaml !== null}
+                  onQuestions={() => setAsking(true)}
                   onReload={() => void load()}
                 />
               )}
@@ -605,8 +685,45 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
         )}
       </div>
       <IssueList issues={issues} model={model} onFocus={focus} />
+      {asking && <QuestionsDialog model={model} onChange={edit} onClose={() => setAsking(false)} />}
     </div>
     </StepTextContext.Provider>
+  );
+}
+
+/** Dry run, history, export, delete: what isn't needed for every change. The buttons keep their own
+ * dialogs, so they stay on the page while the list is closed (styles/steps.css hides them). */
+function EditorMore({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    box.current?.querySelector<HTMLElement>(".editor-more-list > button")?.focus();
+    const down = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", down, true);
+    return () => document.removeEventListener("pointerdown", down, true);
+  }, [open]);
+  return (
+    <span
+      className="editor-more"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open) return;
+        e.stopPropagation();
+        setOpen(false);
+        toggle.current?.focus();
+      }}
+    >
+      <button ref={toggle} type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        More <Icon name="chevronDown" />
+      </button>
+      <span className={`editor-more-list ${open ? "open" : ""}`} onClick={() => setOpen(false)}>
+        {children}
+      </span>
+    </span>
   );
 }
 
@@ -618,6 +735,7 @@ function PipelinePanel({
   name,
   unsaved,
   onReload,
+  onQuestions,
 }: {
   model: Model;
   types: NodeTypes;
@@ -627,6 +745,7 @@ function PipelinePanel({
   name: string;
   unsaved: boolean;
   onReload: () => void;
+  onQuestions: () => void;
 }) {
   const d = model.defaults ?? null;
   const set = (key: keyof Defaults, v: string | number | undefined) =>
@@ -640,7 +759,21 @@ function PipelinePanel({
       </div>
       <dl className="kv">
         <dt>Name</dt>
-        <dd>{model.name}</dd>
+        <dd>
+          <input
+            type="text"
+            aria-label="Name of this pipeline"
+            maxLength={120}
+            key={model.title ?? model.name}
+            defaultValue={model.title || pipelineTitle(model.name)}
+            onBlur={(e) => {
+              const t = e.target.value.trim().replace(/\s+/g, " ");
+              const given = !t || t === templateTitle(model.name ?? "") ? null : t;
+              if (given !== (model.title ?? null)) onChange({ ...model, title: given });
+              else e.target.value = model.title || pipelineTitle(model.name);
+            }}
+          />
+        </dd>
         <dt>Starts</dt>
         <dd>
           <StartsRow name={name} trigger={model.trigger} unsaved={unsaved} onSaved={onReload} />
@@ -697,6 +830,10 @@ function PipelinePanel({
             <code>{JSON.stringify(model.trigger)}</code>
             <span className="help"> Change it in the YAML tab.</span>
           </dd>
+          <dt>Name in the file</dt>
+          <dd>
+            <code>{model.name}</code>
+          </dd>
           <dt>Version</dt>
           <dd>{model.version}</dd>
           <dt>Steps</dt>
@@ -717,7 +854,7 @@ function PipelinePanel({
           <span className="help">Stop an AI step after this many back-and-forth turns.</span>
         </label>
       </details>
-      <StartFields model={model} issues={issues} onChange={onChange} />
+      <StartFields model={model} issues={issues} onChange={onChange} onQuestions={onQuestions} />
       <p className="help">
         Select a step or a link to edit it. AI tools and models are set up under{" "}
         <a href="#/settings">Settings</a>.
@@ -736,10 +873,12 @@ function StartFields({
   model,
   issues,
   onChange,
+  onQuestions,
 }: {
   model: Model;
   issues: Issue[];
   onChange: (m: Model) => void;
+  onQuestions: () => void;
 }) {
   const node = startNode(model);
   const input = startInput(model);
@@ -789,8 +928,12 @@ function StartFields({
               <li key={q}>{q}</li>
             ))}
           </ul>
-          <span className="help">To change the questions, tell the Chat, for example &quot;also ask for the date&quot;.</span>
         </div>
+      )}
+      {!chat && (
+        <button type="button" onClick={onQuestions}>
+          Edit questions
+        </button>
       )}
       {input === "json" && !questions.length && (
         <div className="field" role="group" aria-label="start template">
