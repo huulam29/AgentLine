@@ -19,6 +19,8 @@ applies each through the same API the GUI page uses. The main ones:
 
 from __future__ import annotations
 
+import asyncio
+import importlib
 import json
 import re
 import shutil
@@ -28,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
-from agentline import paths, runtitles
+from agentline import modelerrors, paths, runtitles
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
@@ -2064,10 +2066,10 @@ async def _ask(
     except RunnerError as e:  # no cost reported: the estimate stands (it may have been billed)
         if e.cost_usd:
             jobs.call_ended(meter, float(e.cost_usd))
-        raise AssistantError(502, f"{harness} failed: {e}") from None
+        raise AssistantError(502, _failed(harness, res, e)) from None
     except (AgentlineError, OSError) as e:  # it never got to a model: nothing was spent
         jobs.call_ended(meter, 0.0)
-        raise AssistantError(502, f"{harness} failed: {e}") from None
+        raise AssistantError(502, _failed(harness, res, e)) from None
     jobs.call_ended(meter, float(result.cost_usd or 0.0))
     return result.output, result.cost_usd
 
@@ -2090,6 +2092,17 @@ async def transcribe_images(files: Any, messages: list[dict[str, Any]]) -> dict[
             except (AgentlineError, RunnerError, OSError) as e:
                 raise AssistantError(502, f"reading the image failed: {e}") from None
     return out
+
+
+def _failed(harness: str, res: Any, e: Exception) -> str:
+    """Why there is no answer: what an AI provider's error means, else the error as it is."""
+    url = str(getattr(res.provider, "base_url", None) or "") if res.provider else ""
+    if m := re.match(r"([A-Z][A-Z0-9_]+) is not set\b", str(e)):
+        return (
+            f"The Chat's AI isn't connected yet: {m.group(1)} is not set. Add the key under"
+            " Settings → Models, then send your message again."
+        )
+    return modelerrors.for_chat(str(e), url) or f"The Chat couldn't answer ({harness}): {e}"
 
 
 async def converse(
@@ -2205,8 +2218,8 @@ async def _builtin_turn(
     transcripts: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
     """A turn on the built-in harness (chat_harness.py): a tool loop instead of one call."""
-    from agentline import chat_harness
-
+    # the first import takes a second or more: not on the loop that answers every page
+    chat_harness = await asyncio.to_thread(importlib.import_module, "agentline.chat_harness")
     res = ai.resolve(harness, model, files.config)
     try:
         runner = files.registry.get_runner(res.runner)
@@ -2228,7 +2241,7 @@ async def _builtin_turn(
     except chat_harness.HarnessError as e:
         if e.timeout:
             raise AssistantError(504, str(e)) from None
-        raise AssistantError(502, f"{harness} failed: {e}") from None
+        raise AssistantError(502, _failed(harness, res, e)) from None
     cost = out["cost_usd"] + sum(
         float(t.get("cost_usd") or 0) for t in transcripts.values() if not t["cached"]
     )

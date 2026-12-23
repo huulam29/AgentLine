@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from agentline.modelerrors import explain, out_of_credit
+from agentline.modelerrors import explain, for_chat, out_of_credit
 
 ROUTER = "https://openrouter.ai/api/v1"
 OPENAI = "https://api.openai.com/v1"
@@ -44,3 +44,14 @@ def test_links_are_ours_and_other_errors_are_left_alone() -> None:
 def test_no_credit_is_not_tried_again() -> None:
     assert out_of_credit(429, '{"code": "insufficient_quota"}') and out_of_credit(402, "")
     assert not out_of_credit(429, "rate limited") and not out_of_credit(500, "insufficient funds")
+
+
+def test_in_the_chat_the_provider_comes_from_its_address() -> None:
+    got = for_chat("model API 402: the account is out of credit ()", ROUTER)
+    assert got == (
+        "Your account at OpenRouter has no credit left. Add credit there, then send your message"
+        " again. Nothing you typed is lost."
+    )
+    gone = for_chat("model API 404: the model or URL wasn't found ()", ROUTER)
+    assert gone and "the Chat uses" in gone and "at the top of the Chat" in gone
+    assert for_chat("the plan has no steps", ROUTER) is None

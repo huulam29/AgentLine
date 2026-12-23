@@ -28,6 +28,18 @@ def out_of_credit(status: int, body: str) -> bool:
     return status == 402 or (status in (400, 403, 429) and bool(_NO_CREDIT.search(body)))
 
 
+def for_chat(error: str, base_url: str = "") -> str | None:
+    """The same for a message in the Chat, in one text; `base_url` names the provider when the
+    error doesn't."""
+    known = explain(f"{error} at {base_url}/" if base_url else error)
+    if known is None:
+        return None
+    fix = known["fix"].replace("try the step again", "send your message again")
+    if "Choose another model" in fix:
+        fix = "It may have been retired. Choose another model at the top of the Chat."
+    return f"{known['summary'].replace('this step uses', 'the Chat uses')} {fix}"
+
+
 def explain(error: str) -> dict[str, str] | None:
     """`{summary, fix, link?, link_label?}` for an error of the AI provider, else None."""
     text = " ".join((error or "").split())

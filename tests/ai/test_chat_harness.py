@@ -198,7 +198,8 @@ def test_user_side_errors_are_not_reported(chat: Any, status: int) -> None:
     c, st, _ = chat
     st.replies.append((status, {"error": {"message": "nope"}}))
     r = ask(c, "hi")
-    assert r.status_code == 502 and str(status) in r.json()["detail"]
+    said = {401: "refused the key", 429: "too many requests"}[status]
+    assert r.status_code == 502 and said in r.json()["detail"]
     assert incidents() == []
 
 

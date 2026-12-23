@@ -2,13 +2,14 @@
 // proposing cards the user applies; each applies through the same API as its GUI page
 // (lib/assistant.ts applyAction). Key values are typed into a password field here and go
 // straight to /api/secrets, never to the model.
+import { defaultChoice, openSetupAndReturn } from "../lib/setup";
 import { harnessTitle } from "../lib/words";
 import { Icon } from "./Icon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TokenDialog } from "./settings/PeoplePage";
 import { schedulesChanged } from "../lib/schedules";
 import { ApiError, api } from "../api";
-import { ADD_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
+import { ADD_HARNESS, BUILTIN_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
 import { AddHarnessDialog, AddHarnessOption } from "./AddHarness";
 import { saveBlob } from "../lib/download";
 import { isMacApp, nativeCall } from "../lib/native";
@@ -200,12 +201,16 @@ export function Assistant({
   const [model, setModel] = useState(() => loadChatModel(storage));
   const [draft, setDraft] = useState("");
   // the default (Settings → Harnesses → "Chat uses"), used when the pickers say "default"
+  const [noAi, setNoAi] = useState(false); // nothing is connected that could answer
   const [saved, setSaved] = useState<{ harness: string; model: string | null } | null>(null);
   useEffect(() => {
     api
       .setup()
-      .then((st) => setSaved(st.choice ?? st.assistant ?? { harness: "claude-code", model: null }))
-      .catch(() => setSaved({ harness: "claude-code", model: null }));
+      .then((st) => {
+        setSaved(st.choice ?? st.assistant ?? { harness: BUILTIN_HARNESS, model: null });
+        setNoAi(!defaultChoice(st));
+      })
+      .catch(() => setSaved({ harness: BUILTIN_HARNESS, model: null }));
   }, [types]);
   const [pending, setPending] = useState<string[]>([]); // attached image ids for the next message
   const [uploading, setUploading] = useState(false);
@@ -233,6 +238,9 @@ export function Assistant({
   );
   const end = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!noAi) setError(null); // just connected: "not connected" no longer holds
+  }, [noAi]);
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!busy) return;
@@ -356,14 +364,14 @@ export function Assistant({
     end.current?.scrollIntoView({ block: "end" });
   }, [messages.length, busy]);
 
-  const harnesses = types?.ai?.harnesses.map((a) => a.name) ?? ["claude-code"];
+  const harnesses = types?.ai?.harnesses.map((a) => a.name) ?? [BUILTIN_HARNESS];
   // the models listed are the ones this harness can use with a source that is ready
   const compatible = types?.ai?.compatible_models ?? {};
-  const effective = harness || saved?.harness || "claude-code";
+  const effective = harness || saved?.harness || BUILTIN_HARNESS;
   const [adding, setAdding] = useState(false); // "+ Add a harness…" popup
   const pickHarness = (h: string) => {
     setHarness(h);
-    setModel((m) => modelAfterHarnessChange(compatible, h || saved?.harness || "claude-code", m));
+    setModel((m) => modelAfterHarnessChange(compatible, h || saved?.harness || BUILTIN_HARNESS, m));
   };
 
   // "Fix this" and friends: send what they hand over (once the panel is idle)
@@ -553,7 +561,21 @@ export function Assistant({
             </div>
           )}
           <div className="assistant-log" aria-live="polite">
-            {!messages.length && (
+            {noAi && (
+              <div className="assistant-empty">
+                <p>
+                  <strong>The Chat needs an AI to answer you.</strong>
+                </p>
+                <p className="muted">
+                  Connect one and it can build pipelines, start runs and fix problems with you. It takes
+                  about two minutes.
+                </p>
+                <button type="button" className="primary" onClick={openSetupAndReturn}>
+                  Connect an AI
+                </button>
+              </div>
+            )}
+            {!noAi && !messages.length && (
               <div className="assistant-empty">
                 <p className="muted">
                   Ask me to build a pipeline, start a run, or fix a problem. I can also

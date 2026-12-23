@@ -451,9 +451,9 @@ function HarnessesSection({
       title="AI tools"
       intro={
         <>
-          The program that drives the model for agent steps and the Chat (a harness). Built-in needs only a model
-          from the Models page; Claude Code, Codex and Aider are programs on this computer. Only these can be
-          picked anywhere.
+          The program that works with the AI model, in your AI steps and in the Chat. Built-in needs only a model
+          from the Models page. The others, such as Claude Code or Codex, are programs on this computer; add one
+          here to use it.
         </>
       }
       actions={
