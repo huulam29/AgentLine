@@ -110,7 +110,7 @@ function DryRunDialog({
             <table className="table">
               <thead>
                 <tr>
-                  <th>node</th>
+                  <th>step</th>
                   <th>status</th>
                   <th>runs</th>
                 </tr>

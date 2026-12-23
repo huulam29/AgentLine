@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-104.md` (there is no 91); specs 013-029.
+Phase notes: `docs/phase-81.md` to `docs/phase-105.md` (there is no 91); specs 013-029.
 
 ## Please decide or check
 

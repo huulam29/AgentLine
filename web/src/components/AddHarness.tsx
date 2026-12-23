@@ -35,7 +35,7 @@ export function AddHarnessDialog({
   initial?: string;
   onAdded: (name: string) => void;
   onCancel: () => void;
-  /** Settings > Harnesses: "Custom harness…" opens the full form */
+  /** Settings > Harnesses: "Another program…" opens the full form */
   onCustom?: () => void;
 }) {
   const installed = presets.filter((p) => p.installed);
@@ -66,9 +66,9 @@ export function AddHarnessDialog({
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="add-harness-title">
       <div className="modal">
         <h2 id="add-harness-title">Add an AI tool</h2>
-        <p className="muted">An AI tool (harness) is a program that drives the model: its loop, tools and context.</p>
+        <p className="muted">A program on this computer that works with an AI model, and can read files or run commands while it does.</p>
         {installed.length > 0 ? (
-          <div className="add-harness-list" role="radiogroup" aria-label="installed harnesses">
+          <div className="add-harness-list" role="radiogroup" aria-label="installed AI tools">
             {installed.map((p) => (
               <label key={p.name} className={`setup-card ${pick === p.name ? "ok" : ""}`}>
                 <span className="setup-head">
@@ -102,7 +102,7 @@ export function AddHarnessDialog({
         )}
         {onCustom && (
           <button type="button" className="link" onClick={onCustom}>
-            Custom harness…
+            Another program…
           </button>
         )}
         {err && <p className="issue">{err}</p>}
