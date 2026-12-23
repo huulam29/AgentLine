@@ -392,6 +392,25 @@ meanwhile don't run later. **Turn off** removes it.
 A pipeline has one way to start by itself: if yours starts from GitHub or Jira, a schedule
 replaces that, and Agentline asks first.
 
+### Start on new files
+
+A pipeline can also start for each file you put in a folder, for example every offer you save in
+**Documents > Offers**.
+
+1. In **More > Scheduled**, choose **Watch a folder**. Pick the pipeline and the folder.
+2. If the pipeline asks for more than one text, say which one gets the file's text. The other
+   answers are the same for every file.
+3. Choose **Save**, and put a file in the folder. Its run starts within about ten seconds.
+
+Files that were already in the folder are left alone, and so are folders inside it. Each file
+starts one run, also when you edit it later. Agentline never changes or removes a file. If it was
+closed when files arrived, they start when it opens. Three runs work at a time; the other files
+wait their turn.
+
+**More > Scheduled** lists files that couldn't be read, with the reason. After five failed runs in a
+row no more start until you choose **Resume**. While it is paused, files that arrive are left alone.
+A pipeline someone sends you starts paused when it watches a folder.
+
 ## 12. Run a whole list
 
 To do the same for many things, for example a reply to each of 30 messages, choose **Run it for a whole

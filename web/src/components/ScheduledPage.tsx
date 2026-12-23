@@ -4,20 +4,24 @@ import { pipelineTitle } from "../lib/approvals";
 import { onRunsChanged, toast } from "../lib/live";
 import { blockedText, capitalize, schedulesApi, schedulesChanged, sentenceOf, whenText, type ScheduledRow } from "../lib/schedules";
 import { formatTime, shownStatusOf } from "../lib/runs";
+import { watchBlocked, watchesApi, type WatchRow } from "../lib/watches";
+import { FolderDialog } from "./FolderDialog";
 import { Icon, Status } from "./Icon";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { useSchedules } from "./ScheduleLine";
 import "../styles/schedules.css";
 
 export function ScheduledPage() {
-  const { rows, loaded, error, reload } = useSchedules();
-  const [dialog, setDialog] = useState<{ name?: string } | null>(null);
+  const { rows, watches, loaded, error, reload } = useSchedules();
+  const [dialog, setDialog] = useState<{ name?: string; folder?: boolean } | null>(null);
+  const any = rows.length + watches.length > 0;
   useEffect(() => onRunsChanged(reload), [reload]);
-  // #/scheduled?new (the command palette's Run on a Schedule…) opens the dialog
+  // #/scheduled?new and ?folder (the command palette) open the dialogs
   useEffect(() => {
     const on = () => {
-      if (!/^#\/scheduled\?new\b/.test(window.location.hash)) return;
-      setDialog({});
+      const what = /^#\/scheduled\?(new|folder)\b/.exec(window.location.hash)?.[1];
+      if (!what) return;
+      setDialog({ folder: what === "folder" });
       window.location.replace("#/scheduled");
     };
     on();
@@ -38,29 +42,39 @@ export function ScheduledPage() {
       <div className="toolbar">
         <strong>Scheduled</strong>
         <span className="spacer" />
-        {rows.length > 0 && (
-          <button type="button" className="primary" onClick={() => setDialog({})}>
-            <Icon name="plus" />
-            Schedule a pipeline
-          </button>
+        {any && (
+          <>
+            <button type="button" onClick={() => setDialog({ folder: true })}>
+              Watch a folder
+            </button>
+            <button type="button" className="primary" onClick={() => setDialog({})}>
+              <Icon name="plus" />
+              Schedule a pipeline
+            </button>
+          </>
         )}
       </div>
       <div className="page-body home">
         {error && <p className="issue">{error}</p>}
         {!loaded && !error && <p className="muted">Loading…</p>}
-        {loaded && !rows.length && (
+        {loaded && !any && (
           <div className="empty-state">
-            <h2>Nothing runs on a schedule yet</h2>
+            <h2>Nothing runs by itself yet</h2>
             <p className="muted">
               A pipeline can start by itself, for example every weekday at 8 in the morning, with the same input each
-              time. It starts only while Agentline is open on this computer.
+              time, or for every file you put in a folder. It starts only while Agentline is open on this computer.
             </p>
-            <button type="button" className="primary" onClick={() => setDialog({})}>
-              Schedule a pipeline
-            </button>
+            <div className="row schedule-choices">
+              <button type="button" className="primary" onClick={() => setDialog({})}>
+                Schedule a pipeline
+              </button>
+              <button type="button" onClick={() => setDialog({ folder: true })}>
+                Watch a folder
+              </button>
+            </div>
           </div>
         )}
-        {rows.length > 0 && (
+        {any && (
           <p className="help schedule-open">
             <Icon name="alert" /> Runs start only while Agentline is open on this computer and the computer is awake.
           </p>
@@ -73,6 +87,18 @@ export function ScheduledPage() {
             {list(active)}
           </section>
         )}
+        {watches.length > 0 && (
+          <section aria-labelledby="schedule-files">
+            <h2 id="schedule-files" className="schedule-head">
+              When a file arrives
+            </h2>
+            <ul className="schedule-list">
+              {watches.map((w) => (
+                <FolderRow key={w.name} row={w} onEdit={() => setDialog({ name: w.name, folder: true })} />
+              ))}
+            </ul>
+          </section>
+        )}
         {paused.length > 0 && (
           <section aria-labelledby="schedule-paused">
             <h2 id="schedule-paused" className="schedule-head">
@@ -82,7 +108,8 @@ export function ScheduledPage() {
           </section>
         )}
       </div>
-      {dialog && <ScheduleDialog name={dialog.name} onClose={() => setDialog(null)} />}
+      {dialog && !dialog.folder && <ScheduleDialog name={dialog.name} onClose={() => setDialog(null)} />}
+      {dialog?.folder && <FolderDialog name={dialog.name} onClose={() => setDialog(null)} />}
     </div>
   );
 }
@@ -142,6 +169,71 @@ function Row({ row: r, onEdit }: { row: ScheduledRow; onEdit: () => void }) {
         </button>
         <button type="button" disabled={busy} onClick={() => void toggle()} aria-label={`${r.enabled ? "Pause" : "Resume"} the schedule of ${title}`}>
           {r.enabled ? "Pause" : "Resume"}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function FolderRow({ row: w, onEdit }: { row: WatchRow; onEdit: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const title = pipelineTitle(w.pipeline);
+  const blocked = watchBlocked(w);
+  // resuming also clears what stopped it (failed runs in a row), so both show Resume
+  const resume = !w.enabled || !!w.stopped;
+  const toggle = async () => {
+    setBusy(true);
+    try {
+      await (resume ? watchesApi.resume : watchesApi.pause)(w.name);
+      toast(`${resume ? "Resumed" : "Paused"} ${title}.`);
+      schedulesChanged();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="card schedule-row">
+      <div className="schedule-main">
+        <a className="home-card-title" href={`#/pipelines/${w.name}`}>
+          {title}
+        </a>
+        <span className="schedule-folder">
+          Each new file in <strong>{w.folder}</strong>
+        </span>
+        <span className="schedule-facts small">
+          {!w.enabled && <Status s="pending">Paused</Status>}
+          {blocked && <Status s="needs-review">{blocked}</Status>}
+          {w.last_run ? (
+            <a className="home-last-run" href={`#/runs/${w.last_run.id}`} title={formatTime(w.last_run.created_at)}>
+              <span className="muted">Last run for a file:</span> <Status s={shownStatusOf(w.last_run)} />
+            </a>
+          ) : (
+            <span className="muted">No file yet</span>
+          )}
+        </span>
+        {w.problems.length > 0 && (
+          <details className="small">
+            <summary>
+              {w.problems.length === 1 ? "1 file couldn't be read" : `${w.problems.length} files couldn't be read`}
+            </summary>
+            <ul className="schedule-problems">
+              {w.problems.map((p) => (
+                <li key={p.name}>
+                  <strong>{p.name}</strong> {p.why}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+      <div className="row schedule-actions">
+        <button type="button" onClick={onEdit} aria-label={`Change the folder of ${title}`}>
+          Change
+        </button>
+        <button type="button" disabled={busy} onClick={() => void toggle()} aria-label={`${resume ? "Resume" : "Pause"} ${title}`}>
+          {resume ? "Resume" : "Pause"}
         </button>
       </div>
     </li>

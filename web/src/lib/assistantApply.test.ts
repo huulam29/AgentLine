@@ -14,6 +14,7 @@ import {
   type ChatMessage,
 } from "./assistant";
 import { browserZone, type ScheduleDetail } from "./schedules";
+import type { WatchDetail } from "./watches";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import type { TriageRecord } from "./triage";
 
@@ -61,6 +62,12 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     tryStep: rec("tryStep", { output: "Fine", error: null, schema_errors: [], cost_usd: 0, seconds: 1, notes: [] }),
     dryRun: rec("dryRun", { status: "done", error: null, nodes: [{ node: "a", status: "done" }, { node: "b", status: "skipped" }] }),
     historyRestore: rec("historyRestore", {}),
+    watches: {
+      set: rec("watchSet", { watch: { folder: "~/Offers" } } as unknown as WatchDetail),
+      pause: rec("watchPause", {} as WatchDetail),
+      resume: rec("watchResume", {} as WatchDetail),
+      clear: rec("watchClear", {} as WatchDetail),
+    },
     schedules: {
       get: rec("scheduleGet", { schedule: null } as unknown as ScheduleDetail),
       set: rec("scheduleSet", { schedule: { sentence: "Every day at 8:00 AM, UTC" } } as unknown as ScheduleDetail),
@@ -145,6 +152,12 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "try_step", pipeline: "dev", node: "plan" }, 'tryStep dev plan {}', { result: "Fine" }],
   [{ type: "dry_run", pipeline: "dev", payload: { k: 1 } }, 'dryRun {"name":"dev","payload":{"k":1}}', { result: "done: 2 nodes (b skipped)" }],
   [{ type: "restore", pipeline: "dev", commit: "abcdef12" }, "historyRestore dev abcdef12", { changed: "pipelines", pipeline: "dev" }],
+  [
+    { type: "watch_folder", op: "set", pipeline: "offers", folder: "~/Offers", into: "text" },
+    'watchSet offers {"folder":"~/Offers","into":"text"}',
+    { changed: "pipelines" },
+  ],
+  [{ type: "watch_folder", op: "pause", pipeline: "offers" }, "watchPause offers", { changed: "pipelines" }],
   [{ type: "start_run", pipeline: "dev-cycle", payload: { key: "T-1" } }, 'startRun dev-cycle {"key":"T-1"}', { run: "r42" }],
   [{ type: "start_run", pipeline: "helpdesk", text: "fix login" }, "startRun helpdesk {} fix login", { run: "r42" }],
   [

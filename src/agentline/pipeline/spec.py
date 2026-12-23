@@ -75,8 +75,9 @@ TOP_FIELDS = {
     "nodes",
     "edges",
 }
-TRIGGER_TYPES = ("manual", "webhook", "poll", "schedule")
+TRIGGER_TYPES = ("manual", "webhook", "poll", "schedule", "folder")
 SCHEDULE_FIELDS = ("scheduled_for", "pipeline")  # a scheduled run's payload always has these
+FOLDER_FIELDS = ("file_name", "pipeline")  # and one that starts from a file, these
 START_FIELDS = {"node", "input", "template", "fields"}
 FORM_FIELDS = {"label", "help", "kind", "choices", "required", "default", "example"}
 FORM_KINDS = ("text", "long", "choice", "number", "yes-no", "list")
@@ -135,6 +136,8 @@ class TriggerSpec:
     enabled: bool = True  # schedule: False is paused (kept, but nothing starts)
     input: dict[str, Any] | None = None  # schedule: what its runs start with (their payload)
     every: float = 300.0  # poll triggers: seconds between polls (agentline.sources.jira_poll)
+    folder: str | None = None  # folder: where new files start runs (agentline.folders)
+    into: str | None = None  # folder: the start field that gets the file's text
     line: int | None = None  # line of `schedule:` (else of `trigger:`)
 
 
@@ -514,7 +517,7 @@ class _Parser:
             self.issue("trigger", "trigger must be a mapping", self.key_pos(parent, "trigger"))
             return TriggerSpec()
         known = {"type", "source", "event", "filter", "schedule", "timezone", "catchup", "every",
-                 "enabled", "input"}  # fmt: skip
+                 "enabled", "input", "folder", "into"}  # fmt: skip
         for k in raw:
             if k not in known:
                 self.issue(
@@ -552,20 +555,26 @@ class _Parser:
         if enabled is not None and not isinstance(enabled, bool):
             self.issue(
                 "trigger.enabled",
-                "enabled must be true or false (false: the schedule is paused)",
+                "enabled must be true or false (false: it is paused)",
                 self.key_pos(raw, "enabled"),
             )
         elif enabled is not None:
             t.enabled = enabled
         self._schedule_input(raw, t)
-        for k in ("schedule", "timezone", "catchup", "enabled", "input"):
-            if k in raw and t.type != "schedule":
-                self.issue(
-                    f"trigger.{k}",
-                    f"'{k}' only applies to schedule triggers",
-                    self.key_pos(raw, k),
-                    "set type: schedule or remove it",
-                )
+        self._folder(raw, t, parent)
+        for keys, types in (
+            (("schedule", "timezone", "catchup"), ("schedule",)),
+            (("folder", "into"), ("folder",)),
+            (("enabled", "input"), ("schedule", "folder")),
+        ):
+            for k in keys:
+                if k in raw and t.type not in types:
+                    self.issue(
+                        f"trigger.{k}",
+                        f"'{k}' only applies to {' and '.join(types)} triggers",
+                        self.key_pos(raw, k),
+                        f"set type: {' or '.join(types)}, or remove it",
+                    )
         if "every" in raw:
             if t.type != "poll":
                 self.issue(
@@ -585,7 +594,7 @@ class _Parser:
                 "trigger.type",
                 f"unknown trigger type {t.type!r}",
                 self.key_pos(raw, "type"),
-                "use manual, webhook, poll or schedule",
+                "use manual, webhook, poll, schedule or folder",
             )
         if t.type == "poll" and (t.source, t.event) != ("jira", "issue_assigned"):
             self.issue(
@@ -607,6 +616,26 @@ class _Parser:
             )
         return t
 
+    def _folder(self, raw: Any, t: TriggerSpec, parent: Any) -> None:
+        for k in ("folder", "into"):
+            v = raw.get(k)
+            if v is not None and not (isinstance(v, str) and v.strip()):
+                self.issue(f"trigger.{k}", f"{k} must be text", self.key_pos(raw, k))
+            elif v is not None:
+                setattr(t, k, v.strip())
+        if t.type != "folder":
+            return
+        if not t.folder:
+            pos = self.key_pos(parent, "trigger")
+            self.issue("trigger", "folder triggers need 'folder' (a full path)", pos)
+        elif not re.match(r"^(~[/\\]|/|[A-Za-z]:[/\\]|\\\\)", t.folder):
+            self.issue(
+                "trigger.folder",
+                "give the folder's full path",
+                self.key_pos(raw, "folder"),
+                "for example ~/Documents/Offers",
+            )
+
     def _schedule_input(self, raw: Any, t: TriggerSpec) -> None:
         """`trigger.input`: what a scheduled run starts with, next to the engine's own fields."""
         from agentline.redact import credential_in
@@ -618,11 +647,12 @@ class _Parser:
         if not isinstance(given, dict):
             self.issue("trigger.input", "input must be a mapping (or {text: ...})", pos)
             return
-        for k in SCHEDULE_FIELDS:
+        own = FOLDER_FIELDS if t.type == "folder" else SCHEDULE_FIELDS
+        for k in own:
             if k in given:
                 self.issue(
                     f"trigger.input.{k}",
-                    f"scheduled runs fill in {k!r} themselves",
+                    f"these runs fill in {k!r} themselves",
                     self.key_pos(given, k),
                     "remove it",
                 )

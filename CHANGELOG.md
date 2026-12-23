@@ -8,6 +8,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Start on new files.** Choose a folder for a pipeline (**More > Scheduled > Watch a folder**), and each
+  file you put in it starts a run with the file's text. Files already there are left alone, files that
+  can't be read are listed with the reason, and it stops by itself after five failed runs in a row.
 - **PDF files:** add a PDF in Start a run and its text appears in the box, like a Word file. **Read a web
   page** opens links to PDFs too. Scanned pages have no text to read, and the app says so.
 - **Run a whole list:** one pipeline for every row of a spreadsheet or pasted text, up to 200 rows, a

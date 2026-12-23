@@ -141,7 +141,7 @@ export function PipelinesHome({
                   />
                 </div>
                 <p className="muted home-card-desc">{p.description || "No description yet."}</p>
-                <ScheduleLine name={p.name} loaded={schedules.loaded} row={schedules.rows.find((s) => s.name === p.name)} />
+                <ScheduleLine name={p.name} loaded={schedules.loaded} row={schedules.rows.find((s) => s.name === p.name)} watch={schedules.watches.find((w) => w.name === p.name)} />
                 <div className="home-card-foot">
                   {r ? (
                     <a className="home-last-run small" href={`#/runs/${r.id}`} title={`${runTitle(r)}, ${formatTime(r.created_at)}`}>

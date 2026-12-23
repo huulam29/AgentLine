@@ -101,6 +101,29 @@ class _Validator:
 
     def trigger(self) -> None:
         t = self.spec.trigger
+        if t.type == "folder" and t.folder:
+            from agentline.folders import feeds_itself, target_field, text_fields
+
+            if step := feeds_itself(self.spec):
+                self.add(
+                    f"nodes.{step}.with.folder",
+                    "this step saves into the folder the pipeline watches, so each result would"
+                    " start another run",
+                    self.node_line(step),
+                    "save into another folder",
+                )
+
+            if target_field(self.spec) is None:
+                fields = text_fields(self.spec)
+                self.add(
+                    "trigger.into" if t.into else "trigger",
+                    f"{t.into!r} isn't a text field of this pipeline's start"
+                    if fields
+                    else "this pipeline has no text field at its start that a file could fill in",
+                    t.line,
+                    f"use one of: {', '.join(fields)}" if fields else "add one to start.fields",
+                )
+            return
         if t.type != "schedule" or not t.schedule:
             return
         from agentline.schedules import CronError, Schedule

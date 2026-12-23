@@ -24,7 +24,7 @@ in the data folder has a name here; `LAYOUT` lists it for people and for `agentl
     incidents/, issues/, triage/, reviews/   problem reports, issues, triage and review records
     telemetry/state.json          OTLP export state
     skills/                       fetched skill sources
-    state/                        jira_poll.json, schedules.json, harnesses-v44.done
+    state/                        jira_poll.json, schedules.json, folders.json, harnesses-v44.done
     mirrors/, worktrees/, probes/ git mirrors, run checkouts, probe clones (rebuildable)
     files/                        what pipelines save with file.save (not backed up)
     restore-pending/              a backup staged by the GUI, restored at the next engine start
@@ -175,6 +175,10 @@ def jira_poll_state_file() -> Path:
 
 def schedule_state_file() -> Path:
     return state_dir() / "schedules.json"
+
+
+def folder_state_file() -> Path:
+    return state_dir() / "folders.json"
 
 
 def harness_migration_marker() -> Path:

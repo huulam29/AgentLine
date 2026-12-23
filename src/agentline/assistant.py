@@ -78,6 +78,7 @@ ACTION_TYPES = (
     "delete_pipeline",
     "duplicate_pipeline",  # a copy with its own files, started by hand (Pipelines, card menu)
     "rename_pipeline",  # the name people see; `name:` stays (Pipelines, card menu)
+    "watch_folder",  # set | pause | resume | clear: start for each new file in a folder
     "schedule",  # set | pause | resume | clear when a pipeline runs by itself (Scheduled page)
     # runs
     "start_run",
@@ -303,6 +304,12 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      true (only when the user agreed to replace a webhook or Jira start)}. Use this, not a
      `pipeline` edit, to change only when a pipeline runs. Say the schedule in plain words. Runs
      start only while agentline is open; never put a password or key in input,
+    {"type": "watch_folder", "pipeline": "<pipeline file name>", "op": "set" | "pause" | "resume" |
+     "clear", and for set: "folder": "<full path the user named, like ~/Documents/Offers>", "into":
+     "<start field that gets the file's text; left out: the first large text field>", "input":
+     {<answers for the other start fields>}, "replace": true (only when the user agreed to replace
+     another start)} (each file that arrives in the folder later starts a run; files already there
+     don't; ask for the folder, never guess one; resume also goes on after failed runs),
     {"type": "start_run", "pipeline": "<LOADED pipeline name>", "payload": {...}} or, for a
      pipeline whose start input is text or chat, "text": "<what to do>" instead of "payload",
     {"type": "run_list", "pipeline": "<LOADED pipeline name>", "title": "<short name, optional>",
@@ -367,7 +374,8 @@ Claude Code runs Anthropic models only (the built-in `claude` source uses the Cl
 RULES = """\
 - Top level: version: 1, name, trigger (optional: {type: webhook, source: jira|github, event},
   {type: poll, source: jira, jql, every}, {type: schedule, schedule: "<cron>",
-  timezone, input: {<what its runs start with>}, enabled: false when paused}), budget_usd, defaults
+  timezone, input: {<what its runs start with>}, enabled: false when paused}, {type: folder,
+  folder: "<full path>", into: <start field for the text>, input, enabled}), budget_usd, defaults
   ({harness, model, max_turns}), nodes (a mapping id -> node), edges.
 - `title:` (optional; on the pipeline and on any node): the name people see, in any language, one
   line. Without it the name or id is shown in words. To rename a step or pipeline set `title`;
@@ -967,6 +975,8 @@ def _schedules_live(files: Any) -> dict[str, dict[str, Any]]:
                 row["sentence"] = describe(Schedule.parse(cron, t.get("timezone"))) or cron
             except CronError:
                 row["sentence"] = f"{cron} (not valid)"
+        if row["starts"] == "folder":
+            row |= {"enabled": t.get("enabled") is not False, "folder": str(t.get("folder") or "")}
         out[files.name_of(path)] = row
     return out
 
@@ -1035,12 +1045,40 @@ def _check_schedule(a: dict[str, Any], live: Live) -> list[str]:
         if where := credential_in(a["input"]):
             a["input"] = {}  # never carried further, not even in the card
             return [f"input.{where} looks like a password or a key: never put one in a schedule"]
-    if now is not None and now["starts"] in ("webhook", "poll") and a.get("replace") is not True:
-        return [
-            f"{a['pipeline']} starts from a {now['starts']} now, which a schedule replaces:"
-            " ask the user, then set replace: true"
-        ]
-    return []
+    return _check_replaces(a, now, "schedule")
+
+
+def _check_replaces(a: dict[str, Any], now: dict[str, Any] | None, own: str) -> list[str]:
+    if now is None or now["starts"] in ("manual", own) or a.get("replace") is True:
+        return []
+    return [
+        f"{a['pipeline']} starts from a {now['starts']} now, which a {own} replaces:"
+        " ask the user, then set replace: true"
+    ]
+
+
+def _check_watch_folder(a: dict[str, Any], live: Live) -> list[str]:
+    from agentline.folders import FolderProblem, check_folder
+    from agentline.redact import credential_in
+
+    if a.get("op") not in SCHEDULE_OPS:
+        return [f"op must be {' | '.join(SCHEDULE_OPS)}"]
+    now = (live.schedules or {}).get(a["pipeline"])
+    if a["op"] != "set":
+        known = now is not None and now["starts"] != "folder"
+        return [f"{a['pipeline']} doesn't watch a folder"] if known else []
+    try:
+        check_folder(a.get("folder"))
+    except FolderProblem as e:
+        return [str(e)]
+    if a.get("into") is not None and not isinstance(a["into"], str):
+        return ["into must be the name of a start field"]
+    if not isinstance(a.get("input", {}), dict):
+        return ["input must be a mapping"]
+    if where := credential_in(a.get("input", {})):
+        a["input"] = {}  # never carried further, not even in the card
+        return [f"input.{where} looks like a password or a key: never put one there"]
+    return _check_replaces(a, now, "folder")
 
 
 def _check_title(a: dict[str, Any], *, optional: bool) -> list[str]:
@@ -1082,6 +1120,12 @@ def live_text(live: Live) -> str:
             f"  {name}: {s['sentence']}" + ("" if s["enabled"] else " (paused)")
             for name, s in live.schedules.items()
             if s["starts"] == "schedule"
+        ] or ["  none"]
+        lines.append("WATCHED FOLDERS (pipeline file: each new file there starts a run):")
+        lines += [
+            f"  {name}: {s['folder']}" + ("" if s["enabled"] else " (paused)")
+            for name, s in live.schedules.items()
+            if s["starts"] == "folder"
         ] or ["  none"]
     from agentline.templates import list_templates
 
@@ -1362,13 +1406,15 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             return ["path must be a full folder path"]
         return []
     if kind in ("export", "dry_run", "try_step", "restore", "delete_pipeline", "schedule",
-                "duplicate_pipeline", "rename_pipeline"):  # fmt: skip
+                "watch_folder", "duplicate_pipeline", "rename_pipeline"):  # fmt: skip
         issues = _pipeline_known(a.get("pipeline"), root)
         if issues:
             return issues
         a["pipeline"] = str(a["pipeline"]).removesuffix(".yaml")
         if kind == "schedule":
             return _check_schedule(a, live)
+        if kind == "watch_folder":
+            return _check_watch_folder(a, live)
         if kind in ("duplicate_pipeline", "rename_pipeline"):
             return _check_title(a, optional=kind == "duplicate_pipeline")
         if kind == "dry_run":
@@ -1732,6 +1778,10 @@ def title(a: dict[str, Any]) -> str:
             "set": f"run {a.get('pipeline')} on a schedule",
             "clear": f"turn off the schedule of {a.get('pipeline')}",
         }.get(str(a.get("op")), f"{a.get('op')} the schedule of {a.get('pipeline')}"),
+        "watch_folder": {
+            "set": f"start {a.get('pipeline')} for new files in {a.get('folder')}",
+            "clear": f"stop {a.get('pipeline')} from watching its folder",
+        }.get(str(a.get("op")), f"{a.get('op')} the folder of {a.get('pipeline')}"),
         "start_run": f"start {a.get('pipeline')}",
         "run_list": f"run {a.get('pipeline')} for "
         + (f"{len(a['rows'])} rows" if isinstance(a.get("rows"), list) else "a list"),
@@ -1802,7 +1852,7 @@ REPAIRABLE = ("pipeline", "start_run", "run_list", "list", "gate", "issue", "res
               "install_skills",
               "delete_setting", "incident", "dry_run", "try_step", "export", "report_issue",
               "delete_pipeline", "duplicate_pipeline", "rename_pipeline",
-              "conversation", "schedule")  # fmt: skip
+              "conversation", "schedule", "watch_folder")  # fmt: skip
 
 
 def repair_note(actions: list[dict[str, Any]]) -> str | None:

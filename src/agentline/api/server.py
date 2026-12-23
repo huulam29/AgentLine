@@ -45,6 +45,7 @@ from agentline.api.dryrun import create_dryrun_router
 from agentline.api.editor import PipelineFiles, create_editor_router
 from agentline.api.feedback import create_feedback_router
 from agentline.api.files import create_files_router
+from agentline.api.folders import create_folders_router
 from agentline.api.github import create_github_router
 from agentline.api.history import create_history_router
 from agentline.api.identity import identity_dependency
@@ -239,6 +240,7 @@ def create_server(
         create_runs_router(app, files, server.state.runchat), prefix="/api", dependencies=auth
     )
     server.include_router(create_schedules_router(app, files), prefix="/api", dependencies=auth)
+    server.include_router(create_folders_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_settings_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_skills_router(), prefix="/api", dependencies=auth)
     server.include_router(create_attachments_router(), prefix="/api")

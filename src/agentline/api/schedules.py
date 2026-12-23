@@ -4,7 +4,7 @@
                                        scheduled run, setup status
 - `GET    /schedules/preview?cron=&timezone=&hour12=`   `{ok, error, sentence, choice, notes, next}`
 - `GET    /schedules/{name}?hour12=`   one pipeline: `{name, pipeline, starts: manual | schedule |
-                                       webhook | poll, starts_from, schedule, start, setup,
+                                       webhook | poll | folder, starts_from, schedule, start, setup,
                                        problem}`
 - `PUT    /schedules/{name}`           `{cron, timezone?, catchup?, input?, enabled?, replace?}`.
                                        What is left out keeps its value. 409 when the pipeline
@@ -26,13 +26,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from agentline import history
-from agentline.api.editor import PipelineFiles, _read, _write
+from agentline.api.editor import PipelineFiles, _read
 from agentline.api.identity import actor_of
+from agentline.api.triggers import TriggerFiles, starts_from, switch, trigger_of
 from agentline.app import App
-from agentline.pipeline.roundtrip import apply_model
 from agentline.pipeline.spec import SCHEDULE_FIELDS, SpecError, parse_spec
-from agentline.redact import credential_in
 from agentline.schedule_words import choice, describe, notes
 from agentline.schedules import (
     CATCHUP_POLICIES,
@@ -101,30 +99,11 @@ def _entry(trigger: dict[str, Any], now: datetime, hour12: bool) -> dict[str, An
     return out
 
 
-def _starts_from(trigger: dict[str, Any]) -> str | None:
-    """What starts a pipeline now, for "a schedule replaces that" (None: by hand or schedule)."""
-    kind = trigger.get("type") or "manual"
-    if kind in ("manual", "schedule"):
-        return None
-    names = {"github": "GitHub", "jira": "Jira", "slack": "Slack"}
-    source = str(trigger.get("source") or "")
-    name = names.get(source, source or "another service")
-    return f"{name} has new work for you" if kind == "poll" else f"{name} sends an event"
-
-
 def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
     router = APIRouter()
 
-    def load(name: str) -> tuple[Path, str, dict[str, Any]]:
-        path = files.resolve(name)
-        if not path.is_file():
-            raise HTTPException(404, f"no pipeline {name!r}")
-        text = _read(path)
-        return path, text, files.model(text, path, validate=False)
-
-    def trigger_of(model: dict[str, Any]) -> dict[str, Any]:
-        t = model.get("trigger")
-        return t if isinstance(t, dict) else {}
+    triggers = TriggerFiles(app, files)
+    load, refuse_credentials = triggers.load, triggers.refuse_credentials
 
     def last_runs() -> dict[str, dict[str, Any]]:
         with app.ledger.read() as tx:
@@ -188,7 +167,7 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
             "name": files.name_of(path),
             "pipeline": model.get("name") or files.name_of(path),
             "starts": kind,
-            "starts_from": _starts_from(trigger),
+            "starts_from": starts_from(trigger, "schedule"),
             "schedule": _entry(trigger, utc_now(), hour12) if kind == "schedule" else None,
             "start": start,
             "setup": files.model(text, path).get("setup"),
@@ -197,36 +176,12 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
 
     def save(name: str, change: Any, what: str, audit: str, request: Request) -> dict[str, Any]:
         """Write the trigger `change(old trigger, model)` returns (None: no trigger section)."""
-        who = actor_of(request)
-        with files.lock:
-            path, text, model = load(name)
-            trigger = change(dict(trigger_of(model)), model, path)
-            try:
-                source, warnings = apply_model(text, {"trigger": trigger})
-            except ValueError as e:
-                raise HTTPException(422, str(e)) from None
-            checked = files.model(source, path)
-            bad = [i for i in checked["issues"] if str(i["path"]).startswith("trigger")]
-            if bad and trigger is not None:
-                raise HTTPException(422, str(bad[0]["message"]))
-            flow = model.get("name") or files.name_of(path)
-            active = trigger is not None and trigger.get("enabled") is not False
-            if source != text:
-                history.record(files.root, "before edit")
-                _write(path, source)
-                history.record(files.root, f"{what} of {files.name_of(path)}")
-                t = trigger or {}
-                app.audit(
-                    audit,
-                    {
-                        "pipeline": flow,
-                        **{k: t[k] for k in ("schedule", "timezone", "catchup") if k in t},
-                    },
-                    actor=who,
-                )
-            now = utc_now()
-            on = Schedule.parse(trigger["schedule"], trigger.get("timezone")) if active else None
-            ScheduleState().note(flow, on, now)
+        flow, trigger, warnings = triggers.save(
+            name, change, what, audit, ("schedule", "timezone", "catchup"), actor_of(request)
+        )
+        active = trigger is not None and trigger.get("enabled") is not False
+        on = Schedule.parse(trigger["schedule"], trigger.get("timezone")) if active else None
+        ScheduleState().note(flow, on, utc_now())
         return {**get_schedule(name), "warnings": warnings}
 
     @router.put("/schedules/{name:path}")
@@ -234,12 +189,11 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
         given = body.model_fields_set
 
         def change(old: dict[str, Any], model: dict[str, Any], path: Path) -> dict[str, Any]:
-            source = _starts_from(old)
+            source = starts_from(old, "schedule")
             if source and not body.replace:
                 raise HTTPException(
                     409,
-                    f"This pipeline starts when {source}. A schedule replaces that:"
-                    " say so to go on.",
+                    f"This pipeline starts {source}. A schedule replaces that: say so to go on.",
                 )
             new = dict(old) if old.get("type") == "schedule" else {"type": "schedule"}
             new["schedule"] = body.cron.strip()
@@ -256,7 +210,7 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
                 if body.catchup != DEFAULT_CATCHUP or "catchup" in new:
                     new["catchup"] = body.catchup
             if body.enabled is not None:
-                _set_enabled(new, body.enabled)
+                switch(new, body.enabled)
             if "input" in given:
                 clean = {k: v for k, v in (body.input or {}).items() if k not in SCHEDULE_FIELDS}
                 refuse_credentials(clean)
@@ -267,19 +221,6 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
             return new
 
         return save(name, change, "schedule", "schedule.set", request)
-
-    def refuse_credentials(value: dict[str, Any]) -> None:
-        where = credential_in(value)
-        if where is None and app.redactor.redact_value(value) != value:
-            where = next(
-                (k for k, v in value.items() if app.redactor.redact_value({k: v}) != {k: v}), "text"
-            )
-        if where is not None:
-            raise HTTPException(
-                422,
-                f"{where!r} looks like a password or a key. It would be stored in the pipeline"
-                " file, so it wasn't saved. Add it in Settings instead.",
-            )
 
     def needs_text(trigger: dict[str, Any], path: Path) -> None:
         """A pipeline that works on a text can't start by itself without one."""
@@ -295,17 +236,11 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
                 422, "Say what the scheduled runs should work on: this pipeline starts from a text."
             )
 
-    def _set_enabled(trigger: dict[str, Any], on: bool) -> None:
-        if on:
-            trigger.pop("enabled", None)
-        else:
-            trigger["enabled"] = False
-
     def set_enabled(name: str, on: bool, request: Request) -> dict[str, Any]:
         def change(old: dict[str, Any], model: dict[str, Any], path: Path) -> dict[str, Any]:
             if old.get("type") != "schedule":
                 raise HTTPException(409, "This pipeline has no schedule.")
-            _set_enabled(old, on)
+            switch(old, on)
             return old
 
         verb = "resume" if on else "pause"

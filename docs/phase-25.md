@@ -103,6 +103,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | dry run | `dry_run` (the outcome is shown on the card) |
 | | try one step (phase 86) | `try_step` (`inputs` optional; the answer is shown on the card) |
 | | history restore | `restore` (commits from LIVE STATE HISTORY) |
+| Pipelines, Scheduled | watch a folder, pause, resume, turn off (phase 95; PUT / POST / DELETE /watches/x) | `watch_folder` op set / pause / resume / clear |
 | Pipelines, Scheduled | set or change a schedule, pause, resume, turn off (phase 82; PUT / POST / DELETE /schedules/x) | `schedule` op set / pause / resume / clear |
 | | rename a pipeline, make a copy (phase 92) | `rename_pipeline`, `duplicate_pipeline` (a copy never starts by itself) |
 | | start from scratch, edit the questions, rename or copy a step (phase 92) | `pipeline` (writes the file) |

@@ -112,3 +112,14 @@
   display: flex;
   flex-direction: column;
 }
+.schedule-folder {
+  overflow-wrap: anywhere;
+}
+.schedule-problems {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-4);
+}
+.schedule-choices {
+  justify-content: center;
+  flex-wrap: wrap;
+}

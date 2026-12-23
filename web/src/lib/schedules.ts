@@ -41,7 +41,7 @@ export interface ScheduleDetail {
   name: string;
   pipeline: string;
   starts: string;
-  /** "GitHub sends an event": what a schedule would replace */
+  /** "when GitHub sends an event": what a schedule would replace */
   starts_from: string | null;
   schedule: ScheduleEntry | null;
   start: StartInfo | null;
