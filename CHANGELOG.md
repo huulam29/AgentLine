@@ -117,6 +117,7 @@ All notable changes to agentline are listed here. The format follows
 ### Fixed
 
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
+- When the computer went to sleep during a step, the step could run, and be paid for, a second time on waking.
 - `agentline serve` on a port that another program uses says so and names a free one; when Agentline is already
   running it says where.
 - An AI answer that was cut off at its length limit is asked for again with twice the room, instead of failing with a

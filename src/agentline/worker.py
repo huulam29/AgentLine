@@ -7,6 +7,7 @@ import contextlib
 import logging
 import os
 import socket
+import time
 from typing import TYPE_CHECKING, Any
 
 from agentline.context import StepContext
@@ -82,14 +83,25 @@ class Worker:
                 await asyncio.wait_for(stop.wait(), self.poll_interval)
 
     async def _reaper(self, stop: asyncio.Event) -> None:
+        pause = max(0.05, self.lease_ttl / 4)
+        looked = time.time()
         while not stop.is_set():
+            if time.time() - looked > pause + self.lease_ttl / 4:
+                # The computer slept (or this process was frozen): every lease ran out meanwhile,
+                # also those of steps still running here. Let them renew theirs first, or they
+                # would run, and be paid for, twice.
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(stop.wait(), self.heartbeat_interval * 1.5)
+                if stop.is_set():
+                    return
             try:
                 await asyncio.to_thread(self._reclaim)
             except Exception as e:
                 log.exception("lease reaper error (continuing): %s", _err(e))
                 self._report(e, where="lease reaper")
+            looked = time.time()
             with contextlib.suppress(asyncio.TimeoutError):
-                await asyncio.wait_for(stop.wait(), max(0.05, self.lease_ttl / 4))
+                await asyncio.wait_for(stop.wait(), pause)
 
     def _idle(self) -> bool:
         """Nothing ready, running (anywhere) or backing off: no work can appear by itself."""
