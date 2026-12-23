@@ -24,6 +24,16 @@ _PROVIDERS = (  # (hint in the text, name, where to add credit)
 MODELS_PAGE = "#/settings?tab=models"
 
 
+CUT_TEXT = "read only a part of the text"  # runners.llm.CUT
+
+
+def fix_for_cut(where: str) -> str:
+    return (
+        "Make its context length larger (in Ollama: Settings, Context length), or choose another"
+        f" model {where}."
+    )
+
+
 def out_of_credit(status: int, body: str) -> bool:
     return status == 402 or (status in (400, 403, 429) and bool(_NO_CREDIT.search(body)))
 
@@ -34,8 +44,13 @@ def for_chat(error: str, base_url: str = "") -> str | None:
     known = explain(f"{error} at {base_url}/" if base_url else error)
     if known is None:
         return None
+    if CUT_TEXT in error:  # what didn't fit is mostly the Chat's own instructions
+        return (
+            "The AI program on this computer has too little room for the Chat: it read only a part"
+            f" of what the Chat needs. {fix_for_cut('at the top of the Chat')} Then send your"
+            f" message again. How to do it in Ollama: {known['link']}"
+        )
     fix = known["fix"].replace("try the step again", "send your message again")
-    fix = fix.replace("another model for this step", "another model at the top of the Chat")
     if "Choose another model" in fix:
         fix = "It may have been retired. Choose another model at the top of the Chat."
     return f"{known['summary'].replace('this step uses', 'the Chat uses')} {fix}"
@@ -44,12 +59,11 @@ def for_chat(error: str, base_url: str = "") -> str | None:
 def explain(error: str) -> dict[str, str] | None:
     """`{summary, fix, link?, link_label?}` for an error of the AI provider, else None."""
     text = " ".join((error or "").split())
-    if "read only a part of the text" in text:
+    if CUT_TEXT in text:
         return {
             "summary": "The text is too long for the AI program on this computer: it read only a"
             " part of it.",
-            "fix": "Make its context length larger (in Ollama: Settings, Context length), or"
-            " choose another model for this step. Then try the step again.",
+            "fix": f"{fix_for_cut('for this step')} Then try the step again.",
             "link": "https://docs.ollama.com/context-length",
             "link_label": "How to do it in Ollama",
         }
