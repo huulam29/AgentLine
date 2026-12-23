@@ -1,6 +1,6 @@
 // Choose a folder on the engine's machine (spec 006 US3): the browser's stand-in for the Mac
 // app's folder panel. Lists folders only, from GET /api/app/folders.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type FolderListing } from "../api";
 
 export function FolderPicker({
@@ -17,11 +17,13 @@ export function FolderPicker({
   const [listing, setListing] = useState<FolderListing | null>(null);
   const [typed, setTyped] = useState(start);
   const [error, setError] = useState<string | null>(null);
+  const edits = useRef(0); // what is typed while a folder loads stays
   const open = async (path: string) => {
+    const before = edits.current;
     try {
       const r = await api.folders(path);
       setListing(r);
-      setTyped(r.path);
+      if (edits.current === before) setTyped(r.path);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -37,7 +39,9 @@ export function FolderPicker({
       aria-modal="true"
       aria-labelledby="folder-picker-title"
       onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
+        if (e.key !== "Escape") return;
+        e.stopPropagation(); // not also the dialog it was opened from
+        onCancel();
       }}
     >
       <div className="modal">
@@ -49,7 +53,10 @@ export function FolderPicker({
             void open(typed);
           }}
         >
-          <input className="mono grow" aria-label="folder path" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          <input className="mono grow" aria-label="folder path" value={typed} onChange={(e) => {
+              edits.current++;
+              setTyped(e.target.value);
+            }} />
           <button type="submit">Go</button>
         </form>
         <div className="row">

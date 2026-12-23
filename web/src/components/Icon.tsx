@@ -20,6 +20,7 @@ const PATHS: Record<string, ReactElement> = {
   edit: <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />,
   undo: <path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3.5-3.5M9 7l3.5 3.5" />,
   redo: <path d="M15 7H9a5 5 0 0 0 0 10h7M15 7l-3.5-3.5M15 7l-3.5 3.5" />,
+  folder: <path d="M3 6h6l2 2.5h10V19H3z" />,
   minus: <path d="M5 12h14" />,
   ban: (
     <>

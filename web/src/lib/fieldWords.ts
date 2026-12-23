@@ -62,6 +62,7 @@ export function triggerText(trigger: Record<string, unknown> | null | undefined)
   const known: Record<string, string> = { github: "GitHub", jira: "Jira", slack: "Slack", kafka: "Kafka" };
   const named = source ? (known[source] ?? source.charAt(0).toUpperCase() + source.slice(1)) : "";
   if (type === "schedule") return "Runs on a schedule."; // the editor asks the server for the sentence
+  if (type === "folder") return `Starts for each new file in ${typeof t.folder === "string" ? t.folder : "a folder"}.`;
   if (type === "poll") return `Starts when ${named || "a service"} has new work for you.`;
   if (type === "webhook") return `Starts when ${named || "another service"} sends an event${typeof t.event === "string" ? ` (${t.event})` : ""}.`;
   if (type === "kafka") return "Starts on each message from a Kafka topic.";

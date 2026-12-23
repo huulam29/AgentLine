@@ -122,7 +122,7 @@ def test_pause_resume_and_turn_off(c: tuple[TestClient, Path, App]) -> None:
 
 def test_replacing_another_start_needs_a_yes(c: tuple[TestClient, Path, App]) -> None:
     client, root, _ = c
-    assert client.get("/api/schedules/hook").json()["starts_from"] == "GitHub sends an event"
+    assert client.get("/api/schedules/hook").json()["starts_from"] == "when GitHub sends an event"
     r = client.put("/api/schedules/hook", json=WEEKDAYS)
     assert r.status_code == 409 and "starts when GitHub sends an event" in r.json()["detail"]
     assert (root / "hook.yaml").read_text() == HOOK

@@ -1,9 +1,7 @@
 // "Run on a schedule" (spec 014): when a pipeline starts by itself, in plain words, and what
 // those runs work on (the same fields as Start a run). Opened from a pipeline card, the editor,
 // the Scheduled page and the command palette (without a pipeline: it asks which).
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { api } from "../api";
+import { useEffect, useMemo, useState } from "react";
 import { pipelineTitle } from "../lib/approvals";
 import { toast } from "../lib/live";
 import {
@@ -28,16 +26,15 @@ import {
   type SchedulePreview,
 } from "../lib/schedules";
 import { emptyLabels, payloadFrom, startForm, unanswered, unansweredError, valuesFrom, type FormField, type FormValues } from "../lib/startForm";
-import type { PipelineSummary } from "../types";
 import { Icon, Status } from "./Icon";
 import { StartForm } from "./StartRun";
+import { TriggerDialog } from "./TriggerDialog";
 import "../styles/schedules.css";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const FOCUSABLE = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea, a[href], summary";
 
 export function ScheduleDialog({
-  name: given,
+  name,
   onClose,
   onSaved,
 }: {
@@ -46,99 +43,16 @@ export function ScheduleDialog({
   onClose: () => void;
   onSaved?: () => void;
 }) {
-  const [name, setName] = useState(given ?? "");
-  const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
-  const [detail, setDetail] = useState<ScheduleDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (given) return;
-    api
-      .pipelines()
-      .then((r) => {
-        setPipelines(r.pipelines);
-        setName((n) => n || r.pipelines[0]?.name || "");
-      })
-      .catch((e) => setError(errText(e)));
-  }, [given]);
-  useEffect(() => {
-    if (!name) return;
-    let live = true;
-    setDetail(null);
-    setError(null);
-    schedulesApi
-      .get(name)
-      .then((d) => {
-        if (live) setDetail(d);
-      })
-      .catch((e) => {
-        if (live) setError(errText(e));
-      });
-    return () => {
-      live = false;
-    };
-  }, [name]);
-  // Escape closes, Tab stays inside, and focus goes back to what opened it
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    return () => opener?.focus?.();
-  }, []);
-  const keys = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-      return;
-    }
-    if (e.key !== "Tab" || !box.current) return;
-    const all = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
-    const edge = e.shiftKey ? all[0] : all[all.length - 1];
-    if (document.activeElement === edge || (e.shiftKey && document.activeElement === box.current)) {
-      e.preventDefault();
-      (e.shiftKey ? all[all.length - 1] : all[0])?.focus();
-    }
-  };
   const saved = (text: string) => {
     toast(text);
     schedulesChanged();
     onSaved?.();
     onClose();
   };
-  return createPortal(
-    <div className="modal-backdrop" onKeyDown={keys}>
-      <div className="modal schedule-dialog" role="dialog" aria-modal="true" aria-labelledby="schedule-title" ref={box} tabIndex={-1}>
-        <h2 id="schedule-title">Run on a schedule</h2>
-        {given ? (
-          <p className="muted schedule-for">{detail ? pipelineTitle(detail.pipeline) : "Loading…"}</p>
-        ) : (
-          <label className="field">
-            <span className="field-name">Pipeline</span>
-            <select value={name} onChange={(e) => setName(e.target.value)}>
-              {pipelines.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {pipelineTitle(p.pipeline ?? p.name)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {error && (
-          <p className="issue" role="alert">
-            {error}
-          </p>
-        )}
-        {detail ? (
-          <ScheduleForm key={detail.name} detail={detail} onClose={onClose} onSaved={saved} />
-        ) : (
-          <div className="modal-foot">
-            <button type="button" onClick={onClose}>
-              Cancel
-            </button>
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
+  return (
+    <TriggerDialog title="Run on a schedule" name={name} load={schedulesApi.get} onClose={onClose}>
+      {(detail) => <ScheduleForm key={detail.name} detail={detail} onClose={onClose} onSaved={saved} />}
+    </TriggerDialog>
   );
 }
 
@@ -314,7 +228,7 @@ function ScheduleForm({
             <Status s="needs-review">Starts another way now</Status>
           </p>
           <p>
-            This pipeline starts when {detail.starts_from}. It can only start one way: with a schedule, that stops.
+            This pipeline starts {detail.starts_from}. It can only start one way: with a schedule, that stops.
           </p>
           <label className="check">
             <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> Replace it with a

@@ -42,6 +42,7 @@ export function buildCommands(d: CommandDeps): Command[] {
     page("lists", "Lists", "/lists", undefined, ["batch", "spreadsheet", "bulk"]),
     { id: "run-list", title: "Run a List…", section: "Run", keywords: ["batch", "bulk", "spreadsheet", "csv", "excel", "rows"], run: () => d.go("/lists/new") },
     { id: "schedule", title: "Run on a Schedule…", section: "Run", keywords: ["daily", "weekly", "repeat", "timer", "cron"], run: () => d.go("/scheduled?new") },
+    { id: "folder", title: "Start on New Files…", section: "Run", keywords: ["folder", "watch", "inbox", "drop", "automatic"], run: () => d.go("/scheduled?folder") },
     page("lessons", "Lessons", "/lessons", undefined, ["reviews"]),
     page("insights", "Insights", "/insights", undefined, ["trends", "metrics"]),
     page("costs", "Costs", "/costs", undefined, ["budget", "spend"]),

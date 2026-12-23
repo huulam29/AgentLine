@@ -10,6 +10,7 @@ import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, job
 import type { Person } from "./people";
 import { listFromRows, type ListBody } from "./lists";
 import type { RunFilter } from "./runList";
+import { watchesApi, type WatchBody } from "./watches";
 import { browserZone, CATCHUP_LABELS, schedulesApi, type Catchup, type ScheduleBody } from "./schedules";
 
 
@@ -87,6 +88,15 @@ export type MoreAction = (
       replace?: boolean;
       /** the schedule in words, added by the server's check */
       sentence?: string | null;
+    }
+  | {
+      type: "watch_folder";
+      op: "set" | "pause" | "resume" | "clear";
+      pipeline: string;
+      folder?: string;
+      into?: string;
+      input?: Record<string, unknown>;
+      replace?: boolean;
     }
   | { type: "use_template"; template: string; name?: string; example?: boolean }
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
@@ -256,6 +266,12 @@ export function actionTitle(a: AssistantAction): string {
         : a.op === "clear"
           ? `Turn off the schedule of ${a.pipeline}`
           : `${a.op === "pause" ? "Pause" : "Resume"} the schedule of ${a.pipeline}`;
+    case "watch_folder":
+      return a.op === "set"
+        ? `Start ${a.pipeline} on new files`
+        : a.op === "clear"
+          ? `Turn off the folder of ${a.pipeline}`
+          : `${a.op === "pause" ? "Pause" : "Resume"} the folder of ${a.pipeline}`;
     case "use_template":
       return `Create ${a.name ?? a.template} from a template`;
     case "start_run":
@@ -412,6 +428,17 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.replace ? ["replaces how it starts now"] : []),
         "runs start only while Agentline is open on this computer",
       ];
+    case "watch_folder":
+      if (a.op === "clear") return ["it starts only when you start it; the folder and its files stay"];
+      if (a.op === "pause") return ["files that arrive while it's paused are left alone"];
+      if (a.op === "resume") return ["only files that arrive from now on start runs"];
+      return [
+        `each new file in ${a.folder} starts a run; files already there don't`,
+        ...(a.into ? [`the file's text goes into ${a.into}`] : []),
+        ...Object.entries(a.input ?? {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`),
+        ...(a.replace ? ["replaces how it starts now"] : []),
+        "the files' text goes to your AI provider",
+      ];
     case "use_template":
       return a.example ? ["then opens Start a run with an example filled in; nothing runs until you press Start"] : [];
     case "install_skills":
@@ -486,6 +513,7 @@ const OWN_CLICK = new Set([
   "try_step",
   "delete_pipeline",
   "schedule",
+  "watch_folder",
   "chat_app",
   "start_run",
   "run_list",
@@ -560,6 +588,8 @@ export interface ApplyDeps {
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
   /** phase 82 (default: lib/schedules.ts's client) */
   schedules?: Pick<typeof schedulesApi, "get" | "set" | "pause" | "resume" | "clear">;
+  /** phase 95 (default: lib/watches.ts's client) */
+  watches?: Pick<typeof watchesApi, "set" | "pause" | "resume" | "clear">;
   createFromTemplate(template: string, name: string): Promise<{ name: string }>;
   /** opens Start a run with the pipeline's own example filled in */
   tryWithExample(pipeline: string): void;
@@ -815,6 +845,19 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       if (a.replace) body.replace = true;
       const r = await s.set(a.pipeline, body);
       return { changed: "pipelines", result: r.schedule?.sentence ?? "Scheduled" };
+    }
+    case "watch_folder": {
+      const w = deps.watches ?? watchesApi;
+      if (a.op !== "set") {
+        await w[a.op](a.pipeline);
+        return { changed: "pipelines", result: { pause: "Paused", resume: "Resumed", clear: "Turned off" }[a.op] };
+      }
+      const body: WatchBody = { folder: a.folder ?? "" };
+      if (a.into) body.into = a.into;
+      if (a.input) body.input = a.input;
+      if (a.replace) body.replace = true;
+      const r = await w.set(a.pipeline, body);
+      return { changed: "pipelines", result: `Watching ${r.watch?.folder ?? a.folder}` };
     }
     case "start_run": {
       const r =
