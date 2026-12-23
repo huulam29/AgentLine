@@ -372,6 +372,7 @@ def agent_handler(
         async with _workspace(ctx, n, registry) as ws:
             if n.skills:
                 prompt = _load_skills(ctx, n, runner_name, ws, prompt)
+            cut_at = 0
             for repair in (False, True):
                 await ctx.check_budget(0.0)
                 limits = Limits(
@@ -394,6 +395,10 @@ def agent_handler(
                             iteration=ctx.iteration,
                         )
                     )
+                except PermanentError as e:
+                    if cut_at and "max_" in str(e):  # the model itself can't write that much
+                        raise PermanentError(_CUT.format(cut_at)) from e
+                    raise
                 except RunnerError as e:  # a failed call can still have cost money
                     if e.transcript:
                         await ctx.attach(f"transcript.{label}", e.transcript)
@@ -424,12 +429,9 @@ def agent_handler(
                 if not errors:
                     return await finalize_output(ws, res.output)
                 ctx.notes[f"schema_errors.{label}"] = errors[:20]
-                if cut_at := res.meta.get("cut_at"):
+                if cut_at := res.meta.get("cut_at") or 0:
                     if repair:
-                        raise PermanentError(
-                            f"the AI's answer was cut off at its length limit ({cut_at} tokens,"
-                            " max_tokens)"
-                        )
+                        raise PermanentError(_CUT.format(cut_at))
                     # half an answer can't be repaired: ask again, with room for all of it
                     params = {**params, "max_tokens": 2 * cut_at}
                     continue
@@ -477,6 +479,8 @@ def action_handler(
 
     return handler
 
+
+_CUT = "the AI's answer was cut off at its length limit ({} tokens, max_tokens)"
 
 LLM_ROUTER_PROMPT = """
 

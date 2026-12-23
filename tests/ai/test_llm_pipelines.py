@@ -266,3 +266,14 @@ def test_cut_plain_text_is_kept_and_marked(tmp_path: Path, monkeypatch: pytest.M
     (x,) = app.executions(run)
     assert app.result(run, "write") == "Bees are"
     assert x.detail["runner_meta.first"]["cut_at"] == 100
+
+
+def test_a_model_that_cannot_write_more_gives_the_same_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    refused = (400, {"error": {"message": "max_tokens is too large: 4096. At most 3000"}})
+    with fake_llm(FakeLLM(replies=[cut('{"text": "Bees a'), refused])) as (base, st):
+        app, run = run_cut(base, tmp_path, SCHEMA)
+    (x,) = app.executions(run)
+    assert len(st.requests) == 2 and "cut off at its length limit (2048" in (x.error or "")
