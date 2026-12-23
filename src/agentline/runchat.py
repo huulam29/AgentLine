@@ -524,7 +524,7 @@ class RunChatLoop:
         )  # fmt: skip
         cutoff = time.time() - 2 * 24 * 3600
         out = []
-        with self.app.ledger.tx() as tx:
+        with self.app.ledger.read() as tx:
             for s in statuses:
                 for r in tx.list_runs(s, 200):
                     if r.updated_at >= cutoff or s not in ("done", "dead", "rejected", "cancelled"):

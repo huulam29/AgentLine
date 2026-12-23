@@ -105,6 +105,7 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **Agentline stays quick with hundreds of failed runs.** The Problems list could take minutes and slow every page.
 - Escape no longer throws away what you typed in a window without asking, and works in every window. The Tab key
   stays inside the open window.
 - The first message to the Chat no longer holds up every other page while it loads.
