@@ -47,10 +47,20 @@ class PageRetry(AgentlineError):
     """The site didn't answer this time."""
 
 
+# IPv6 addresses with an IPv4 one inside, which Python judges by the outside: IPv4 written as
+# IPv6, and what an IPv6-only network makes of a site that only has IPv4 (NAT64)
+_HOLDS_IPV4 = [ipaddress.IPv6Network(n) for n in ("::/96", "64:ff9b::/96")]
+
+
 def _public(ip: str) -> bool:
     a = ipaddress.ip_address(ip.split("%")[0])
     if isinstance(a, ipaddress.IPv6Address):
-        a = a.ipv4_mapped or a.sixtofour or a
+        if a.is_site_local:
+            return False
+        if any(a in n for n in _HOLDS_IPV4):
+            a = ipaddress.IPv4Address(int(a) & 0xFFFFFFFF)
+        else:
+            a = a.ipv4_mapped or a.sixtofour or a
     return a.is_global and not a.is_multicast
 
 
@@ -202,6 +212,9 @@ def _local(tag: Any) -> str:
 
 def feed_items(source: bytes) -> tuple[str, list[dict[str, str]]] | None:
     """(title, items) of an RSS or Atom feed; None when it isn't one."""
+    if b"\x00" in source[:200]:  # UTF-16: read the same way as the rest, so the check below sees it
+        source = source.decode("utf-16", "replace").encode()
+        source = re.sub(rb"^\s*<\?xml[^>]*\?>", b"", source)
     if b"<!DOCTYPE" in source[:2000].upper() or b"<!ENTITY" in source.upper():
         return None  # feeds have neither; entities can be made to grow without end
     try:
@@ -241,7 +254,7 @@ def _decode(body: bytes, content_type: str) -> str:
     )
     try:
         return body.decode(m.group(1) if m else "utf-8", "replace")
-    except LookupError:
+    except (LookupError, UnicodeError):  # not a text encoding, or one that can't skip bad bytes
         return body.decode("utf-8", "replace")
 
 

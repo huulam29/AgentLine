@@ -64,16 +64,19 @@ export function SelectField({
   options,
   onChange,
   allowEmpty = true,
+  label,
 }: {
   value: unknown;
   options: string[];
   onChange: Change;
   allowEmpty?: boolean;
+  /** needed when no <label> wraps it */
+  label?: string;
 }) {
   const current = value == null ? "" : String(value);
   const all = current && !options.includes(current) ? [current, ...options] : options;
   return (
-    <select value={current} onChange={(e) => onChange(e.target.value || undefined)}>
+    <select value={current} aria-label={label} onChange={(e) => onChange(e.target.value || undefined)}>
       {allowEmpty && <option value="">(none)</option>}
       {all.map((o) => (
         <option key={o} value={o}>
@@ -262,7 +265,7 @@ export function WorkspaceField({
   };
   return (
     <div className="ws-field">
-      <SelectField value={type} options={options} onChange={(t) => update(String(t ?? ""), image)} />
+      <SelectField label="Kind of workspace" value={type} options={options} onChange={(t) => update(String(t ?? ""), image)} />
       {type && (
         <TextField
           value={image}

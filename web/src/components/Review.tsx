@@ -26,6 +26,7 @@ import {
   type ReviewRecord,
 } from "../lib/review";
 import { formatTime } from "../lib/runs";
+import { pipelineTitle } from "../lib/titles";
 import { ActionCard, deps } from "./Assistant";
 import { panels } from "./Chrome";
 import { Status } from "./Icon";
@@ -548,9 +549,9 @@ export function LessonsPage() {
         </p>
       )}
       {all.map((lib) => (
-        <section key={lib.pipeline} className="lessons-pipeline" aria-label={lib.flow || lib.pipeline}>
+        <section key={lib.pipeline} className="lessons-pipeline" aria-label={pipelineTitle(lib.flow || lib.pipeline)}>
           <div className="row">
-            <h3>{lib.flow || lib.pipeline}</h3>
+            <h3>{pipelineTitle(lib.flow || lib.pipeline)}</h3>
             <span className="mono small muted">{lib.file}</span>
             <span className="spacer" />
             <a className="small" href={`#/pipelines/${lib.pipeline}`}>

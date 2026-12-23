@@ -70,3 +70,13 @@ export function moreCount(counts: Counts): number {
 export function menuCount(counts: Counts): number {
   return [...PRIMARY_NAV, ...MORE_NAV].reduce((n, i) => n + badgeCount(i, counts), 0);
 }
+
+/** What a page is called in the browser tab and to a screen reader. */
+export function pageName(view: string): string {
+  if (view === "compare") return "Compare two runs";
+  if (view === "fix") return "Problems";
+  return [...PRIMARY_NAV, ...MORE_NAV].find((i) => i.view === view)?.title ?? "Agentline Studio";
+}
+
+/** Pages that show their own first heading; the others get one only screen readers meet. */
+export const OWN_HEADING: ReadonlySet<string> = new Set(["today", "compare", "lists", "help"]);

@@ -225,3 +225,20 @@ def test_docx_opens_with_textutil(tmp_path: Path) -> None:
     assert out.returncode == 0
     for part in ("Tasks & dates", "Ana must <go>", "Third", "Who", "Said"):
         assert part in out.stdout, out.stdout
+
+
+def test_one_long_shared_text_in_many_cells_stays_small() -> None:
+    """2 MB of text in 50 cells of 40 rows would be 4 GB when every cell got its own copy."""
+    big = "a" * 2_000_000
+    row = "<row>" + '<c t="s"><v>0</v></c>' * 50 + "</row>"
+    data = xlsx(row * 40, {"xl/sharedStrings.xml": f"<sst><si><t>{big}</t></si></sst>"})
+    r = read_file("a.xlsx", data)
+    assert len(r.text) <= textfiles.MAX_CHARS and "is long" in r.notes[-1]
+    rows, _ = textfiles.sheet_rows(data, 100, 200_000)
+    assert sum(len(c) for x in rows for c in x) <= len(big)
+
+
+def test_a_list_cut_by_its_size_says_so() -> None:
+    cell = '<c t="inlineStr"><is><t>' + "word " * 200 + "</t></is></c>"
+    rows, notes = textfiles.sheet_rows(xlsx(f"<row>{cell}</row>" * 30), 100, 10_000)
+    assert len(rows) == 10 and "only its first 10 rows were read" in notes[-1]

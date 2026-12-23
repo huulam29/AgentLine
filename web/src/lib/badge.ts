@@ -5,7 +5,8 @@ import { isMacApp } from "./native";
 export const BASE_TITLE = "Agentline Studio";
 const ICON = "/icon.svg";
 
-export const titleFor = (n: number): string => (n > 0 ? `(${n}) ${BASE_TITLE}` : BASE_TITLE);
+/** "(2) Runs · Agentline Studio": what waits for you, then the page, then the app. */
+export const titleFor = (n: number, page?: string): string => `${n > 0 ? `(${n}) ` : ""}${page ? `${page} · ` : ""}${BASE_TITLE}`;
 
 /** The tab icon with a count dot, as an SVG data URL (the colours are the icon's own). */
 export function badgedIcon(n: number): string {
@@ -21,11 +22,18 @@ export function badgedIcon(n: number): string {
 }
 
 let last = -1;
+let lastPage: string | undefined;
+
+/** The page's name in the tab, for people with many tabs and for screen readers. */
+export function setPageTitle(page: string): void {
+  lastPage = page;
+  if (!isMacApp()) document.title = titleFor(Math.max(0, last), page);
+}
 
 export function setBadge(n: number): void {
   if (isMacApp() || n === last) return;
   last = n;
-  document.title = titleFor(n);
+  document.title = titleFor(n, lastPage);
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (link) link.href = n > 0 ? badgedIcon(n) : ICON;
   const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };

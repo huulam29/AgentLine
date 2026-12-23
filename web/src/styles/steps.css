@@ -224,7 +224,7 @@
 .editor-more-list.open > button {
   border-color: transparent;
   background: none;
-  text-align: left;
+  justify-content: flex-start;
 }
 .editor-more-list.open > button:hover {
   background: var(--surface-panel);

@@ -12,6 +12,7 @@ import {
   percent,
 } from "../lib/feedback";
 import { formatCost } from "../lib/runs";
+import { pipelineTitle, stepTitle } from "../lib/titles";
 
 type Measure = "runs" | "failed" | "cost_usd" | "median_s" | "down";
 const MEASURES: { id: Measure; label: string; fmt: (v: number) => string }[] = [
@@ -86,8 +87,8 @@ export function Insights() {
               {r.pipelines.map((p) => (
                 <tr key={p.pipeline} className={pipeline === p.pipeline ? "on" : ""}>
                   <td>
-                    <button type="button" className="link mono" onClick={() => setPipeline(p.pipeline)} title="Show its nodes">
-                      {p.pipeline}
+                    <button type="button" className="link" onClick={() => setPipeline(p.pipeline)} title="Show its steps">
+                      {pipelineTitle(p.pipeline)}
                     </button>
                   </td>
                   <td className="num">{p.runs}</td>
@@ -106,7 +107,7 @@ export function Insights() {
           </table>
         )}
         <div className="toolbar">
-          <h3>Per day{pipeline ? `: ${pipeline}` : ""}</h3>
+          <h3>Per day{pipeline ? `: ${pipelineTitle(pipeline)}` : ""}</h3>
           <div className="tabs" role="group" aria-label="what the bars show">
             {MEASURES.map((x) => (
               <button key={x.id} type="button" className={measure === x.id ? "on" : ""} aria-pressed={measure === x.id} onClick={() => setMeasure(x.id)}>
@@ -133,14 +134,14 @@ export function Insights() {
         </div>
         {pipeline && (
           <>
-            <h3>Nodes of {pipeline}</h3>
+            <h3>Steps of {pipelineTitle(pipeline)}</h3>
             {r.nodes.length === 0 ? (
-              <p className="muted small">No node ran in this window.</p>
+              <p className="muted small">No step ran in this time.</p>
             ) : (
               <table className="table insights-table">
                 <thead>
                   <tr>
-                    <th>Node</th>
+                    <th>Step</th>
                     <th className="num">Runs</th>
                     <th className="num">Failed</th>
                     <th className="num">Median</th>
@@ -153,8 +154,8 @@ export function Insights() {
                 <tbody>
                   {r.nodes.map((n) => (
                     <tr key={n.node}>
-                      <td className="mono">
-                        {n.node} <span className="muted small">{n.kind}</span>
+                      <td>
+                        {stepTitle(pipeline, n.node)} <span className="muted small">{n.kind}</span>
                       </td>
                       <td className="num">{n.executions}</td>
                       <td className="num">{percent(n.failure_rate)}</td>
