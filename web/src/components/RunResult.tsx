@@ -21,6 +21,7 @@ import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
 import { asTable, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
 import type { ArtifactValue, RunDetail } from "../types";
+import { Deliveries } from "./Deliveries";
 import { Icon } from "./Icon";
 import { Markdown, TableBox } from "./Markdown";
 import { SaveMenu } from "./SaveMenu";
@@ -252,6 +253,7 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
           </>
         )}
       </div>
+      <Deliveries detail={detail} />
       {!sources.length && <p className="muted">The run finished without an output to show.</p>}
       {error && <p className="issue">{error}</p>}
       {sources.length > 0 && !loaded && !error && <p className="muted">Loading…</p>}

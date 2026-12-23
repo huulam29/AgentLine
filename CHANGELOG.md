@@ -51,6 +51,8 @@ All notable changes to agentline are listed here. The format follows
   your approval, and a rejected run can try again with your feedback.
 - **News digest template.** Name a few web pages or news feeds and what you care about, and get a
   short digest with links, saved as a file. Put it on a schedule to have one every morning.
+- **Results show what was saved or sent.** A pipeline that ends by saving a file or sending an email
+  shows the text itself, with "Saved as ..." and a link to its folder.
 - The Chat can try one step of a pipeline and show the answer.
 - **An easier template gallery.** Templates are grouped into Everyday and For software teams,
   with a search box and what you give and get on each card. **Try it with an example** opens

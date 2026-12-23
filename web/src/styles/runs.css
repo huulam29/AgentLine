@@ -239,7 +239,7 @@
   min-width: 0;
 }
 .home-last-run .st,
-.home-last-run > .muted {
+.home-last-run > .muted:first-child {
   flex: none;
 }
 .home-last-title {
