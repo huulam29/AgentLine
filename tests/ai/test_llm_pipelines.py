@@ -76,8 +76,9 @@ def test_llm_runner_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
     rate_limited = FakeLLM(replies=[(429, {"error": "rate limited"}), (400, {"error": "bad"})])
     with fake_llm(rate_limited) as (base, _):
-        with pytest.raises(RunnerError, match="429"):  # retryable
+        with pytest.raises(RunnerError, match="429") as busy:  # retryable, not at once
             asyncio.run(LLMRunner().run(request(base)))
+        assert busy.value.retry_in == 15
         with pytest.raises(PermanentError, match="400"):
             asyncio.run(LLMRunner().run(request(base)))
 

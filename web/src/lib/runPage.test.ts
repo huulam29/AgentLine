@@ -50,6 +50,11 @@ describe("runSteps and progress", () => {
     expect(progress(s)).toEqual({ title: "Step 2 of 3: Write text", line: "Does write_text", since: 15, waiting: false });
     expect(stepsWord(s)).toBe("1 of 3 done");
   });
+  it("says that a step is tried again by itself", () => {
+    const p = progress(runSteps(detail("failed", [ex("read", "failed")])));
+    expect(p).toMatchObject({ title: "Step 1 of 3: Read", waiting: true });
+    expect(p.line).toContain("tries again by itself");
+  });
   it("adds up rounds of a loop and says when a step was never reached", () => {
     const s = runSteps(detail("dead", [ex("read", "done"), ex("read", "dead", { iteration: 2 })]));
     expect(s[0]).toMatchObject({ rounds: 2, status: "dead", cost: 0.02 });

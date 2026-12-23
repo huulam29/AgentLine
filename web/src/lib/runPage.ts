@@ -101,6 +101,9 @@ export function progress(steps: RunStep[]): Progress {
   if (!now.length) return { title: "Getting ready", line: "The first step starts in a moment.", since: null, waiting: false };
   const since = now.map((s) => s.since).filter((t): t is number => t !== null);
   const tasks = now.length === 1 ? now[0].tasks : null;
+  if (now.every((s) => s.status === "failed")) {
+    return { title: of(now[0]), line: "The last try didn't work. It tries again by itself, up to a minute or two from now.", since: null, waiting: true };
+  }
   return {
     title: now.length === 1 ? of(now[0]) : `${now.length} of ${steps.length} steps at the same time: ${listWords(now.map((s) => s.title))}`,
     line: [now.length === 1 ? now[0].line : "", tasks ? `${tasks.done} of ${tasks.total} parts done.` : ""].filter(Boolean).join(" "),

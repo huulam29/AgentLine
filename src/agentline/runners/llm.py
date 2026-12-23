@@ -33,7 +33,13 @@ from agentline.modeltimeout import (
 )
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.anthropic import AnthropicRunner, price_for
-from agentline.runners.common import ModelTimeout, RunnerError, parse_json_text
+from agentline.runners.common import (
+    RETRY_AWAY,
+    ModelTimeout,
+    RunnerError,
+    parse_json_text,
+    retry_in,
+)
 
 
 class LLMRunner:
@@ -159,9 +165,12 @@ def post_json(
         if out_of_credit(e.code, detail):  # trying again changes nothing
             raise PermanentError(msg) from None
         if e.code in (408, 409, 429) or e.code >= 500:
-            raise RunnerError(msg) from None  # retryable (rate limits on free models too)
+            # retryable (rate limits on free models too)
+            raise RunnerError(msg, retry_in=retry_in(e.code, e.headers)) from None
         raise PermanentError(msg) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         if is_timeout(e):
             raise ModelTimeout(timeout_message(timeout, "the node's model settings")) from None
-        raise RunnerError(f"model API unreachable at {url}: {e}") from None
+        # a program on this computer is either running or not; a connection may come back
+        wait = 0.0 if is_own_server(url) else RETRY_AWAY
+        raise RunnerError(f"model API unreachable at {url}: {e}", retry_in=wait) from None

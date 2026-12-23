@@ -184,7 +184,10 @@ class Worker:
             )
             if is_bug(e):  # a programming error, not a step failing for a known reason
                 self._report(e, where="step", run_id=ex.run_id, node=ex.key, attempt=ex.attempt)
-            await self._commit(lambda tx: sched.fail(tx, ex, msg, retryable=True, fence=fence))
+            wait = float(getattr(e, "retry_in", 0.0))
+            await self._commit(
+                lambda tx: sched.fail(tx, ex, msg, retryable=True, fence=fence, retry_in=wait)
+            )
         else:
             await self._finish(ex, result, fence, ctx.notes)
         finally:
