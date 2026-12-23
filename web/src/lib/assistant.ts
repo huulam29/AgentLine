@@ -75,6 +75,8 @@ export type MoreAction = (
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
   | { type: "restore"; pipeline: string; commit: string }
   | { type: "delete_pipeline"; pipeline: string }
+  /** `title` is the pipeline's, added by the server's check */
+  | { type: "deleted_pipeline"; op: "restore" | "purge"; id: string; title?: string }
   | { type: "duplicate_pipeline"; pipeline: string; title?: string }
   | { type: "rename_pipeline"; pipeline: string; title: string }
   | {
@@ -260,6 +262,8 @@ export function actionTitle(a: AssistantAction): string {
       return `Rename ${a.pipeline} to ${a.title}`;
     case "delete_pipeline":
       return `Delete pipeline ${a.pipeline}`;
+    case "deleted_pipeline":
+      return `${a.op === "restore" ? "Restore" : "Delete for good:"} ${a.title ?? a.id}`;
     case "schedule":
       return a.op === "set"
         ? `Run ${a.pipeline} on a schedule`
@@ -401,7 +405,9 @@ export function actionDetails(a: AssistantAction): string[] {
     case "restore":
       return ["writes that version back (the current one stays in the history)"];
     case "delete_pipeline":
-      return ["removes it (its own folder too); pipeline history keeps a copy"];
+      return ["it goes to Recently deleted on the Pipelines page, where you can restore it"];
+    case "deleted_pipeline":
+      return a.op === "restore" ? ["puts it back where it was; a schedule or folder it had starts it again"] : ["its files are removed; this can't be undone"];
     case "run_list": {
       if (!a.rows) return ["opens the page where you paste your rows or add a file; nothing runs until you press Start"];
       const words = (r: Record<string, unknown>) => Object.entries(r).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`).join(", ");
@@ -512,6 +518,7 @@ const OWN_CLICK = new Set([
   "restore",
   "try_step",
   "delete_pipeline",
+  "deleted_pipeline",
   "schedule",
   "watch_folder",
   "chat_app",
@@ -586,6 +593,8 @@ export interface ApplyDeps {
   duplicatePipeline(name: string, title?: string): Promise<{ name: string; title: string; automatic: boolean }>;
   renamePipeline(name: string, title: string): Promise<void>;
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
+  restorePipeline(id: string): Promise<unknown>;
+  purgePipeline(id: string): Promise<unknown>;
   /** phase 82 (default: lib/schedules.ts's client) */
   schedules?: Pick<typeof schedulesApi, "get" | "set" | "pause" | "resume" | "clear">;
   /** phase 95 (default: lib/watches.ts's client) */
@@ -829,6 +838,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "delete_pipeline": {
       const r = await deps.deletePipeline(a.pipeline);
       return { changed: "pipelines", result: `Deleted ${r.removed}` };
+    }
+    case "deleted_pipeline": {
+      await (a.op === "restore" ? deps.restorePipeline(a.id) : deps.purgePipeline(a.id));
+      return { changed: "pipelines", result: a.op === "restore" ? "Restored" : "Deleted for good" };
     }
     case "schedule": {
       const s = deps.schedules ?? schedulesApi;

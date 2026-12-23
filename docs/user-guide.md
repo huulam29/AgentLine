@@ -356,6 +356,13 @@ step.
 - **Undo** and **Redo** are at the top of the editor, or press Cmd+Z and Shift+Cmd+Z (Ctrl on Windows).
 - Dry run, history, export and delete are under **More**.
 
+### Delete a pipeline, and get it back
+
+Open the pipeline and choose **More > Delete**. It goes to **Recently deleted** at the end of the
+**Pipelines** page, with its steps and instructions. **Restore** puts it back; if it ran on a schedule or
+watched a folder, it does so again from then on. Its runs stay in **Runs** either way. Nothing leaves
+that list until you choose **Delete for good**.
+
 ## 10. Read pages, save files, send email
 
 **Add a step** in the editor offers three everyday steps besides asking the AI:

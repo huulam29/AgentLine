@@ -234,11 +234,11 @@ def test_delete_a_pipeline_in_its_own_folder_takes_the_folder(
     )
     (pdir / "shared.md").write_text("used by loose")
     r = client.delete(f"/api/pipelines/{NAME}")
-    assert r.json() == {"deleted": NAME, "removed": "ticket-to-eod/"}
+    assert r.json().items() >= {"deleted": NAME, "removed": "ticket-to-eod/"}.items()
     assert not (pdir / "ticket-to-eod").exists()
     # a loose file goes alone: files beside it may be shared
     gone = client.delete("/api/pipelines/loose").json()
-    assert gone == {"deleted": "loose", "removed": "loose.yaml"}
+    assert gone.items() >= {"deleted": "loose", "removed": "loose.yaml"}.items()
     assert not (pdir / "loose.yaml").exists() and (pdir / "shared.md").exists()
     assert client.get("/api/pipelines").json()["pipelines"] == []
     assert client.delete("/api/pipelines/loose").status_code == 404

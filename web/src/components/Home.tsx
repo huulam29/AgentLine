@@ -18,6 +18,7 @@ import { onRunsChanged } from "../lib/live";
 import type { PipelineSummary, RunRow } from "../types";
 import { Icon, Status } from "./Icon";
 import { ImportButton } from "./ImportExport";
+import { DeletedPipelines } from "./DeletedPipelines";
 import { ScheduleLine, useSchedules } from "./ScheduleLine";
 import "../styles/runs.css";
 import { rememberStartPipeline, tryWithExample } from "./StartRun";
@@ -103,6 +104,7 @@ export function PipelinesHome({
             </p>
           </div>
           <TemplateGallery taken={[]} onCreated={created} />
+          <DeletedPipelines onChanged={onChanged} />
         </div>
       </div>
     );
@@ -170,6 +172,7 @@ export function PipelinesHome({
             );
           })}
         </div>
+        <DeletedPipelines onChanged={onChanged} />
       </div>
       {renaming && (
         <NameDialog

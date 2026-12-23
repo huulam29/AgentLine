@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -35,7 +34,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from agentline import history, restart, steptext
+from agentline import history, steptext
 from agentline.actions.catalog import describe as action_info
 from agentline.agents import summary as ai_summary
 from agentline.config import Config
@@ -363,29 +362,6 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
             "model": (model := files.model(source, path)),
             "setup": model.get("setup"),
         }
-
-    @router.delete("/pipelines/{name:path}")
-    def delete_pipeline(name: str) -> dict[str, Any]:
-        """Delete a pipeline. One in its own folder (`<name>/pipeline.yaml` with no other
-        pipeline beside it) goes with its folder (prompts, schemas, scripts); a loose `x.yaml`
-        goes alone, since files next to it may be shared. Pipeline history keeps it."""
-        path = files.resolve(name)
-        if not path.is_file():
-            raise HTTPException(404, f"no pipeline {name!r}")
-        folder = path.parent
-        others = [p for p in files.files() if p != path and p.is_relative_to(folder)]
-        whole = folder != files.root and path.name == "pipeline.yaml" and not others
-        label = files.name_of(path)
-        with files.lock:
-            history.record(files.root, "before delete")
-            if whole:
-                shutil.rmtree(folder)
-            else:
-                path.unlink()
-            history.record(files.root, f"delete {label}")
-        restart.note(f"pipeline {label} deleted")
-        removed = folder.relative_to(files.root).as_posix() + "/" if whole else label + ".yaml"
-        return {"deleted": label, "removed": removed}
 
     @router.put("/pipelines/{name:path}/source")
     def put_source(name: str, body: SourceBody) -> dict[str, Any]:

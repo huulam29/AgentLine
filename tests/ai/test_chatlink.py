@@ -171,7 +171,7 @@ def test_failures_are_reported_once(world: Any) -> None:
     app.submit_sync("broken", {})
     drain(app)
     step(link)
-    assert tg.last()["text"].startswith("❌ Broken failed at step boom (run ")
+    assert tg.last()["text"].startswith("❌ Broken failed at step Boom (run ")
     assert "\nDisk full." in tg.last()["text"] and ": dead" not in tg.last()["text"]
     assert tg.buttons(tg.last()) == [
         ("Retry boom", "rt:1"), ("Fix it", "fx:1"), ("👍", "fu:1"), ("👎", "fd:1"),
@@ -331,7 +331,7 @@ def test_gatekeeper_talks_in_the_chat(tmp_path: Path, monkeypatch: pytest.Monkey
         drain(app)
         step(link)
         ask = tg.last()
-        assert "· intake:\n\nWhich repo?" in ask["text"] and "Reply to this" in ask["text"]
+        assert "· Intake:\n\nWhich repo?" in ask["text"] and "Reply to this" in ask["text"]
         tg.text("acme/web", reply_to=ask["message_id"])
         step(link)
         drain(app)
@@ -341,7 +341,7 @@ def test_gatekeeper_talks_in_the_chat(tmp_path: Path, monkeypatch: pytest.Monkey
         before = len(tg.sent)
         step(link)
         texts = [m["text"] for m in tg.sent[before:]]
-        assert any("intake:\n\nStarting." in t for t in texts)
+        assert any("Intake:\n\nStarting." in t for t in texts)
         assert any("pipeline:\n\nwork failed: RuntimeError: disk full" in t for t in texts), texts
         assert not any(t.startswith("❌") for t in texts)  # no generic notice: the thread has it
         card = tg.sent[-1]
@@ -518,7 +518,7 @@ def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
     asyncio.run(app.reject(run_id, actor="alice", comment="not this week"))
     step(link)
     texts = [m["text"] for m in tg.sent]
-    assert any(t.startswith(f"🚫 g run {run_id}: Rejected by alice: not this week") for t in texts)
+    assert any(t.startswith(f"🚫 G run {run_id}: Rejected by alice: not this week") for t in texts)
     assert not any(t.startswith("❌") for t in texts)
     last = next(m for m in reversed(tg.sent) if m["text"].startswith("🚫"))
     assert f"/again {run_id}" in last["text"]
@@ -604,7 +604,7 @@ edges: []
         step(link)
         step(link)
         assert [m["text"].split(" for you")[0] for m in tg.sent[n:]] == [
-            "🔔 The list June (gated-list) has answers"
+            "🔔 The list June (Gated list) has answers"
         ]
         for w in lists.view(app, list_id)["waiting"]:
             asyncio.run(app.approve(w["run_id"], w["node_id"], actor="sam"))
@@ -613,5 +613,5 @@ edges: []
         step(link)
         step(link)
         assert [m["text"] for m in tg.sent[n + 1 :]] == [
-            "✅ The list June (gated-list) is finished: 2 of 2 done."
+            "✅ The list June (Gated list) is finished: 2 of 2 done."
         ]

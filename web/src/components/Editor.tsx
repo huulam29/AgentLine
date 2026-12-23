@@ -57,6 +57,7 @@ import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { startRun } from "./Home";
 import { templateTitle } from "../lib/templates";
+import { toast } from "../lib/live";
 import { pipelineTitle } from "../lib/titles";
 import { SetupBadge } from "./Preflight";
 import { StepsView } from "./StepsView";
@@ -418,12 +419,13 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
           <button
             type="button"
             className="danger"
-            title="Delete this pipeline (its own folder too); pipeline history keeps a copy"
+            title="Delete this pipeline; you can restore it from Recently deleted"
             onClick={async () => {
               const unsaved = dirty ? " Unsaved changes are lost." : "";
-              if (!window.confirm(`Delete pipeline ${name}?${unsaved} Pipeline history keeps a copy.`)) return;
+              if (!window.confirm(`Delete ${pipelineTitle(model.name ?? name)}?${unsaved} You can restore it from Recently deleted, at the end of the Pipelines page.`)) return;
               try {
                 const r = await api.deletePipeline(name);
+                toast("Deleted. You can restore it under Recently deleted.");
                 onDeleted?.(r.removed);
               } catch (e) {
                 window.alert(`Couldn't delete ${name}: ${(e as Error).message}`);

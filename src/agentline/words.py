@@ -51,6 +51,18 @@ def pipeline_title(name: str | None) -> str:
     return " ".join(words)
 
 
+def shown_name(app: Any, flow: str, node: str | None = None) -> str:
+    """What people call a pipeline (or one of its steps): its `title:`, else its name in words."""
+    try:
+        spec = app.graph(flow).meta.get("spec")
+    except Exception:  # a run of a pipeline that is gone
+        spec = None
+    if node is None:
+        return (spec and spec.title) or pipeline_title(flow)
+    step = spec.nodes.get(node) if spec else None
+    return (step and step.title) or pipeline_title(node)
+
+
 def failed_step(error: str | None) -> str | None:
     """The step a run's error names first ("tests#1: ..." -> "tests"), else None."""
     m = _EXEC_KEY.match(error or "")
@@ -94,10 +106,14 @@ def failure_summary(error: str | None) -> str:
     return plain_error(error)
 
 
-def run_problem_title(run: dict[str, Any]) -> str:
-    """ "Nightly tests failed at step tests": a failed run's Problem title."""
+def run_problem_title(run: dict[str, Any], app: Any = None) -> str:
+    """ "Nightly tests failed at step Tests": a failed run's Problem title. With `app`, by the
+    names people gave the pipeline and its steps."""
     name = pipeline_title(run.get("flow"))
     step = failed_step(run.get("error"))
+    if app is not None and run.get("flow"):
+        name = shown_name(app, run["flow"])
+        step = shown_name(app, run["flow"], step) if step else None
     at = f" at step {step}" if step else ""
     if run.get("status") == "needs-review":
         return f"{name} needs your review{at}"

@@ -222,10 +222,14 @@ class IssueStore:
 
     # -- sync -------------------------------------------------------------------------------
     def sync(
-        self, incidents: Iterable[dict[str, Any]], failed_runs: Iterable[dict[str, Any]]
+        self,
+        incidents: Iterable[dict[str, Any]],
+        failed_runs: Iterable[dict[str, Any]],
+        app: Any = None,
     ) -> dict[str, int]:
         """An issue for every failed run (dicts as the APIs return them). Incidents are app
-        problems: they go to App reports, not here (the argument stays for callers). Returns
+        problems: they go to App reports, not here (the argument stays for callers).
+        `app`: names pipelines and steps by their titles. Returns
         counts of created and reopened issues."""
         from agentline.words import failure_summary, run_problem_title
 
@@ -237,7 +241,7 @@ class IssueStore:
             _, what = self.ensure(
                 "run",
                 str(r["id"]),
-                title=run_problem_title(r),
+                title=run_problem_title(r, app),
                 seen_at=float(r.get("updated_at") or 0),
                 detail=error,
                 summary=failure_summary(error) if error else "",

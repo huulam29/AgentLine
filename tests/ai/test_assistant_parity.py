@@ -44,6 +44,7 @@ LIVE = Live(
             "counts": {"total": 3, "done": 1, "needs_you": 2, "failed": 0},
         }
     ],
+    deleted=[{"id": "20261201T080000-0badcafe", "pipeline": "letters", "title": "Briefe"}],
     budget=20.0,
     chat={"telegram": {"linked": False, "keys_set": True}, "notify": {"gates": True}},
     history={"dev": [{"commit": "abcdef1234567890", "message": "edit"}]},
@@ -182,6 +183,9 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "rename_pipeline", "pipeline": "dev"}, "title must be"),
     ({"type": "rename_pipeline", "pipeline": "dev", "title": "x" * 121}, "title must be"),
     ({"type": "schedule", "pipeline": "dev", "op": "set", "cron": "0 8 * * 1-5"}, ""),
+    ({"type": "deleted_pipeline", "op": "restore", "id": "20261223T000000-00000000"}, "no deleted"),
+    ({"type": "deleted_pipeline", "op": "restore", "id": "20261201T080000-0badcafe"}, ""),
+    ({"type": "deleted_pipeline", "op": "drop", "id": "x"}, "op must be"),
     ({"type": "schedule", "pipeline": "dev", "op": "pause"}, ""),
     ({"type": "watch_folder", "pipeline": "dev", "op": "pause"}, ""),
     ({"type": "watch_folder", "pipeline": "dev", "op": "stop"}, "op must be"),
