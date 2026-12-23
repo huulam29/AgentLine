@@ -42,7 +42,7 @@ describe("names", () => {
 
 describe("filter", () => {
   it("becomes the server's query", () => {
-    expect(searchParams(NO_FILTER)).toBe("limit=50");
+    expect(searchParams(NO_FILTER)).toBe("lists=apart&limit=50"); // a list is one entry
     const q = new URLSearchParams(searchParams({ q: " travel & co ", show: "going", pipeline: "p" }, 80, "1.5~r"));
     expect(Object.fromEntries(q)).toEqual({ q: "travel & co", status: "pending,running,failed", pipeline: "p", cursor: "1.5~r", limit: "80" });
     expect(searchParams({ ...NO_FILTER, show: "archived" })).toBe("archived=true&limit=50");

@@ -5,6 +5,7 @@ import { api } from "../api";
 import { pipelineTitle } from "../lib/approvals";
 import { dialogOpen, isTypingTarget } from "../lib/commands";
 import { openCompare } from "../lib/compare";
+import { shownLists } from "../lib/lists";
 import { onRunsChanged, runsChanged, toast } from "../lib/live";
 import {
   EMPTY,
@@ -36,6 +37,7 @@ import { CollapseButton, SidePanel, panels } from "./Chrome";
 import { Icon, StatusIcon } from "./Icon";
 import { RowMenu } from "./RowMenu";
 import { RenameForm } from "./RunRename";
+import { ListLine, useLists } from "./ListsPage";
 import { StartRunButton } from "./StartRun";
 import "../styles/runs.css";
 
@@ -115,6 +117,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
   const [comparing, setComparing] = useState<RunRow | null>(null);
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
+  const lists = shownLists(useLists());
 
   // #/runs?q=… (a link, or the Chat) sets the filter; the address then goes back to plain
   useEffect(() => {
@@ -201,7 +204,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
       onArchive={() => void archive([r.id], !r.archived)}
     />
   );
-  const none = loaded && !list.runs.length && !list.pinned.length;
+  const none = loaded && !list.runs.length && !list.pinned.length && (isFiltered(filter) || !lists.length);
   const filtered = isFiltered(filter);
   return (
     <SidePanel name="runs" side="left" label="Runs" className="list run-list">
@@ -321,6 +324,18 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         <p className="muted small pad" role="status">
           Older runs are still being read; more may show up.
         </p>
+      )}
+      {!filtered && lists.length > 0 && (
+        <section aria-label="Lists" className="run-lists">
+          <h5 className="run-day">
+            Lists <a href="#/lists">All lists</a>
+          </h5>
+          <ul>
+            {lists.map((l) => (
+              <ListLine key={l.id} l={l} />
+            ))}
+          </ul>
+        </section>
       )}
       {list.pinned.length > 0 && (
         <section aria-label="Pinned">

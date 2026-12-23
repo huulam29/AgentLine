@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, type Approval, type IncidentSummary } from "../api";
 import type { Run } from "../types";
+import type { ListSummary } from "./lists";
 import { APPROVED_FROM_NOTIFICATION, handleNotificationAction, NotificationPlanner, ticketKey } from "./notify";
 
 const approval = (exec: string, run = "r1"): Approval => ({
@@ -28,6 +29,33 @@ const incident = (id: string, count = 1, status = "new"): IncidentSummary => ({
   status,
 });
 const keys = (es: { key: string }[]) => es.map((e) => e.key);
+
+describe("lists", () => {
+  const ask = (exec: string, row: number) => ({ ...approval(exec, `r${row}`), list: { id: "l1", title: "June", row } });
+  const list = (state: string, more = {}) =>
+    ({ id: "l1", title: "June", state, note: null, counts: { total: 3, done: 3, left_out: 0 }, ...more }) as unknown as ListSummary;
+  it("asks once per list until nothing of it waits", () => {
+    const p = new NotificationPlanner();
+    const first = p.events([ask("x2", 2), ask("x1", 1)], []);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ kind: "list", route: "/runs/r1", body: "2 answers of this list wait for you." });
+    expect(p.events([ask("x2", 2), ask("x3", 3)], [])).toEqual([]);
+    expect(p.events([], [])).toEqual([]);
+    expect(p.events([ask("x4", 4)], [])).toHaveLength(1);
+  });
+  it("tells the end of a list, not of its runs", () => {
+    const p = new NotificationPlanner();
+    const r = (status: string) => ({ ...run("r1", status), dedupe_key: "list:l1:1" });
+    p.events([], [r("running")], null, 0, [list("active")]);
+    expect(p.events([], [r("done")], null, 0, [list("done")]).map((e) => e.title)).toEqual(["List finished: June"]);
+    expect(p.events([], [r("done")], null, 0, [list("done")])).toEqual([]);
+  });
+  it("says why a list paused itself, and nothing about old lists", () => {
+    const p = new NotificationPlanner();
+    expect(p.events([], [], null, 0, [list("done", { id: "old" })])).toEqual([]);
+    expect(p.events([], [], null, 0, [list("paused", { note: "The budget is used up.", paused_because: "budget" })])[0].body).toContain("budget");
+  });
+});
 
 describe("NotificationPlanner (the Mac app's rules)", () => {
   it("announces each gate once, a new iteration again, and ignores failed polls", () => {

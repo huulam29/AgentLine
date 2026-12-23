@@ -109,6 +109,9 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
+| Lists | run a pipeline for every row, or open the page to add the rows (phase 89; POST /lists) | `run_list` (`rows`, `shared`; without rows it opens Run a list) |
+| | pause, go on, stop, try the failed again (phase 89) | `list` op pause / resume / stop / retry |
+| | save a list as a spreadsheet (phase 89) | none: a download from the list's page |
 | | add a file to a text field, fill in the example (phase 83) | none: the file is on the person's computer and its text goes into a form they check; the Chat gives the values in `start_run` itself |
 | | save a result as Word, Markdown, text or CSV (phase 83) | none: a download of what is on screen, like Copy |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |

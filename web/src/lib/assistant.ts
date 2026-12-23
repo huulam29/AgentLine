@@ -8,6 +8,7 @@ import { feedbackApi, requestReport, type Rating, type ReportFormat, type Teleme
 import { isMacApp } from "./native";
 import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
+import { listFromRows, type ListBody } from "./lists";
 import type { RunFilter } from "./runList";
 import { browserZone, CATCHUP_LABELS, schedulesApi, type Catchup, type ScheduleBody } from "./schedules";
 
@@ -89,6 +90,9 @@ export type MoreAction = (
     }
   | { type: "use_template"; template: string; name?: string; example?: boolean }
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
+  | { type: "run_list"; pipeline: string; title?: string; rows?: Record<string, unknown>[]; shared?: Record<string, unknown> }
+  /** `title` is the list's, added by the server's check */
+  | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry"; title?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
   | { type: "compare_runs"; runs: [string, string] }
@@ -164,7 +168,7 @@ export interface ChatMessage {
   attachments?: string[];
   reply?: ChatReply;
   /** per action index: applied or not, why it failed, what it showed (a dry run's outcome) */
-  states?: Record<number, { state: ActionState; error?: string; result?: string; run?: string }>;
+  states?: Record<number, { state: ActionState; error?: string; result?: string; run?: string; list?: string }>;
 }
 
 const SECTION_NAME: Record<string, string> = {
@@ -256,6 +260,10 @@ export function actionTitle(a: AssistantAction): string {
       return `Create ${a.name ?? a.template} from a template`;
     case "start_run":
       return `Start ${a.pipeline}`;
+    case "run_list":
+      return a.rows ? `Run ${a.pipeline} for ${a.rows.length} ${a.rows.length === 1 ? "row" : "rows"}` : `Run ${a.pipeline} for a whole list`;
+    case "list":
+      return `${{ pause: "Pause", resume: "Go on with", stop: "Stop", retry: "Try the failed rows again:" }[a.op]} ${a.title ?? "the list"}`;
     case "run_message":
       return `Message run ${a.run}`;
     case "retry":
@@ -378,6 +386,21 @@ export function actionDetails(a: AssistantAction): string[] {
       return ["writes that version back (the current one stays in the history)"];
     case "delete_pipeline":
       return ["removes it (its own folder too); pipeline history keeps a copy"];
+    case "run_list": {
+      if (!a.rows) return ["opens the page where you paste your rows or add a file; nothing runs until you press Start"];
+      const words = (r: Record<string, unknown>) => Object.entries(r).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`).join(", ");
+      const shown = a.rows.slice(0, 5).map((r, i) => `${i + 1}. ${words(r)}`);
+      return [
+        ...shown,
+        ...(a.rows.length > 5 ? [`and ${a.rows.length - 5} more`] : []),
+        ...(a.shared && Object.keys(a.shared).length ? [`the same for every row: ${words(a.shared)}`] : []),
+        "one run per row, three at a time; each uses your AI provider",
+      ];
+    }
+    case "list":
+      if (a.op === "stop") return ["rows that haven't started never will; this can't be undone"];
+      if (a.op === "pause") return ["runs that have started finish"];
+      return [];
     case "schedule":
       if (a.op === "clear") return ["its times and what its runs work on are removed; you start it by hand"];
       if (a.op === "pause") return ["nothing starts until you resume it"];
@@ -465,6 +488,8 @@ const OWN_CLICK = new Set([
   "schedule",
   "chat_app",
   "start_run",
+  "run_list",
+  "list",
   "run_message",
   "triage",
   "report_issue",
@@ -539,6 +564,10 @@ export interface ApplyDeps {
   /** opens Start a run with the pipeline's own example filled in */
   tryWithExample(pipeline: string): void;
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
+  startList(body: ListBody, title: string): Promise<{ id: string }>;
+  listDo(id: string, op: "pause" | "resume" | "stop" | "retry"): Promise<unknown>;
+  /** opens Run a list with the pipeline picked */
+  openNewList(pipeline: string): void;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
@@ -583,6 +612,8 @@ export interface Applied {
   changed?: "settings" | "pipelines";
   /** a pipeline written or restored: the editor reloads it */
   pipeline?: string;
+  /** a list started or changed: link to it */
+  list?: string;
   /** a run started: link to it */
   run?: string;
   /** a triage ran: the Chat shows it as its own card */
@@ -792,6 +823,17 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
           : await deps.startRun(a.pipeline, a.payload ?? {});
       return { run: r.run_id, result: `Started run ${r.run_id}` };
     }
+    case "run_list": {
+      if (!a.rows) {
+        deps.openNewList(a.pipeline);
+        return { result: "Opened Run a list" };
+      }
+      const r = await deps.startList(listFromRows(a.pipeline, a.rows, a.shared), a.title ?? "");
+      return { result: "Started", list: r.id };
+    }
+    case "list":
+      await deps.listDo(a.list, a.op);
+      return { result: { pause: "Paused", resume: "Going on", stop: "Stopped", retry: "Trying the failed rows again" }[a.op], list: a.list };
     case "run_message":
       await deps.sendRunMessage(a.run, a.text);
       return { run: a.run, result: "Sent" };

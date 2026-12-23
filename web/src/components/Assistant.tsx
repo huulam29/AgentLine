@@ -137,6 +137,18 @@ export const deps: ApplyDeps = {
   createFromTemplate: api.createFromTemplate,
   tryWithExample,
   startRun: api.startRun,
+  startList: async (body, title) => {
+    const r = await api.startList({ ...body, title, at_once: 3, leave_out: false, request_key: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}` });
+    runsChanged();
+    return r;
+  },
+  listDo: async (id, op) => {
+    await api.listDo(id, op);
+    runsChanged();
+  },
+  openNewList: (pipeline) => {
+    window.location.hash = `#/lists/new?pipeline=${encodeURIComponent(pipeline)}`;
+  },
   sendRunMessage: api.sendRunMessage,
   retryRun: api.retryRun,
   tryAgain: api.tryAgain,
@@ -419,7 +431,7 @@ export function Assistant({
     setMessages((ms) =>
       ms.map((m, k) =>
         k === mi
-          ? { ...m, states: { ...m.states, [ai]: { state, error: err, result: done?.result, run: done?.run } } }
+          ? { ...m, states: { ...m.states, [ai]: { state, error: err, result: done?.result, run: done?.run, list: done?.list } } }
           : m,
       ),
     );
@@ -601,6 +613,7 @@ export function Assistant({
                         error={m.states?.[ai]?.error}
                         result={m.states?.[ai]?.result}
                         run={m.states?.[ai]?.run}
+                        list={m.states?.[ai]?.list}
                         onApply={(input) => void apply(mi, ai, input)}
                       />
                     ))}
@@ -752,6 +765,7 @@ export function ActionCard({
   error,
   result,
   run,
+  list,
   onApply,
 }: {
   action: AssistantAction;
@@ -759,6 +773,7 @@ export function ActionCard({
   error?: string;
   result?: string;
   run?: string;
+  list?: string;
   onApply: (input: { value?: string; file?: Blob }) => void;
 }) {
   const [value, setValue] = useState("");
@@ -813,6 +828,11 @@ export function ActionCard({
       {done && run && (
         <a className="small" href={`#/runs/${encodeURIComponent(run)}`}>
           Open the run
+        </a>
+      )}
+      {done && list && (
+        <a className="small" href={`#/lists/${encodeURIComponent(list)}`}>
+          Open the list
         </a>
       )}
       {result && <p className="small">{result}</p>}

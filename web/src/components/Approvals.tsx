@@ -3,6 +3,9 @@
 // `#/approvals?reject=<execution>` (Reject… on a notification) focuses that gate's reason box.
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api, type Approval, type ApprovalDecision } from "../api";
+import { grouped } from "../lib/lists";
+import { pipelineTitle } from "../lib/titles";
+import type { ListRef } from "../types";
 import { ago, decisionDetail, promptHasMore, promptSummary } from "../lib/approvals";
 import { decisionToast, onRunsChanged, runsChanged, statusAfter, toast } from "../lib/live";
 import { runLabel, runTitle } from "../lib/runList";
@@ -82,7 +85,9 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
             </a>
           </div>
         ) : (
-          waiting.map((a) => (
+          grouped(waiting).map((g) => g.kind === "list" && !g.all.some((a) => a.execution_id === rejecting) ? (
+            <ListCard key={g.list.id} list={g.list} all={g.all} />
+          ) : (g.kind === "list" ? g.all : [g.a]).map((a) => (
             <ApprovalCard
               key={a.execution_id}
               a={a}
@@ -95,7 +100,7 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
               busy={busy}
               onDecide={(approve) => void decide(a, approve)}
             />
-          ))
+          )))
         )}
         {history.length > 0 && (
           <section className="approval-history" aria-labelledby="approval-history-title">
@@ -124,6 +129,29 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** The answers of one list: gone through one after the other, never approved all at once. */
+function ListCard({ list, all }: { list: ListRef; all: Approval[] }) {
+  return (
+    <section className="card approval" aria-label={`The list ${list.title}`}>
+      <div className="approval-head">
+        <Icon name="gate" />
+        <h3>
+          <a href={`#/lists/${list.id}`}>{list.title}</a>
+        </h3>
+        <span className="muted small">a list of {pipelineTitle(all[0].pipeline)}</span>
+      </div>
+      <p className="approval-summary">
+        {all.length === 1 ? "One answer waits for your OK." : `${all.length} answers wait for your OK. Each one leads to the next.`}
+      </p>
+      <div className="row">
+        <a className="button-link primary" href={`#/runs/${all[0].run_id}`}>
+          {all.length === 1 ? "Read and decide" : "Go through them"}
+        </a>
+      </div>
+    </section>
   );
 }
 

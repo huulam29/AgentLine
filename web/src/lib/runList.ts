@@ -58,6 +58,8 @@ export function searchParams(f: RunFilter, limit = PAGE, cursor?: string | null)
   if (statuses.length) p.set("status", statuses.join(","));
   if (f.show === "archived") p.set("archived", "true");
   if (f.pipeline) p.set("pipeline", f.pipeline);
+  // with nothing asked for, a list is one entry (RunList shows it), not a row per run
+  if (!isFiltered(f)) p.set("lists", "apart");
   if (cursor) p.set("cursor", cursor);
   p.set("limit", String(limit));
   return p.toString();

@@ -32,6 +32,7 @@ import { PRIMARY_NAV, badgeCount } from "./lib/nav";
 import { MoreMenu } from "./components/MoreMenu";
 import { PipelinesHome } from "./components/Home";
 import { TodayPage } from "./components/TodayPage";
+import { ListsPage } from "./components/ListsPage";
 import { ScheduledPage } from "./components/ScheduledPage";
 import { RunsHome } from "./components/RunsHome";
 import { buildCommands, dialogOpen, isTypingTarget, SequenceKeys } from "./lib/commands";
@@ -42,6 +43,7 @@ import { onRunsChanged } from "./lib/live";
 import { Help } from "./components/Help";
 import { Shortcuts } from "./components/Shortcuts";
 import { pipelineTitle } from "./lib/approvals";
+import { grouped } from "./lib/lists";
 import { helpHref } from "./lib/help";
 import { Toasts } from "./components/Toasts";
 
@@ -55,6 +57,7 @@ type Route =
   | { view: "costs" }
   | { view: "insights" }
   | { view: "approvals" }
+  | { view: "lists"; id?: string; pipeline?: string }
   | { view: "problems"; issue?: number }
   | { view: "logs" }
   | { view: "lessons" }
@@ -74,6 +77,7 @@ function parse(hash: string): Route {
   if (view === "approvals") return { view: "approvals" };
   if (view === "problems") return { view: "problems", issue: arg && /^\d+$/.test(arg) ? Number(arg) : undefined };
   if (view === "logs") return { view: "logs" };
+  if (view === "lists") return { view: "lists", id: arg, pipeline: new URLSearchParams(hash.split("?")[1] ?? "").get("pipeline") ?? undefined };
   if (view === "scheduled") return { view: "scheduled" };
   if (view === "lessons") return { view: "lessons" };
   if (view === "app-reports") return { view: "app-reports" };
@@ -103,6 +107,7 @@ const ROUTE_PANELS: Record<Route["view"], PanelName[]> = {
   logs: [],
   lessons: [],
   scheduled: [],
+  lists: [],
   "app-reports": [],
   help: [],
   pipelines: ["pipelines", "inspector"],
@@ -234,7 +239,7 @@ function Studio() {
         .then(([a, i]) => {
           if (!live) return;
           const open = i.issues.filter((x) => x.status === "open" || x.status === "in_progress").length;
-          setCounts({ approvals: a.length, problems: open });
+          setCounts({ approvals: grouped(a).length, problems: open });
         })
         .catch(() => {});
     void tick();
@@ -383,6 +388,10 @@ function Studio() {
         ) : route.view === "app-reports" ? (
           <section className="content">
             <AppReports />
+          </section>
+        ) : route.view === "lists" ? (
+          <section className="content">
+            <ListsPage id={route.id} pipeline={route.pipeline} />
           </section>
         ) : route.view === "scheduled" ? (
           <section className="content">

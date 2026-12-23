@@ -35,6 +35,7 @@ from agentline.app import App
 from agentline.chatlink import state
 from agentline.chatlink.telegram import MAX_TEXT, Telegram, TelegramError, token
 from agentline.errors import ValidationError
+from agentline.lists import list_id_of
 from agentline.people import PeopleStore
 from agentline.words import failure_summary, run_problem_title
 
@@ -614,9 +615,10 @@ class ChatLink:
         gatekept = await self.forward_threads(tg, chat, since)
         sent = self.state.read().get("sent") or {}
         waiting = await asyncio.to_thread(self._waiting)
+        await self._notify_lists(tg, chat, prefs, sent, since, waiting)
         for run, x in waiting:
             key = f"x:{x.id}"
-            if key in sent:
+            if key in sent or list_id_of(run):
                 continue
             kind = x.detail.get("kind")
             if kind == "gate" and prefs["gates"]:
@@ -632,7 +634,7 @@ class ChatLink:
                 runs = [r for s in statuses for r in tx.list_runs(s, 50)]
             for r in runs:
                 key = f"r:{r.id}:{r.status}"
-                if key in sent or r.updated_at < since or r.id in gatekept:
+                if key in sent or r.updated_at < since or r.id in gatekept or list_id_of(r):
                     continue  # a gatekeeper reports its own run's end in the thread
                 icon = {"done": "✅", "dead": "❌", "needs-review": "⚠️"}.get(r.status, "")
                 if r.status == "rejected":  # a person's decision, not a failure
@@ -689,6 +691,35 @@ class ChatLink:
                     continue
                 mid = await asyncio.to_thread(tg.send, chat, review.chat_text(rec))
                 self._mark(key, mid)
+
+    async def _notify_lists(
+        self, tg: Telegram, chat: int, prefs: Any, sent: Any, since: float, waiting: Any
+    ) -> None:
+        """A list (agentline.lists) sends one message when its first answer waits, one when it
+        pauses itself and one when it ends, never one per row."""
+        from agentline.lists import overview
+
+        asking = {
+            i for run, x in waiting if x.detail.get("kind") == "gate" and (i := list_id_of(run))
+        }
+        for b in await asyncio.to_thread(overview, self.app, 20):
+            if b["created_at"] < since:
+                continue
+            n, name = b["counts"], f"{b['title']} ({b['flow']})"
+            notes = []
+            if b["id"] in asking and prefs["gates"]:
+                notes.append(("asks", f"🔔 The list {name} has answers for you to approve."
+                              " Open the list in agentline to go through them."))  # fmt: skip
+            if b["note"] and prefs["failures"]:
+                notes.append((f"paused:{b['paused_because']}",
+                              f"⚠️ The list {name} paused itself. {b['note']}"))  # fmt: skip
+            if b["state"] == "done" and (prefs["done"] or (n["failed"] and prefs["failures"])):
+                failed = f", {n['failed']} failed" if n["failed"] else ""
+                notes.append(("done", f"✅ The list {name} is finished: {n['done']} of"
+                              f" {n['total']} done{failed}."))  # fmt: skip
+            for what, text in notes:
+                if (key := f"l:{b['id']}:{what}") not in sent:
+                    self._mark(key, await asyncio.to_thread(tg.send, chat, text))
 
     def _failed_nodes(self, run_id: str) -> list[str]:
         with self.app.ledger.tx() as tx:

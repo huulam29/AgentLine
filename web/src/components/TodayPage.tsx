@@ -7,10 +7,11 @@ import { onRunsChanged } from "../lib/live";
 import { PAGE, runLabel, runTitle, searchParams, NO_FILTER } from "../lib/runList";
 import { formatTime, shownStatusOf } from "../lib/runs";
 import { blockedText, capitalize, sentenceOf, whenText } from "../lib/schedules";
-import { FINISHED, GOING, comingUp, headline, sortRuns, toStart, type Today } from "../lib/today";
-import type { PipelineSummary, RunRow } from "../types";
+import { FINISHED, GOING, comingUp, headline, needing, sortRuns, toStart, type Today } from "../lib/today";
+import type { ListRef, PipelineSummary, RunRow } from "../types";
 import { startRun } from "./Home";
 import { Icon, Status } from "./Icon";
+import { ListLine } from "./ListsPage";
 import { useSchedules } from "./ScheduleLine";
 import "../styles/today.css";
 
@@ -18,6 +19,7 @@ const REFRESH_MS = 5000;
 const of = (statuses: string[], limit: number) => {
   const p = new URLSearchParams(searchParams(NO_FILTER, limit));
   p.set("status", statuses.join(","));
+  p.set("lists", "apart");
   return api.searchRuns(p.toString()).then((r) => {
     const pinned = new Set(r.pinned.map((x) => x.id));
     return [...r.pinned, ...r.runs.filter((x) => !pinned.has(x.id))].sort((a, b) => b.updated_at - a.updated_at);
@@ -43,9 +45,9 @@ export function TodayPage({
   const schedules = useSchedules();
   const load = useCallback(
     () =>
-      Promise.all([api.approvals(), of([...GOING, "waiting", "needs-review"], PAGE), of(FINISHED, 6), api.latestRuns()])
-        .then(([approvals, unfinished, finished, last]) => {
-          setToday(sortRuns(approvals, unfinished, finished.slice(0, 6)));
+      Promise.all([api.approvals(), of([...GOING, "waiting", "needs-review"], PAGE), of(FINISHED, 6), api.latestRuns(), api.lists()])
+        .then(([approvals, unfinished, finished, last, lists]) => {
+          setToday(sortRuns(approvals, unfinished, finished.slice(0, 6), lists.lists));
           setLatest(last.runs);
           setError(null);
         })
@@ -76,9 +78,9 @@ export function TodayPage({
     );
   }
   const next = comingUp(schedules.rows);
-  const quiet = !latest.length && !today.approvals.length && !today.going.length && !today.stuck.length && !today.finished.length;
+  const quiet = !latest.length && !today.asked.length && !today.lists.length && !today.halted.length && !today.going.length && !today.stuck.length && !today.finished.length;
   if (quiet && schedules.loaded && !schedules.rows.length) return <>{fallback}</>;
-  const needs = today.approvals.length + today.stuck.length + problems;
+  const needs = needing(today) + problems;
   return (
     <div className="page">
       <div className="page-body home today">
@@ -97,8 +99,18 @@ export function TodayPage({
         {needs > 0 && (
           <section aria-label="Needs you" className="today-needs">
             <ul>
-              {today.approvals.map((a) => (
-                <Asked key={a.execution_id} a={a} />
+              {today.asked.map((g) => (g.kind === "one" ? <Asked key={g.a.execution_id} a={g.a} /> : <AskedList key={g.list.id} list={g.list} all={g.all} />))}
+              {today.halted.map((l) => (
+                <li key={l.id} className="today-ask">
+                  <Icon name="alert" />
+                  <span className="grow">
+                    <a href={`#/lists/${l.id}`}>{l.title}</a>
+                    <span className="muted small">{l.note ?? "Some of its runs are stopped until you say how to go on"}</span>
+                  </span>
+                  <a className="button-link" href={`#/lists/${l.id}`} aria-label={`Look at the list ${l.title}`}>
+                    Look
+                  </a>
+                </li>
               ))}
               {today.stuck.map((r) => (
                 <li key={r.id} className="today-ask">
@@ -129,8 +141,11 @@ export function TodayPage({
         )}
         <div className="today-columns">
           <div>
-            {today.going.length > 0 && (
+            {today.going.length + today.lists.length > 0 && (
               <Part title="In progress" more={today.going.length > 5 ? { href: "#/runs?show=going", text: "See all" } : undefined}>
+                {today.lists.map((l) => (
+                  <ListLine key={l.id} l={l} />
+                ))}
                 {today.going.slice(0, 5).map((r) => (
                   <RunLine key={r.id} r={r} when={`started ${ago(r.created_at)}`} at={r.created_at} />
                 ))}
@@ -209,6 +224,23 @@ function Asked({ a }: { a: Approval }) {
       </span>
       <a className="button-link" href={`#/runs/${a.run_id}`} aria-label={`Read and decide: ${title}`}>
         Read and decide
+      </a>
+    </li>
+  );
+}
+
+function AskedList({ list, all }: { list: ListRef; all: Approval[] }) {
+  return (
+    <li className="today-ask">
+      <Icon name="gate" />
+      <span className="grow">
+        <a href={`#/lists/${list.id}`}>{list.title}</a>
+        <span className="muted small">
+          {all.length === 1 ? "One answer of this list waits" : `${all.length} answers of this list wait`}
+        </span>
+      </span>
+      <a className="button-link" href={`#/runs/${all[0].run_id}`} aria-label={`Go through the list ${list.title}`}>
+        {all.length === 1 ? "Read and decide" : "Go through them"}
       </a>
     </li>
   );

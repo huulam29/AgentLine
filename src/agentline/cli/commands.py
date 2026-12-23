@@ -23,6 +23,7 @@ from agentline.cli.env import CliEnv
 from agentline.errors import ValidationError
 from agentline.incidents import asyncio_handler, install_process_hooks
 from agentline.ledger.base import Execution
+from agentline.lists import ListRunner
 from agentline.pipeline import Pipeline, SpecError, load_spec, validate_spec
 from agentline.poller import run_poller
 from agentline.registry import Registry
@@ -227,6 +228,7 @@ async def _work(
         env.live.watch(stop),  # settings and pipeline changes, no restart needed
         run_schedules(app, env.live, stop),
         run_jira_poll(app, env.live, stop),
+        ListRunner(app).run(stop),  # the next rows of lists
         *([_chat_loop(env, stop)] if chat else []),
         *background,
     )
@@ -1280,6 +1282,57 @@ def cmd_keys(env: CliEnv, args: argparse.Namespace) -> int:
     set_secret(args.name, value)
     env.out(f"saved {args.name} to {secrets_path()} (restart workers to use it)")
     return 0
+
+
+# -- lists ----------------------------------------------------------------------------------------
+def cmd_lists(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import lists, tables, textfiles
+
+    if args.op == "show" and not args.target:
+        rows = lists.overview(env.app)
+        if args.json:
+            env.out_json(rows)
+            return 0
+        for b in rows:
+            n = b["counts"]
+            parts = [f"{n['done']} of {n['total'] - n['left_out']} done"]
+            parts += [f"{n[k]} {w}" for k, w in LIST_WORDS.items() if n[k]]
+            env.out(f"{b['id']}  {b['state']:<8} {b['flow']}  {b['title']}  ({', '.join(parts)})")
+            if b["note"]:
+                env.out(f"    {b['note']}")
+        if not rows:
+            env.out("no lists yet")
+        return 0
+    if not args.target:
+        raise ValidationError("which list? see 'agentline lists'")
+    if args.op == "show":
+        env.out_json(lists.view(env.app, args.target))
+    elif args.op == "start":
+        if not args.file:
+            raise ValidationError("start needs a pipeline and a file: lists start NAME rows.csv")
+        path = Path(args.file)
+        try:
+            t = tables.read_rows(path.name, path.read_bytes())
+        except (OSError, textfiles.FileProblem) as e:
+            raise ValidationError(f"{path}: {e}") from None
+        list_id, _ = lists.start(
+            env.app,
+            lists.Wanted(args.target, t.rows, t.header),
+            actor=env.actor,
+            title=args.title or path.stem,
+            leave_out=args.leave_out,
+        )
+        env.out(f"started list {list_id} (its runs start while 'agentline serve' is running)")
+    else:
+        act = {"pause": lists.pause, "resume": lists.resume, "stop": lists.stop,
+               "retry": lists.retry_failed}[args.op]  # fmt: skip
+        act(env.app, args.target, actor=env.actor)
+        env.out(f"{args.op}: {args.target}")
+    return 0
+
+
+LIST_WORDS = {"working": "running", "needs_you": "need you", "failed": "failed",
+              "queued": "not started"}  # fmt: skip
 
 
 # -- schedules, templates -------------------------------------------------------------------

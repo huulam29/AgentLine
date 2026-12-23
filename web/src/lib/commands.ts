@@ -39,6 +39,8 @@ export function buildCommands(d: CommandDeps): Command[] {
     page("problems", "Problems", "/problems", "g x", ["issues"]),
     page("new-pipeline", "New Pipeline…", "/pipelines?new", undefined, ["template", "create"]),
     page("scheduled", "Scheduled", "/scheduled", undefined, ["upcoming", "next"]),
+    page("lists", "Lists", "/lists", undefined, ["batch", "spreadsheet", "bulk"]),
+    { id: "run-list", title: "Run a List…", section: "Run", keywords: ["batch", "bulk", "spreadsheet", "csv", "excel", "rows"], run: () => d.go("/lists/new") },
     { id: "schedule", title: "Run on a Schedule…", section: "Run", keywords: ["daily", "weekly", "repeat", "timer", "cron"], run: () => d.go("/scheduled?new") },
     page("lessons", "Lessons", "/lessons", undefined, ["reviews"]),
     page("insights", "Insights", "/insights", undefined, ["trends", "metrics"]),

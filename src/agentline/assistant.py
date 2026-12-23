@@ -81,6 +81,8 @@ ACTION_TYPES = (
     "schedule",  # set | pause | resume | clear when a pipeline runs by itself (Scheduled page)
     # runs
     "start_run",
+    "run_list",  # one pipeline once per row (Lists > Run a list)
+    "list",  # pause | resume | stop | retry a list (the list's page)
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
     "retry",
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
@@ -303,6 +305,14 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      start only while agentline is open; never put a password or key in input,
     {"type": "start_run", "pipeline": "<LOADED pipeline name>", "payload": {...}} or, for a
      pipeline whose start input is text or chat, "text": "<what to do>" instead of "payload",
+    {"type": "run_list", "pipeline": "<LOADED pipeline name>", "title": "<short name, optional>",
+     "rows": [{"<start field>": "...", ...}, ...] (at most 200; every start field a run needs in
+     each row, or for all rows in "shared"; for a pipeline that starts from text {"text": "..."}),
+     "shared": {...}} to do the same for many things: one run per row, a few at a time. Leave rows
+     out when they are in a file or the user has them elsewhere: it opens the page where they
+     paste them or add an Excel or CSV file. Never make rows up,
+    {"type": "list", "list": "<list id>", "op": "pause" | "resume" | "stop" | "retry"} (LISTS in
+     LIVE STATE; stop can't be undone, retry repeats only the failed rows),
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
     {"type": "run_edit", "runs": ["<run id>", ...], "title": "<a new name, one run only; \"\" goes
      back to the automatic title>", "pinned": true, "archived": true} (only what changes),
@@ -781,6 +791,7 @@ class Live:
     jobs: list[dict[str, Any]] | None = None  # queued / running background AI jobs
     # pipeline file -> {starts, sentence, enabled}; every pipeline on disk (agentline.schedules)
     schedules: dict[str, dict[str, Any]] | None = None
+    lists: list[dict[str, Any]] | None = None  # newest lists (agentline.lists)
 
 
 def gather_live(
@@ -841,6 +852,13 @@ def gather_live(
                              "prompt": x.detail.get("prompt", "")}
                         )  # fmt: skip
             live.gates = gates
+        with contextlib.suppress(Exception):
+            from agentline.lists import overview
+
+            live.lists = [
+                {k: b[k] for k in ("id", "flow", "title", "state", "note", "counts")}
+                for b in overview(app, 15)
+            ]
     if files is not None:
         with contextlib.suppress(Exception):
             live.schedules = _schedules_live(files)
@@ -953,6 +971,36 @@ def _schedules_live(files: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
+LIST_OPS = ("pause", "resume", "stop", "retry")
+
+
+def _check_run_list(a: dict[str, Any], live: Live) -> list[str]:
+    """The shape only: the server checks every row again when the card is applied."""
+    from agentline.tables import MAX_ROWS
+
+    name = str(a.get("pipeline") or "")
+    if not name:
+        return ["which pipeline?"]
+    if live.flows is not None and name not in live.flows:
+        return [f"no loaded pipeline {name!r} (loaded: {', '.join(live.flows) or 'none'})"]
+    if live.starts.get(name) == "chat":
+        return [f"{name} starts with a conversation, so it can't run a list"]
+    if needs := live.setup.get(name):
+        return [f"{name} needs setup before it can run: " + " ".join(needs)]
+    rows = a.get("rows")
+    if rows is None:
+        return []
+    if not isinstance(rows, list) or not rows:
+        return ["rows must be a list of objects, or left out to let the user add them"]
+    if len(rows) > MAX_ROWS:
+        return [f"a list has at most {MAX_ROWS} rows; this one has {len(rows)}"]
+    if any(not isinstance(r, dict) or not r for r in rows):
+        return ["every row must be an object with the pipeline's start fields"]
+    if not isinstance(a.get("shared", {}), dict):
+        return ["shared must map a start field to one answer"]
+    return []
+
+
 def _check_schedule(a: dict[str, Any], live: Live) -> list[str]:
     from agentline.pipeline.spec import SCHEDULE_FIELDS
     from agentline.redact import credential_in
@@ -1047,6 +1095,13 @@ def live_text(live: Live) -> str:
             + (" (archived)" if r.get("archived") else "")
             for r in live.runs
         ] or ["  none"]
+    if live.lists:
+        lines.append("LISTS (one pipeline run once per row; a `list` action takes the id):")
+        for b in live.lists:
+            n = {k: v for k, v in b["counts"].items() if v}
+            counts = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in n.items())
+            note = f" {b['note']}" if b.get("note") else ""
+            lines.append(f'  {b["id"]}: {b["flow"]} "{b["title"]}" {b["state"]} ({counts}){note}')
     if live.gates is not None:
         lines.append("Gates waiting for a decision:")
         lines += [
@@ -1365,6 +1420,20 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if needs := live.setup.get(name):  # the same refusal as POST /api/runs (preflight)
             return [f"{name} needs setup before it can run: " + " ".join(needs)]
         return []
+    if kind == "run_list":
+        return _check_run_list(a, live)
+    if kind == "list":
+        if a.get("op") not in LIST_OPS:
+            return [f"op must be {' | '.join(LIST_OPS)}"]
+        known_lists = {b["id"]: b for b in live.lists or []}
+        found = known_lists.get(str(a.get("list")))
+        if live.lists is not None and found is None:
+            return [f"no list {a.get('list')!r}"]
+        if not _RUN.match(str(a.get("list") or "")):
+            return ["bad list id"]
+        if found:
+            a["title"] = found["title"]
+        return []
     if kind == "run_message":
         if not _RUN.match(str(a.get("run") or "")):
             return ["bad run id"]
@@ -1664,6 +1733,13 @@ def title(a: dict[str, Any]) -> str:
             "clear": f"turn off the schedule of {a.get('pipeline')}",
         }.get(str(a.get("op")), f"{a.get('op')} the schedule of {a.get('pipeline')}"),
         "start_run": f"start {a.get('pipeline')}",
+        "run_list": f"run {a.get('pipeline')} for "
+        + (f"{len(a['rows'])} rows" if isinstance(a.get("rows"), list) else "a list"),
+        "list": {
+            "resume": "go on with",
+            "retry": "try the failed rows again of",
+        }.get(str(a.get("op")), str(a.get("op")))
+        + f" the list {a.get('title') or a.get('list')}",
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
         "try_again": f"try run {a.get('run')} again with feedback",
@@ -1721,7 +1797,8 @@ def json_text(reply: dict[str, Any]) -> str:
 
 # actions whose issues the agent can fix by looking again (a pipeline that doesn't validate, a
 # run / gate / issue / commit / server that isn't there): one repair round, like pipelines
-REPAIRABLE = ("pipeline", "start_run", "gate", "issue", "restore", "mcp_import", "delete_skill",
+REPAIRABLE = ("pipeline", "start_run", "run_list", "list", "gate", "issue", "restore",
+              "mcp_import", "delete_skill",
               "install_skills",
               "delete_setting", "incident", "dry_run", "try_step", "export", "report_issue",
               "delete_pipeline", "duplicate_pipeline", "rename_pipeline",
