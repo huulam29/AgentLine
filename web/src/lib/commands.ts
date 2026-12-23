@@ -16,6 +16,7 @@ export interface CommandDeps {
   refresh: () => void;
   restartEngine: () => void;
   toggleChat: () => void;
+  showShortcuts: () => void;
   /** e.g. "⌘J" or "Ctrl+J" */
   chatKey: string;
 }
@@ -42,8 +43,10 @@ export function buildCommands(d: CommandDeps): Command[] {
     page("app-reports", "App reports", "/app-reports", undefined, ["crash", "export"]),
     page("logs", "Show Logs", "/logs", "g l", ["log"]),
     page("settings", "Settings", "/settings", "g s", ["preferences"]),
+    page("help", "Help", "/help", "g h", ["guide", "how"]),
     { id: "refresh", title: "Refresh", section: "View", keywords: ["reload"], run: d.refresh },
     { id: "toggle-chat", title: "Toggle Chat", section: "View", shortcut: d.chatKey, keywords: ["assistant"], run: d.toggleChat },
+    { id: "shortcuts", title: "Keyboard Shortcuts", section: "View", shortcut: "?", keywords: ["keys", "help"], run: d.showShortcuts },
     { id: "restart-engine", title: "Restart Engine", section: "Engine", keywords: ["reboot"], run: d.restartEngine },
   ];
 }

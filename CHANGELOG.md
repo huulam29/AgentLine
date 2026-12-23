@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Help inside the app.** The `?` in the top bar opens the guide at the part about the page you're
+  on. You can search it, and it works offline. Press `?` anywhere to see the keyboard shortcuts.
 - **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
   app, and `brew upgrade --cask agentline` updates it. It's the same unsigned app, so macOS still
   asks you once to allow it.

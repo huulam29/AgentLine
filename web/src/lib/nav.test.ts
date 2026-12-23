@@ -7,7 +7,7 @@ describe("navigation for 1.0", () => {
     expect(PRIMARY_NAV.map((i) => i.title)).toEqual(["Pipelines", "Runs", "Approvals", "Settings"]);
   });
   it("keeps every other page under More, each with a route and a sentence", () => {
-    expect(MORE_NAV.map((i) => i.view).sort()).toEqual(["app-reports", "costs", "insights", "lessons", "logs", "problems"]);
+    expect(MORE_NAV.map((i) => i.view).sort()).toEqual(["app-reports", "costs", "help", "insights", "lessons", "logs", "problems"]);
     for (const i of MORE_NAV) {
       expect(i.href).toBe(`#/${i.view}`);
       expect(i.help).toBeTruthy();
@@ -23,7 +23,7 @@ describe("navigation for 1.0", () => {
     expect(menuCount(counts)).toBe(5); // the narrow-window Menu holds every page
   });
   it("every page still has a command palette entry", () => {
-    const cmds = buildCommands({ go: () => {}, refresh: () => {}, restartEngine: () => {}, toggleChat: () => {}, chatKey: "⌘J" });
+    const cmds = buildCommands({ go: () => {}, refresh: () => {}, restartEngine: () => {}, toggleChat: () => {}, showShortcuts: () => {}, chatKey: "⌘J" });
     const ids = new Set(cmds.map((c) => c.id));
     for (const i of [...PRIMARY_NAV, ...MORE_NAV]) expect(ids.has(i.view)).toBe(true);
   });

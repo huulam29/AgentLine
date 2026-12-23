@@ -12,6 +12,7 @@ export type View =
   | "insights"
   | "costs"
   | "logs"
+  | "help"
   | "fix";
 
 export interface NavItem {
@@ -38,6 +39,7 @@ export const MORE_NAV: NavItem[] = [
   { view: "costs", title: "Costs", href: "#/costs", help: "What the AI cost, and a monthly budget" },
   { view: "logs", title: "Logs", href: "#/logs", help: "The engine's log, for troubleshooting" },
   { view: "app-reports", title: "App reports", href: "#/app-reports", help: "Crash and error reports about the app itself" },
+  { view: "help", title: "Help", href: "#/help", help: "How everything works, in plain words" },
 ];
 
 export type Counts = { approvals: number; problems: number };

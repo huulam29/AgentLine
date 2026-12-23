@@ -3217,7 +3217,7 @@ button.ri-main:active:not(:disabled) {
   color: var(--text-secondary);
   border-color: var(--border-strong);
 }
-.palette-toggle + .chat-toggle {
+.palette-toggle ~ .chat-toggle {
   margin-left: 0;
 }
 .palette-backdrop {

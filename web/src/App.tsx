@@ -33,6 +33,9 @@ import { REFRESH_EVENT, refresh, restartEngine, useEngineHealth } from "./lib/en
 import { isMacApp } from "./lib/native";
 import { startNotifier } from "./lib/notify";
 import { onRunsChanged } from "./lib/live";
+import { Help } from "./components/Help";
+import { Shortcuts } from "./components/Shortcuts";
+import { helpHref } from "./lib/help";
 import { Toasts } from "./components/Toasts";
 
 // Hash routes: #/pipelines/<name>, #/runs/<id>, #/lessons, #/settings
@@ -47,6 +50,7 @@ type Route =
   | { view: "logs" }
   | { view: "lessons" }
   | { view: "app-reports" }
+  | { view: "help"; section?: string }
   | { view: "fix"; kind: string; id: string };
 
 function parse(hash: string): Route {
@@ -61,6 +65,7 @@ function parse(hash: string): Route {
   if (view === "logs") return { view: "logs" };
   if (view === "lessons") return { view: "lessons" };
   if (view === "app-reports") return { view: "app-reports" };
+  if (view === "help") return { view: "help", section: arg };
   if (view === "fix") return { view: "fix", kind: rest[0] ?? "", id: decodeURIComponent(rest.slice(1).join("/")) };
   return { view: "pipelines", name: arg };
 }
@@ -84,6 +89,7 @@ const ROUTE_PANELS: Record<Route["view"], PanelName[]> = {
   logs: [],
   lessons: [],
   "app-reports": [],
+  help: [],
   pipelines: ["pipelines", "inspector"],
   runs: ["runs", "run-detail"],
   settings: [],
@@ -140,6 +146,7 @@ function Studio() {
   const route = useRoute();
   const engine = useEngineHealth();
   const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
   const [pipelinesLoaded, setPipelinesLoaded] = useState(false);
   const [types, setTypes] = useState<NodeTypes | null>(null);
@@ -231,6 +238,7 @@ function Studio() {
         refresh,
         restartEngine: () => void restartEngine().catch((e: Error) => setError(e.message)),
         toggleChat: () => panels.set("assistant", !panels.collapsed("assistant")),
+        showShortcuts: () => setShortcuts(true),
         chatKey: isMac ? "⌘J" : "Ctrl+J",
       }),
     [],
@@ -309,6 +317,9 @@ function Studio() {
           <Icon name="search" />
           <kbd>{isMac ? "⌘K" : "Ctrl+K"}</kbd>
         </button>
+        <a className="button-link help-toggle" href={helpHref(route.view)} title="Help with this page" aria-label="Help with this page">
+          ?
+        </a>
         <button
           type="button"
           className={`chat-toggle ${chatOpen ? "on" : ""}`}
@@ -325,6 +336,7 @@ function Studio() {
       <RestoreBanner />
       {error && engine === "up" && <div className="banner banner-error">{error}</div>}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
+      {shortcuts && <Shortcuts mod={isMac ? "⌘" : "Ctrl"} onClose={() => setShortcuts(false)} />}
       <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
       <main className="main">
         {route.view === "settings" ? (
@@ -350,6 +362,10 @@ function Studio() {
         ) : route.view === "logs" ? (
           <section className="content">
             <Logs />
+          </section>
+        ) : route.view === "help" ? (
+          <section className="content">
+            <Help section={route.section} onShortcuts={() => setShortcuts(true)} />
           </section>
         ) : route.view === "insights" ? (
           <section className="content">
