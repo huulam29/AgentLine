@@ -354,7 +354,7 @@ export function KeysSection({
           setOther("");
         }}
       >
-        <input type="text" placeholder="a key name, e.g. JIRA_API_TOKEN" value={other} onChange={(e) => setOther(e.target.value)} />
+        <input type="text" aria-label="Name of the key" placeholder="a key name, e.g. JIRA_API_TOKEN" value={other} onChange={(e) => setOther(e.target.value)} />
         <button type="submit" disabled={!other.trim()}>
           Add
         </button>

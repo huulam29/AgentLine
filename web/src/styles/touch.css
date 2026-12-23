@@ -12,7 +12,9 @@
   .app a.home-last-run,
   .app .compare-run a,
   .today-part-head a.small,
-  .app .toolbar a.small {
+  .app .toolbar a.small,
+  .app .run-card a.small,
+  .app a.start-list {
     display: inline-flex;
     align-items: center;
     min-height: var(--space-8);

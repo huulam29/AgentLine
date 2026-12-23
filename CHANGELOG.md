@@ -8,6 +8,7 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Space used.** Settings > General shows how much room your runs, files and backups take.
 - **Delete a run for good.** From a run's menu, or several at once: what you gave it, its results and
   everything written about it are removed. Its cost still counts.
 - **Edit before approving.** Correct a word or a number in what the AI wrote, then choose "Approve with my
@@ -100,6 +101,7 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- Reloading the page in Settings opens the same tab again, and on a phone the open tab is in view.
 - **Try again with this feedback** gives the AI the result it was about, not only your words.
 - **Today** and **Pipelines** refresh about nine times faster when you have many pipelines.
 - Problems and messages in Telegram, Slack and Discord use the names you gave pipelines and steps.

@@ -757,6 +757,7 @@ export const api = {
       "/status",
     ),
   // What the Mac app's native bridge answers, for a browser (api/app.py)
+  storage: () => call<StorageApi>("GET", "/app/storage"),
   appInfo: () => call<AppInfoApi>("GET", "/app/info"),
   restartEngine: () => call<{ restarting: boolean }>("POST", "/engine/restart"),
   folders: (path = "") =>
@@ -834,6 +835,15 @@ export const api = {
   updateSkills: (names?: string[]) =>
     call<{ result: { updated: string[]; missing: string[] } }>("POST", "/skills/update", { names }),
 };
+
+/** GET /app/storage: how much room the data takes, biggest first (`agentline.storage`). */
+export interface StorageApi {
+  total: number;
+  free: number | null;
+  /** false: the look ended early, so the sizes are at least these */
+  complete: boolean;
+  groups: { key: string; name: string; about: string | null; bytes: number }[];
+}
 
 export interface AppInfoApi {
   version: string;
