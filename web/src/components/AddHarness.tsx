@@ -107,7 +107,7 @@ export function AddHarnessDialog({
         )}
         {err && <p className="issue">{err}</p>}
         <div className="modal-foot">
-          <button type="button" onClick={onCancel} disabled={busy}>
+          <button type="button" onClick={onCancel} disabled={busy} data-esc>
             Cancel
           </button>
           <button type="button" className="primary" onClick={() => void save()} disabled={busy || !preset}>

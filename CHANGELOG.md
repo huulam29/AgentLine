@@ -105,6 +105,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- Escape no longer throws away what you typed in a window without asking, and works in every window. The Tab key
+  stays inside the open window.
 - The first message to the Chat no longer holds up every other page while it loads.
 - With no AI connected, the Chat says so and offers to connect one, instead of naming Claude Code and failing.
 - In long windows the Save and Cancel buttons stay in sight.

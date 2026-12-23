@@ -3,11 +3,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../api";
 import { pipelineTitle } from "../lib/approvals";
+import { FOCUSABLE, mayClose } from "../lib/windowKeys";
 import type { PipelineSummary } from "../types";
 import "../styles/schedules.css";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const FOCUSABLE = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea, a[href], summary";
 
 export function TriggerDialog<D extends { name: string; pipeline: string }>({
   title,
@@ -64,7 +64,7 @@ export function TriggerDialog<D extends { name: string; pipeline: string }>({
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      onClose();
+      if (mayClose(box.current)) onClose();
       return;
     }
     if (e.key !== "Tab" || !box.current) return;

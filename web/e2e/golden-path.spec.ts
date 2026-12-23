@@ -151,3 +151,24 @@ test("start from scratch: a pipeline that is ready to run", async ({ page }) => 
   await expect(dialog.getByLabel("Pipeline")).toContainText("Tóm tắt nhanh");
   await expect(dialog.getByLabel("Your text")).toBeVisible();
 });
+
+test("Escape asks before it throws away what was typed", async ({ page }) => {
+  let keep = true;
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void (keep ? d.dismiss() : d.accept());
+  });
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("link", { name: "Today" })).toBeVisible();
+  await page.goto(`${url()}/#/runs/new`);
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  const text = dialog.getByRole("textbox").first();
+  await text.fill("My notes");
+  await text.press("Escape");
+  await expect(text).toHaveValue("My notes");
+  keep = false;
+  await text.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(asked).toHaveLength(2);
+});

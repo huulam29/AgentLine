@@ -429,7 +429,7 @@ export function McpWizard({
         )}
         {err && <p className="issue">{err}</p>}
         <div className="modal-foot row">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             Cancel
           </button>
           <span className="spacer" />
@@ -537,7 +537,7 @@ export function McpDetect({ onClose, onApplied }: { onClose: () => void; onAppli
         {err && <p className="issue">{err}</p>}
         {done && <p className="small">{done}</p>}
         <div className="modal-foot row">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             {done ? "Close" : "Cancel"}
           </button>
           <button
