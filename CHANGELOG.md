@@ -21,8 +21,7 @@ All notable changes to agentline are listed here. The format follows
   key from another provider, and goes straight on once it works, without choosing among hundreds of models.
 - **`agentline serve --open`** opens the page in your browser, already signed in.
 - **AI provider errors in plain words**: no credit left, a refused key, too many requests, a text too long for the
-  model. The run shows
-  what to do, with a link to the right page.
+  model. The run shows what to do, with a link to the right page.
 - **Space used.** Settings > General shows how much room your runs, files and backups take.
 - **Delete a run for good.** From a run's menu, or several at once: what you gave it, its results and
   everything written about it are removed. Its cost still counts.
