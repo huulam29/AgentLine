@@ -34,7 +34,8 @@ export interface ScheduledRow extends ScheduleEntry {
   pipeline: string;
   issues: number;
   setup: PreflightStatus | null;
-  last_run: { id: string; status: string; created_at: number } | null;
+  /** failed_in_a_row: the latest scheduled runs that all failed */
+  last_run: { id: string; status: string; created_at: number; failed_in_a_row?: number } | null;
 }
 
 export interface ScheduleDetail {
@@ -223,11 +224,19 @@ export function blockedText(r: Pick<ScheduledRow, "issues" | "error" | "setup">)
   return r.setup?.status === "needs_setup" ? "Needs setup" : null;
 }
 
+/** "The last 12 runs failed": a schedule that goes on failing, else null. */
+export function failingText(r: ScheduledRow): string | null {
+  const n = r.last_run?.failed_in_a_row ?? 0;
+  return r.enabled && n > 1 ? `The last ${n} runs failed` : null;
+}
+
 /** The pipeline card's line. */
 export function cardLine(r: ScheduledRow | undefined, now?: Date): string {
   if (!r) return "Run on a schedule";
   if (!r.enabled) return "Schedule paused";
   if (blockedText(r)) return "Scheduled, but it can't run yet";
+  const failing = failingText(r);
+  if (failing) return failing;
   return r.next.length ? `Next: ${whenText(r.next[0], { now })}` : sentenceOf(r);
 }
 
