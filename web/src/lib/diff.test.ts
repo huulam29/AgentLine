@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffStats, lineDiff, withContext } from "./diff";
+import { diffStats, lineDiff, listDiff, withContext } from "./diff";
 
 describe("lineDiff", () => {
   it("finds changed lines and keeps the rest", () => {
@@ -22,5 +22,21 @@ describe("lineDiff", () => {
     expect(c[0]).toBeNull();
     expect(c[c.length - 1]).toBeNull();
     expect(c.filter(Boolean).map((l) => l!.text)).toEqual(["l9", "l10", "X", "l11"]);
+  });
+});
+
+describe("listDiff", () => {
+  it("says where each item is on both sides", () => {
+    expect(listDiff(["a", "b", "c"], ["a", "c", "d"])).toEqual([
+      { op: " ", a: 0, b: 0 },
+      { op: "-", a: 1 },
+      { op: " ", a: 2, b: 1 },
+      { op: "+", b: 2 },
+    ]);
+    expect(listDiff([], ["x"])).toEqual([{ op: "+", b: 0 }]);
+  });
+  it("gives up past its limit, and counts only the changed middle", () => {
+    expect(listDiff(["a", "b"], ["c", "d"], 3)).toBeNull();
+    expect(listDiff(["a", "b", "z"], ["a", "c", "z"], 1)).toHaveLength(4);
   });
 });

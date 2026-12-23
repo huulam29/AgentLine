@@ -2,6 +2,7 @@
 // metrics per node, and the run report (phase 58; api/feedback.py).
 import { Icon } from "./Icon";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ApiError } from "../api";
 import {
   OPEN_REPORT_EVENT,
@@ -147,9 +148,9 @@ export function MetricsPanel({ runId, version }: { runId: string; version?: numb
     };
   }, [runId, version]);
   return (
-    <div className="panel">
+    <div className="run-metrics">
       <div className="node-run-head">
-        <h3>Metrics</h3>
+        <h3>Time and cost</h3>
         <span className="spacer" />
         <button type="button" onClick={() => setReport("md")}>
           Report
@@ -180,7 +181,7 @@ export function MetricsPanel({ runId, version }: { runId: string; version?: numb
           <table className="table metrics-table">
             <thead>
               <tr>
-                <th>Node</th>
+                <th>Step</th>
                 <th className="num">Runs</th>
                 <th className="num">Work</th>
                 <th className="num">Waiting</th>
@@ -212,7 +213,8 @@ export function MetricsPanel({ runId, version }: { runId: string; version?: numb
           </table>
         </>
       )}
-      {report && <ReportDialog runId={runId} format={report} onFormat={setReport} onClose={() => setReport(null)} />}
+      {/* outside the folded Details, where the Chat can open it too */}
+      {report && createPortal(<ReportDialog runId={runId} format={report} onFormat={setReport} onClose={() => setReport(null)} />, document.body)}
     </div>
   );
 }

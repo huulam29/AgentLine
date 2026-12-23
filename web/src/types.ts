@@ -371,6 +371,8 @@ export interface DetectResult {
 export interface Run {
   id: string;
   flow: string;
+  /** which steps and connections it started with (not the instructions in them) */
+  flow_hash?: string;
   status: string;
   payload: unknown;
   cost_usd: number;

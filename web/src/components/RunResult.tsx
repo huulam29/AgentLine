@@ -1,29 +1,35 @@
 // What a run came to, for people (phase 56): the Result of a finished run (readable, with
 // Copy and Save), the step a failed run stopped at, and Approve / Reject for a waiting gate.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ApiError, api } from "../api";
+import { loadArtifact } from "../lib/artifacts";
 import { copyText } from "../lib/clipboard";
 import { plainText } from "../lib/exports";
+import { pipelineTitle } from "../lib/approvals";
+import { canPrint } from "../lib/print";
 import {
+  canTryAgain,
   gateInputs,
   inDeclaredOrder,
   outputShape,
   partTitles,
   rejectionSentence,
   resultSources,
-  runFailure,
   runRejection,
   valueToText,
+  type Rejection,
   type ResultSource,
   type WaitingGate,
 } from "../lib/result";
 import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
 import { asTable, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
-import type { ArtifactValue, RunDetail } from "../types";
+import { formatTime, lineageFor } from "../lib/runs";
+import type { ArtifactValue, Execution, RunDetail } from "../types";
 import { Icon } from "./Icon";
 import { Markdown, TableBox } from "./Markdown";
 import { SaveMenu } from "./SaveMenu";
+import { TryAgain } from "./TryAgain";
 
 /** A list of flat objects as a table. An empty cell shows a dash, a short list its own bullets. */
 function ValueTable({ table, label }: { table: DataTable; label: string }) {
@@ -131,6 +137,7 @@ export function ValueView({
 }
 
 interface Loaded {
+  name: string;
   title: string;
   value: unknown;
   truncated: boolean;
@@ -142,19 +149,75 @@ function readable(a: ArtifactValue): unknown {
 }
 
 /** The outputs of some steps, titled and in the order the steps declared their fields. */
-function loadParts(detail: RunDetail, sources: ResultSource[]): Promise<Loaded[]> {
+export function loadParts(detail: RunDetail, sources: ResultSource[]): Promise<Loaded[]> {
   const items = sources.flatMap((s) => s.items.map((it) => ({ node: s.node, name: it.name, hash: it.hash })));
   const titles = partTitles(items);
   return Promise.all(
     items.map(async (it, i) => {
-      const a = await api.artifact(it.hash);
-      return { title: titles[i], value: inDeclaredOrder(readable(a), outputShape(detail, it.node)), truncated: a.truncated };
+      const a = await loadArtifact(it.hash);
+      return { name: it.name, title: titles[i], value: inDeclaredOrder(readable(a), outputShape(detail, it.node)), truncated: a.truncated };
     }),
   );
 }
 
-/** The Result of a finished run, or why a failed one stopped. */
-export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; name: string; onPickNode: (id: string) => void }) {
+/** What one step made, laid out for reading. Nothing for a step without an output. */
+export function StepOutput({ detail, execution }: { detail: RunDetail; execution: Execution }) {
+  const attached = (execution.detail.attachments ?? {}) as Record<string, unknown>;
+  const items = (lineageFor(detail, execution.id)?.writes ?? []).filter((w) => !(w.name in attached));
+  const isGate = execution.detail.kind === "gate";
+  const parts = useParts(detail, isGate ? [] : [{ node: execution.node_id, execution, items }]);
+  if (!parts?.length) return null;
+  return (
+    <section className="step-output" aria-label="What this step made">
+      <h4>What this step made</h4>
+      <GateOutputView parts={parts} />
+    </section>
+  );
+}
+
+/** The parts of some steps' outputs, read again only when they change; null while reading (or
+ * when they can't be read). */
+function useParts(detail: RunDetail, sources: ResultSource[]): Loaded[] | null {
+  const hashes = sources.flatMap((s) => s.items.map((i) => i.hash)).join(",");
+  const [loaded, setLoaded] = useState<Loaded[] | null>(null);
+  useEffect(() => {
+    if (!hashes) {
+      setLoaded(null);
+      return;
+    }
+    let live = true;
+    loadParts(detail, sources)
+      .then((xs) => live && setLoaded(xs))
+      .catch(() => live && setLoaded(null));
+    return () => {
+      live = false;
+    };
+  }, [hashes]); // the sources follow from the hashes
+  return loaded;
+}
+
+/** A rejected run: who said no and why, trying again with that feedback, and what was rejected. */
+function Rejected({ detail, name, rejection }: { detail: RunDetail; name: string; rejection: Rejection }) {
+  const parts = useParts(detail, rejection.node ? gateInputs(detail, rejection.node) : []);
+  return (
+    <section className="run-card result result-rejected" aria-label="Result">
+      <h3>
+        <Icon name="ban" /> Rejected
+      </h3>
+      <p>{rejectionSentence(rejection)}</p>
+      {canTryAgain(detail.run.status) && <TryAgain key={detail.run.id} runId={detail.run.id} reason={rejection.comment} runLabel={name} />}
+      {parts && parts.length > 0 && (
+        <>
+          <h4>What was rejected</h4>
+          <GateOutputView parts={parts} />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** The Result of a run that ended: what it made, that it was rejected, or that it was cancelled. */
+export function RunResult({ detail, name }: { detail: RunDetail; name: string }) {
   const r = detail.run;
   const sources = r.status === "done" ? resultSources(detail) : [];
   const hashes = sources.flatMap((s) => s.items.map((i) => i.hash)).join(",");
@@ -173,58 +236,11 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
   }, [hashes]); // the sources follow from the hashes
 
   const rejection = runRejection(detail);
-  if (rejection) {
-    return (
-      <section className="panel result result-rejected" aria-label="Result">
-        <h3>
-          <Icon name="ban" /> Rejected
-        </h3>
-        <p>{rejectionSentence(rejection)}</p>
-        {rejection.node && (
-          <p className="small muted">
-            See what was rejected:{" "}
-            <button type="button" className="link mono" onClick={() => onPickNode(rejection.node!)}>
-              {rejection.node}
-            </button>
-          </p>
-        )}
-      </section>
-    );
-  }
-  if (r.status === "dead") {
-    const f = runFailure(detail);
-    if (!f) return null;
-    return (
-      <section className="panel result result-failed" aria-label="Result">
-        <h3>
-          <Icon name="alert" /> The run failed
-        </h3>
-        <p>
-          {f.node ? (
-            <>
-              It stopped at step{" "}
-              <button type="button" className="link mono" onClick={() => onPickNode(f.node!)}>
-                {f.node}
-              </button>
-              . {f.sentence}
-            </>
-          ) : (
-            f.sentence
-          )}
-        </p>
-        {f.technical && f.technical !== f.sentence && (
-          <details>
-            <summary className="small muted">Technical details</summary>
-            <pre className="mono small">{f.technical}</pre>
-          </details>
-        )}
-      </section>
-    );
-  }
+  if (rejection) return <Rejected detail={detail} name={name} rejection={rejection} />;
   if (r.status === "cancelled") {
     return (
-      <section className="panel result" aria-label="Result">
-        <h3>Result</h3>
+      <section className="run-card result" aria-label="Result">
+        <h3>Cancelled</h3>
         <p className="muted">This run was cancelled before it finished.</p>
       </section>
     );
@@ -238,8 +254,14 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
     setTimeout(() => setNote(null), 2000);
   };
   return (
-    <section className="panel result" aria-label="Result">
-      <div className="row">
+    <section className="run-card result print-result" aria-label="Result">
+      <div className="print-only">
+        <h1>{name}</h1>
+        <p>
+          {pipelineTitle(r.flow)} · {formatTime(r.updated_at)}
+        </p>
+      </div>
+      <div className="row result-tools">
         <h3>Result</h3>
         <span className="spacer" />
         {loaded && text && (
@@ -249,6 +271,11 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
               <Icon name="copy" /> Copy
             </button>
             <SaveMenu name={name} text={text} values={loaded.map((l) => l.value)} />
+            {canPrint() && (
+              <button type="button" onClick={() => window.print()} title="Print, or save as PDF in the print window">
+                <Icon name="print" /> Print or save as PDF
+              </button>
+            )}
           </>
         )}
       </div>
@@ -275,7 +302,7 @@ export function GateDecision({
   gate,
   output,
   onDone,
-  banner,
+  lead,
 }: {
   runId: string;
   /** "summarize #2", for the confirmation */
@@ -283,7 +310,8 @@ export function GateDecision({
   gate: WaitingGate;
   output?: GateOutput[] | null;
   onDone: () => void;
-  banner?: boolean;
+  /** the first thing on the run page */
+  lead?: boolean;
 }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
@@ -308,11 +336,11 @@ export function GateDecision({
   };
   if (decided) return null;
   return (
-    <div className={banner ? "banner banner-warn gate-decision" : "gate-decision"} role="group" aria-label={`Approval for ${gate.node}`}>
+    <div className={lead ? "run-card gate-decision" : "gate-decision"} role="group" aria-label={`Approval for ${gate.node}`}>
       <div className="gate-head">
         <Icon name="gate" />
         <strong>Waiting for your approval</strong>
-        <span className="muted small">at step {gate.node}</span>
+        <span className="muted small">at step {fieldLabel(gate.node)}</span>
       </div>
       <Markdown className="gate-prompt" text={gate.prompt} />
       {output && output.length > 0 && <GateOutputView parts={output} />}
@@ -350,10 +378,11 @@ export interface GateOutput {
 function GateOutputView({ parts }: { parts: GateOutput[] }) {
   const text = parts.map((p) => valueToText(p.value)).join("\n\n");
   const long = gateOutputIsLong(text);
+  const id = useId();
   const [open, setOpen] = useState(!long);
   return (
     <div className={`gate-output ${open ? "" : "folded"}`}>
-      <div className="gate-output-body" id="gate-output">
+      <div className="gate-output-body" id={id}>
         {parts.map((p, i) => (
           <div key={i} className="result-part">
             {p.title && <h4>{p.title}</h4>}
@@ -362,7 +391,7 @@ function GateOutputView({ parts }: { parts: GateOutput[] }) {
         ))}
       </div>
       {long && (
-        <button type="button" className="link" aria-expanded={open} aria-controls="gate-output" onClick={() => setOpen((o) => !o)}>
+        <button type="button" className="link" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
           {open ? "Show less" : "Show all"}
         </button>
       )}
@@ -377,22 +406,6 @@ export function gateOutputIsLong(text: string): boolean {
 
 /** The outputs of the steps that feed a waiting gate (what the person is approving), loaded
  * and ordered as the steps declared them. */
-export function useGateOutput(detail: RunDetail, gate: WaitingGate | undefined): GateOutput[] | null {
-  const sources = gate ? gateInputs(detail, gate.node) : [];
-  const hashes = sources.flatMap((s) => s.items.map((i) => i.hash)).join(",");
-  const [loaded, setLoaded] = useState<GateOutput[] | null>(null);
-  useEffect(() => {
-    if (!hashes) {
-      setLoaded(null);
-      return;
-    }
-    let live = true;
-    loadParts(detail, sources)
-      .then((xs) => live && setLoaded(xs))
-      .catch(() => live && setLoaded(null));
-    return () => {
-      live = false;
-    };
-  }, [hashes]); // the sources follow from the hashes
-  return loaded;
+export function useGateOutput(detail: RunDetail, gate: WaitingGate): GateOutput[] | null {
+  return useParts(detail, gateInputs(detail, gate.node));
 }
