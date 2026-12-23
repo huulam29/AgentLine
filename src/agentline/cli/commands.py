@@ -23,6 +23,7 @@ from agentline.cli.env import CliEnv
 from agentline.errors import ValidationError
 from agentline.incidents import asyncio_handler, install_process_hooks
 from agentline.ledger.base import Execution
+from agentline.lists import ListRunner
 from agentline.pipeline import Pipeline, SpecError, load_spec, validate_spec
 from agentline.poller import run_poller
 from agentline.registry import Registry
@@ -227,6 +228,7 @@ async def _work(
         env.live.watch(stop),  # settings and pipeline changes, no restart needed
         run_schedules(app, env.live, stop),
         run_jira_poll(app, env.live, stop),
+        ListRunner(app).run(stop),  # the next rows of lists
         *([_chat_loop(env, stop)] if chat else []),
         *background,
     )

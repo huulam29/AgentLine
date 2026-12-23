@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fast Python suite in six parts at the same time (the tests mostly wait, so this takes about
+# The fast Python suite in seven parts at the same time (the tests mostly wait, so this takes about
 # a third of the time of `uv run pytest -m "not slow"`). Same tests, same marks; extra arguments
 # go to every pytest. Exit code 1 if any part fails.
 set -uo pipefail
@@ -37,12 +37,13 @@ run ai-1 "${ai1[@]}" "$@" &
 run ai-2 "${ai2[@]}" "$@" &
 run ai-3 "${ai3[@]}" "$@" &
 run pipeline tests/pipeline tests/runners tests/ledger "$@" &
-run api tests/api tests/cli tests/core "$@" &
+run api tests/api "$@" &
+run cli tests/cli tests/core "$@" &
 run rest "${rest[@]}" "$@" &
 wait
 
 code=0
-for name in ai-1 ai-2 ai-3 pipeline api rest; do
+for name in ai-1 ai-2 ai-3 pipeline api cli rest; do
   if [[ $(cat "$out/$name.code") == 0 ]]; then
     echo "$name: $(tail -1 "$out/$name")"
   else
