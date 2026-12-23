@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **PDF files:** add a PDF in Start a run and its text appears in the box, like a Word file. **Read a web
+  page** opens links to PDFs too. Scanned pages have no text to read, and the app says so.
 - **Run a whole list:** one pipeline for every row of a spreadsheet or pasted text, up to 200 rows, a
   few at a time. Bad rows are named before anything starts, answers that wait lead from one to the
   next, and the results come back as a spreadsheet. A list pauses itself when many runs in a row fail
@@ -74,8 +76,7 @@ All notable changes to agentline are listed here. The format follows
   with a search box and what you give and get on each card. **Try it with an example** opens
   Start a run with a sample filled in. The Chat can create a pipeline from a template too.
 - **Files in Start a run.** Drop or choose Word, Excel, text, CSV, JSON, web page and email files
-  on a large text box; their text appears in the box to check and edit. Files aren't stored. PDF
-  isn't supported yet.
+  on a large text box; their text appears in the box to check and edit. Files aren't stored.
 - **Start forms in plain words.** A pipeline can describe its start form (`start.fields`): labels,
   help, choices, required answers and an example.
 - **Tables in results.** Lists such as tasks with an owner and a date show as a table, and so do

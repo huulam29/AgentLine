@@ -16,7 +16,7 @@ export const FILE_LIMIT = 10 * 1024 * 1024;
 
 /** What the file picker offers; the server decides, so a dropped file of another kind still gets
  * a sentence that says what to do. */
-export const FILE_TYPES = ".txt,.md,.csv,.tsv,.json,.html,.htm,.docx,.xlsx,.eml";
+export const FILE_TYPES = ".txt,.md,.csv,.tsv,.json,.html,.htm,.docx,.xlsx,.pdf,.eml";
 
 export const wordsText = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`;
 

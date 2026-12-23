@@ -93,7 +93,7 @@ export function LongText({
         <button type="button" className="link" disabled={reading !== null} onClick={() => picker.current?.click()}>
           <Icon name="paperclip" /> Add a file
         </button>
-        <span className="help">{over ? "Drop it here" : "or drop one on the box: Word, Excel, text, email"}</span>
+        <span className="help">{over ? "Drop it here" : "or drop one on the box: Word, Excel, PDF, text, email"}</span>
         <input
           ref={picker}
           type="file"

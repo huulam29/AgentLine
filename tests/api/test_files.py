@@ -34,7 +34,7 @@ def test_text_comes_back_and_nothing_is_stored(tmp_path: Path) -> None:
 def test_problems_are_plain_sentences(tmp_path: Path) -> None:
     c = client(tmp_path)
     r = c.post("/api/files/text", content=b"%PDF-1.4", headers={"X-File-Name": "a.pdf"})
-    assert r.status_code == 422 and r.json()["detail"].startswith("PDF files can't be read")
+    assert r.status_code == 422 and r.json()["detail"].startswith("This PDF is damaged")
     big = c.post("/api/files/text", content=b"x" * (textfiles.MAX_BYTES + 5))
     assert big.status_code == 422 and "10 MB" in big.json()["detail"]
 

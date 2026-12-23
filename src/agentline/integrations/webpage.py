@@ -17,11 +17,13 @@ import ssl
 import time
 import xml.etree.ElementTree as ET
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
+from agentline import pdftext
 from agentline.errors import AgentlineError, PermanentError
 
 MAX_BYTES = 3_000_000
+MAX_PDF_BYTES = 10_000_000
 MAX_REDIRECTS = 5
 MAX_ITEMS = 50
 TIMEOUT = 20.0
@@ -121,15 +123,17 @@ def _get(url: str, allow_local: bool, deadline: float) -> tuple[str, str, bytes]
             if r.status >= 400:
                 why = WHY.get(r.status, f"answered {r.status}")
                 raise PageError(f"{parts.hostname} {why}: {url[:200]}")
+            pdf = "application/pdf" in str(r.getheader("Content-Type") or "").lower()
+            limit = MAX_PDF_BYTES if pdf else MAX_BYTES
             body = b""
-            while len(body) < MAX_BYTES:
+            while len(body) < limit:
                 if time.monotonic() > deadline:
                     raise PageRetry(f"{parts.hostname} took too long to answer.")
                 chunk = r.read1(65536)
                 if not chunk:
                     break
                 body += chunk
-            return url, str(r.getheader("Content-Type") or ""), body[:MAX_BYTES]
+            return url, str(r.getheader("Content-Type") or ""), body[:limit]
         except (OSError, http.client.HTTPException) as e:
             if isinstance(e, ssl.SSLCertVerificationError):
                 raise PageError(f"{parts.hostname} has no valid certificate.") from None
@@ -275,6 +279,13 @@ def read_page(url: str, *, allow_local: bool = False) -> dict[str, Any]:
                 for i in items
             )
             return {"url": final, "title": title, "text": text, "items": items}
+    if body.startswith(b"%PDF-"):
+        try:
+            pdf = pdftext.read_pdf(body)
+        except pdftext.PdfProblem:
+            raise PageError(f"The PDF at {final[:200]} can't be read as text.") from None
+        name = unquote(urlsplit(final).path.rsplit("/", 1)[-1])
+        return {"url": final, "title": name, "text": pdf.text, "items": []}
     if kind and not kind.startswith("text/") and not re.search(r"html|xml|json", kind):
         raise PageError(f"{urlsplit(final).hostname} sent a file ({kind}), not a page of text.")
     source = _decode(body, ctype)
