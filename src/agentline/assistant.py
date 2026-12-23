@@ -73,6 +73,7 @@ ACTION_TYPES = (
     "dry_run",
     "restore",
     "delete_pipeline",
+    "schedule",  # set | pause | resume | clear when a pipeline runs by itself (Scheduled page)
     # runs
     "start_run",
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
@@ -104,6 +105,7 @@ ACTION_TYPES = (
     # people with their own API token (agentline.people, Settings > People; spec 007)
     "person",  # add | token | admin | revoke; Studio shows a new token, never the Chat
 )
+SCHEDULE_OPS = ("set", "pause", "resume", "clear")
 PERSON_OPS = ("add", "token", "admin", "revoke")
 NOTIFY_KEYS = ("gates", "failures", "done", "questions", "reviews")
 CHAT_APP_OPS = ("pair", "test", "unlink")
@@ -265,6 +267,14 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "routes": {"<router>": ["<label per pass>"]}},
     {"type": "restore", "pipeline": "<pipeline file name>", "commit": "<HISTORY commit>"},
     {"type": "delete_pipeline", "pipeline": "<pipeline file name>"},
+    {"type": "schedule", "pipeline": "<pipeline file name>", "op": "set" | "pause" | "resume" |
+     "clear", and for set: "cron": "0 8 * * 1-5" (minute hour day month weekday), "timezone":
+     "<IANA name; left out: kept, or the user's own>", "input": {<the start fields of the
+     pipeline; {"text": "..."} for one that starts from text or chat>} (left out: kept),
+     "catchup": "latest" | "all" | "none" (times missed while agentline was closed), "replace":
+     true (only when the user agreed to replace a webhook or Jira start)}. Use this, not a
+     `pipeline` edit, to change only when a pipeline runs. Say the schedule in plain words. Runs
+     start only while agentline is open; never put a password or key in input,
     {"type": "start_run", "pipeline": "<LOADED pipeline name>", "payload": {...}} or, for a
      pipeline whose start input is text or chat, "text": "<what to do>" instead of "payload",
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
@@ -314,7 +324,8 @@ Claude Code runs Anthropic models only (the built-in `claude` source uses the Cl
 
 RULES = """\
 - Top level: version: 1, name, trigger (optional: {type: webhook, source: jira|github, event},
-  {type: poll, source: jira, jql, every}, {type: schedule, cron}), budget_usd, defaults
+  {type: poll, source: jira, jql, every}, {type: schedule, schedule: "<cron>",
+  timezone, input: {<what its runs start with>}, enabled: false when paused}), budget_usd, defaults
   ({harness, model, max_turns}), nodes (a mapping id -> node), edges.
 - Every node has `type`. `in: [artifact, other?]` lists the artifacts it reads (a trailing ?
   marks an optional one, e.g. review feedback on the first pass); `out: name` the one it writes.
@@ -728,6 +739,8 @@ class Live:
     people: list[dict[str, Any]] | None = None  # {name, admin}; only for an admin `me`
     background: dict[str, Any] | None = None  # [background] + spent today (agentline.jobs)
     jobs: list[dict[str, Any]] | None = None  # queued / running background AI jobs
+    # pipeline file -> {starts, sentence, enabled}; every pipeline on disk (agentline.schedules)
+    schedules: dict[str, dict[str, Any]] | None = None
 
 
 def gather_live(
@@ -785,6 +798,9 @@ def gather_live(
                              "prompt": x.detail.get("prompt", "")}
                         )  # fmt: skip
             live.gates = gates
+    if files is not None:
+        with contextlib.suppress(Exception):
+            live.schedules = _schedules_live(files)
     if issues is not None:
         with contextlib.suppress(Exception):
             live.issues = [
@@ -873,6 +889,69 @@ def _review_live(r: dict[str, Any]) -> dict[str, Any]:
     return {k: r.get(k) for k in ("id", "run", "flow", "status", "summary")} | {"proposals": props}
 
 
+def _schedules_live(files: Any) -> dict[str, dict[str, Any]]:
+    """How each pipeline on disk starts; a schedule with its sentence."""
+    from agentline.schedule_words import describe
+    from agentline.schedules import CronError, Schedule
+
+    out: dict[str, dict[str, Any]] = {}
+    for path in files.files():
+        model = files.model(path.read_text(encoding="utf-8"), path, validate=False)
+        t = model.get("trigger") if isinstance(model.get("trigger"), dict) else {}
+        row: dict[str, Any] = {"starts": t.get("type") or "manual", "zone": t.get("timezone")}
+        if row["starts"] == "schedule":
+            cron = str(t.get("schedule") or "")
+            row |= {"enabled": t.get("enabled") is not False, "sentence": cron}
+            try:
+                row["sentence"] = describe(Schedule.parse(cron, t.get("timezone"))) or cron
+            except CronError:
+                row["sentence"] = f"{cron} (not valid)"
+        out[files.name_of(path)] = row
+    return out
+
+
+def _check_schedule(a: dict[str, Any], live: Live) -> list[str]:
+    from agentline.pipeline.spec import SCHEDULE_FIELDS
+    from agentline.redact import credential_in
+    from agentline.schedule_words import describe
+    from agentline.schedules import CATCHUP_POLICIES, CronError, Schedule, utc_now
+
+    op = a.get("op")
+    if op not in SCHEDULE_OPS:
+        return [f"op must be {' | '.join(SCHEDULE_OPS)}"]
+    now = (live.schedules or {}).get(a["pipeline"])
+    if op != "set":
+        known = now is not None and now["starts"] != "schedule"
+        return [f"{a['pipeline']} has no schedule"] if known else []
+    zone = a.get("timezone")
+    if zone is not None and not isinstance(zone, str):
+        return ["timezone must be an IANA name like America/Chicago"]
+    kept = now.get("zone") if now is not None and now["starts"] == "schedule" else None
+    try:
+        s = Schedule.parse(a.get("cron"), zone or kept)  # type: ignore[arg-type]
+        s.next_after(utc_now())
+    except CronError as e:
+        return [f"cron: {e}"]
+    a["sentence"] = describe(s)  # what the card says
+    if a["sentence"] and not (zone or kept):  # a new schedule gets the user's own timezone
+        a["sentence"] = a["sentence"].removesuffix(", UTC") + ", your time"
+    if a.get("catchup") is not None and a["catchup"] not in CATCHUP_POLICIES:
+        return [f"catchup must be {' | '.join(CATCHUP_POLICIES)}"]
+    if "input" in a:
+        if not isinstance(a["input"], dict):
+            return ["input must be a mapping"]
+        a["input"] = {k: v for k, v in a["input"].items() if k not in SCHEDULE_FIELDS}
+        if where := credential_in(a["input"]):
+            a["input"] = {}  # never carried further, not even in the card
+            return [f"input.{where} looks like a password or a key: never put one in a schedule"]
+    if now is not None and now["starts"] in ("webhook", "poll") and a.get("replace") is not True:
+        return [
+            f"{a['pipeline']} starts from a {now['starts']} now, which a schedule replaces:"
+            " ask the user, then set replace: true"
+        ]
+    return []
+
+
 def live_text(live: Live) -> str:
     lines = []
     if live.me is not None:
@@ -896,6 +975,13 @@ def live_text(live: Live) -> str:
                 if fill := live.setup_fields.get(name):
                     listed = ", ".join(f"{f['name']} ({f['label']})" for f in fill)
                     lines.append(f"  {name} fill (setup_fix): {listed}")
+    if live.schedules is not None:
+        lines.append("SCHEDULES (pipeline file: when it runs by itself):")
+        lines += [
+            f"  {name}: {s['sentence']}" + ("" if s["enabled"] else " (paused)")
+            for name, s in live.schedules.items()
+            if s["starts"] == "schedule"
+        ] or ["  none"]
     if live.runs is not None:
         lines.append("Recent runs:")
         lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
@@ -1158,11 +1244,13 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if "path" in a and not (isinstance(a["path"], str) and a["path"].strip()):
             return ["path must be a full folder path"]
         return []
-    if kind in ("export", "dry_run", "restore", "delete_pipeline"):
+    if kind in ("export", "dry_run", "restore", "delete_pipeline", "schedule"):
         issues = _pipeline_known(a.get("pipeline"), root)
         if issues:
             return issues
         a["pipeline"] = str(a["pipeline"]).removesuffix(".yaml")
+        if kind == "schedule":
+            return _check_schedule(a, live)
         if kind == "dry_run":
             if "routes" in a and not isinstance(a["routes"], dict):
                 return ["routes must map a router to a list of labels"]
@@ -1457,6 +1545,10 @@ def title(a: dict[str, Any]) -> str:
         "dry_run": f"dry run {a.get('pipeline')}",
         "restore": f"restore {a.get('pipeline')} to {str(a.get('commit'))[:8]}",
         "delete_pipeline": f"delete pipeline {a.get('pipeline')}",
+        "schedule": {
+            "set": f"run {a.get('pipeline')} on a schedule",
+            "clear": f"turn off the schedule of {a.get('pipeline')}",
+        }.get(str(a.get("op")), f"{a.get('op')} the schedule of {a.get('pipeline')}"),
         "start_run": f"start {a.get('pipeline')}",
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
@@ -1504,7 +1596,8 @@ def title(a: dict[str, Any]) -> str:
 def json_text(reply: dict[str, Any]) -> str:
     """A reply as the JSON the agent sent (without the checker's additions)."""
     clean = [
-        {k: v for k, v in a.items() if k not in ("issues", "exists")} for a in reply["actions"]
+        {k: v for k, v in a.items() if k not in ("issues", "exists", "sentence")}
+        for a in reply["actions"]
     ]
     return json.dumps({**reply, "actions": clean})
 
@@ -1514,7 +1607,7 @@ def json_text(reply: dict[str, Any]) -> str:
 REPAIRABLE = ("pipeline", "start_run", "gate", "issue", "restore", "mcp_import", "delete_skill",
               "install_skills",
               "delete_setting", "incident", "dry_run", "export", "report_issue",
-              "delete_pipeline", "conversation")  # fmt: skip
+              "delete_pipeline", "conversation", "schedule")  # fmt: skip
 
 
 def repair_note(actions: list[dict[str, Any]]) -> str | None:

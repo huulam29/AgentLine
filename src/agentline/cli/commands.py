@@ -322,7 +322,8 @@ def _announce_schedules(env: CliEnv, args: argparse.Namespace) -> None:
     if getattr(args, "until_idle", False):
         return
     for row in next_fire_times(env.pipelines, utc_now()):
-        env.err(f"  schedule {row['pipeline']}: {row['schedule']} next {row['next'][0]}")
+        when = f"next {row['next'][0]}" if row["next"] else "paused"
+        env.err(f"  schedule {row['pipeline']}: {row['schedule']} {when}")
 
 
 def allowed_hosts(args: argparse.Namespace) -> list[str]:
@@ -1254,7 +1255,10 @@ def cmd_schedules(env: CliEnv, args: argparse.Namespace) -> int:
         env.out(f"no pipelines with a schedule trigger in {env.pipelines_dir}")
         return 0
     for r in rows:
-        env.out(f"{r['pipeline']}  {r['schedule']}  ({r['timezone']}, catchup: {r['catchup']})")
+        paused = ", paused" if r.get("paused") else ""
+        env.out(
+            f"{r['pipeline']}  {r['schedule']}  ({r['timezone']}, catchup: {r['catchup']}{paused})"
+        )
         for utc, local in zip(r["next"], r["next_local"], strict=True):
             env.out(f"  {utc}" + ("" if r["timezone"] == "UTC" else f"  ({local})"))
     return 0

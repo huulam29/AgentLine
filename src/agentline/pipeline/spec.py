@@ -76,6 +76,7 @@ TOP_FIELDS = {
 }
 TRIGGER_TYPES = ("manual", "webhook", "poll", "schedule")
 START_FIELDS = {"node", "input", "template"}
+SCHEDULE_FIELDS = ("scheduled_for", "pipeline")  # a scheduled run's payload always has these
 START_INPUTS = ("json", "text")  # a chat start node takes "chat"
 EDGE_FIELDS = {"from", "to", "when", "max_loops", "on_exhausted"}
 DEFAULTS_FIELDS = {"harness", "agent", "model", "max_turns"}
@@ -126,6 +127,8 @@ class TriggerSpec:
     schedule: str | None = None  # cron, for type: schedule (checked by the validator)
     timezone: str | None = None  # IANA name for the schedule; default UTC
     catchup: str = "latest"  # after downtime: latest | all | none (see agentline.schedules)
+    enabled: bool = True  # schedule: False is paused (kept, but nothing starts)
+    input: dict[str, Any] | None = None  # schedule: what its runs start with (their payload)
     every: float = 300.0  # poll triggers: seconds between polls (agentline.sources.jira_poll)
     line: int | None = None  # line of `schedule:` (else of `trigger:`)
 
@@ -401,7 +404,8 @@ class _Parser:
         if not isinstance(raw, dict):
             self.issue("trigger", "trigger must be a mapping", self.key_pos(parent, "trigger"))
             return TriggerSpec()
-        known = {"type", "source", "event", "filter", "schedule", "timezone", "catchup", "every"}
+        known = {"type", "source", "event", "filter", "schedule", "timezone", "catchup", "every",
+                 "enabled", "input"}  # fmt: skip
         for k in raw:
             if k not in known:
                 self.issue(
@@ -435,7 +439,17 @@ class _Parser:
                 "trigger.timezone", "timezone must be a string", self.key_pos(raw, "timezone")
             )
             t.timezone = None
-        for k in ("schedule", "timezone", "catchup"):
+        enabled = raw.get("enabled")
+        if enabled is not None and not isinstance(enabled, bool):
+            self.issue(
+                "trigger.enabled",
+                "enabled must be true or false (false: the schedule is paused)",
+                self.key_pos(raw, "enabled"),
+            )
+        elif enabled is not None:
+            t.enabled = enabled
+        self._schedule_input(raw, t)
+        for k in ("schedule", "timezone", "catchup", "enabled", "input"):
             if k in raw and t.type != "schedule":
                 self.issue(
                     f"trigger.{k}",
@@ -483,6 +497,36 @@ class _Parser:
                 self.key_pos(parent, "trigger"),
             )
         return t
+
+    def _schedule_input(self, raw: Any, t: TriggerSpec) -> None:
+        """`trigger.input`: what a scheduled run starts with, next to the engine's own fields."""
+        from agentline.redact import credential_in
+
+        given = raw.get("input")
+        if given is None:
+            return
+        pos = self.key_pos(raw, "input")
+        if not isinstance(given, dict):
+            self.issue("trigger.input", "input must be a mapping (or {text: ...})", pos)
+            return
+        for k in SCHEDULE_FIELDS:
+            if k in given:
+                self.issue(
+                    f"trigger.input.{k}",
+                    f"scheduled runs fill in {k!r} themselves",
+                    self.key_pos(given, k),
+                    "remove it",
+                )
+        value = json.loads(json.dumps(_plain(given), default=str))  # a YAML date stays text
+        if where := credential_in(value):
+            self.issue(
+                f"trigger.input.{where}",
+                "this looks like a password or a key; it would be stored in the pipeline file",
+                pos,
+                "put it in Settings instead and let the step use it from there",
+            )
+            return
+        t.input = value
 
     def _node(self, node_id: str, raw: Any, parent: Any) -> NodeSpec | None:
         p = f"nodes.{node_id}"
