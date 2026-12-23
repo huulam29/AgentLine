@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-122.md` (there is no 91); specs 013-030.
+Phase notes: `docs/phase-81.md` to `docs/phase-123.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
@@ -38,6 +38,10 @@ Phase notes: `docs/phase-81.md` to `docs/phase-122.md` (there is no 91); specs 0
   text when asked for changes, are tried only against stand-ins.
 - Ollama was tried with a stand-in only: its setup, the wait for a slow model, and the check for texts it cut.
 - **Should a schedule pause itself after several failed runs**, as a watched folder does? For now it only says so.
+- **Should the sign-in survive a restart?** `serve` makes a new token at each start and never writes it down, so an
+  open tab or a bookmark has to sign in again. `serve --open` is the short way back in; keeping the token in
+  `secrets.env` would be the other choice.
+- A sleeping computer was imitated by freezing the engine (`docs/phase-120.md`), not by a real sleep.
 - Email was tested against a test mail server only; no real account.
 - Exported Word files were opened with macOS `textutil`, not with Word or Google Docs.
 - The Mac app was built from this branch in a scratch folder: its engine serves the studio and reads a
@@ -55,4 +59,6 @@ Phase notes: `docs/phase-81.md` to `docs/phase-122.md` (there is no 91); specs 0
 ## Known limits
 
 - A finished run's changes rerun the whole pipeline; the page names the steps that save or send.
+- A long list on a free model with a low limit per minute can still fail some rows (three tries over about a minute
+  each); the list pauses and can be continued.
 - The editor writes a new step into the YAML without a blank line before it.
