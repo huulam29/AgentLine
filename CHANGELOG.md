@@ -118,7 +118,7 @@ All notable changes to agentline are listed here. The format follows
 
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
 - When an AI provider says "too many requests", has trouble or can't be reached, the tries of a step are spaced over
-  20 to 60 seconds or as long as the provider asks. They were used up within 3 seconds.
+  20 to 60 seconds or as long as the provider asks. They were used up within 3 seconds. Meanwhile the run says why and shows a neutral "Retrying", not a red cross.
 - When the computer went to sleep during a step, the step could run, and be paid for, a second time on waking.
 - `agentline serve` on a port that another program uses says so and names a free one; when Agentline is already
   running it says where.

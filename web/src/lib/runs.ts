@@ -35,7 +35,7 @@ const REJECTED = /\bgate \S+ rejected by\b/i;
 /** A status as shown: an execution or run that ended "dead" only because a person rejected a
  * gate (recorded that way before the engine had a `rejected` status) shows as rejected. */
 export function shownStatusOf(x: { status: string; error?: string | null; reason?: string | null; limit_wait?: boolean }): string {
-  if (x.status === "failed" && x.limit_wait) return "limit-wait"; // backing off only for a usage limit
+  if (x.status === "failed") return x.limit_wait ? "limit-wait" : "retrying"; // between two tries, not over
   return x.status === "dead" && REJECTED.test(`${x.error ?? ""} ${x.reason ?? ""}`) ? "rejected" : x.status;
 }
 

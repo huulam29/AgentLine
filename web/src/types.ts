@@ -506,6 +506,8 @@ export interface RunDetail {
   node_counts?: Record<string, TaskCounts>;
   /** waiting gate -> the steps whose output can be corrected there, with its hash (agentline.gateedits) */
   editable?: Record<string, Record<string, string>>;
+  /** why the last try of a step that is tried again failed, in plain words */
+  retry_reason?: string | null;
   /** a failure whose cause is plain (agentline.words.known_failure); `provider`: the AI provider
    * itself is the problem, so the Chat can't help */
   failure?: { summary: string; fix: string; link?: string; link_label?: string; provider?: string } | null;

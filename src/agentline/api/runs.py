@@ -93,6 +93,14 @@ def execution_dict(x: Execution) -> dict[str, Any]:
     }
 
 
+def retry_reason(execs: list[Execution]) -> str | None:
+    """Why the last try of a step between two tries failed, when the cause is plain."""
+    for x in execs:
+        if x.status == "failed" and (known := known_failure(x.error)):
+            return known["summary"]
+    return None
+
+
 def task_dict(t: Any) -> dict[str, Any]:
     d = asdict(t)
     d.pop("result", None)  # the node's output has them; keep the payload small
@@ -423,6 +431,7 @@ def create_runs_router(
             "node_counts": node_counts(execs, tasks),
             # a failure whose cause is plain: what to do, without asking an AI
             "failure": known_failure(run.error) if run.status == "dead" else None,
+            "retry_reason": retry_reason(execs) if run.status == "failed" else None,
             "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
             "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
         }
