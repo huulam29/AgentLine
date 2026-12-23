@@ -60,6 +60,7 @@ def test_a_second_engine_on_the_same_data_folder_exits(
         first.release()
     assert code == 1
     assert "another engine is running on this data folder" in err
+    assert "already running: use http://127.0.0.1:8080 in your browser" in err
     assert "http://127.0.0.1:8080" in err and f"pid {os.getpid()}" in err
 
 
