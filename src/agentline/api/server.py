@@ -51,6 +51,7 @@ from agentline.api.identity import identity_dependency
 from agentline.api.incidents import create_incidents_router
 from agentline.api.issues import create_issues_router
 from agentline.api.jobs import create_jobs_router
+from agentline.api.makepipeline import create_makepipeline_router
 from agentline.api.people import create_people_router
 from agentline.api.reviews import create_reviews_router
 from agentline.api.runs import create_runs_router
@@ -269,6 +270,7 @@ def create_server(
     server.include_router(create_jobs_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_steps_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_feedback_router(app, files), prefix="/api", dependencies=auth)
+    server.include_router(create_makepipeline_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_templates_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_files_router(), prefix="/api", dependencies=auth)
 

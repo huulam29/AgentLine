@@ -30,6 +30,7 @@ import { Instructions } from "./Instructions";
 import { TryStepDialog, type TryStepProps } from "./TryStep";
 import { ActionOptions, ActionPicker } from "./ActionOptions";
 import { withForAction } from "../lib/actions";
+import { nodeTitle } from "../lib/titles";
 import { outName, valuesFor, withInput, type ValueGroup } from "../lib/values";
 
 function FieldEditor({
@@ -112,10 +113,12 @@ export function NodePanel({
 }) {
   const [id, setId] = useState(node.id);
   useEffect(() => setId(node.id), [node.id]);
+  const [name, setName] = useState(nodeTitle(node));
+  useEffect(() => setName(nodeTitle(node)), [node]);
   const [trying, setTrying] = useState(false);
   const values = valuesFor(model, node.id, types.action_info);
   const schema = types.types[node.type ?? ""];
-  const custom = new Set(CUSTOM_FIELDS[node.type ?? ""] ?? []);
+  const custom = new Set(["title", ...(CUSTOM_FIELDS[node.type ?? ""] ?? [])]);
   const allSpecs = schema?.fields ?? [];
   const specs = allSpecs.filter((s) => !custom.has(s.name));
   const hasForm = node.type === "action" && !!types.action_info?.[String(node.fields.uses ?? "")]?.params;
@@ -144,7 +147,7 @@ export function NodePanel({
   const addableAdvanced = addable.filter(advancedSet);
   const add = (spec: FieldSpec) =>
     set(spec.name, spec.kind === "list" ? [] : spec.kind === "map" ? {} : spec.kind === "int" ? 1 : "");
-  const aiIssues = custom.size ? issues.filter(isAiIssue) : [];
+  const aiIssues = CUSTOM_FIELDS[node.type ?? ""] ? issues.filter(isAiIssue) : [];
   const issuesFor = (name: string | null) =>
     issues.filter((i) =>
       name === null
@@ -210,10 +213,15 @@ export function NodePanel({
           </span>
           <input
             className="id-input"
-            value={id}
-            aria-label="node id"
-            onChange={(e) => setId(e.target.value)}
-            onBlur={() => id !== node.id && onRename(id)}
+            value={name}
+            maxLength={120}
+            aria-label="Name of this step"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              const t = name.trim().replace(/\s+/g, " ");
+              setName(t || fieldLabel(node.id));
+              if (t !== nodeTitle(node)) set("title", !t || t === fieldLabel(node.id) ? undefined : t);
+            }}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           />
         </h3>
@@ -254,13 +262,13 @@ export function NodePanel({
       {basic.map((sp) => fieldRow(sp))}
       {trying && (
         <TryStepDialog
-          title={fieldLabel(node.id)}
+          title={nodeTitle(node)}
           current={current}
           nameOf={(name) => {
             if (name === "payload") return "The run's input";
             if (name === "item") return "One item of the list";
             const from = model.nodes.find((n) => outName(n) === name);
-            return from ? `What ${fieldLabel(from.id)} made` : fieldLabel(name);
+            return from ? `What ${nodeTitle(from)} made` : fieldLabel(name);
           }}
           onClose={() => setTrying(false)}
         >
@@ -268,10 +276,20 @@ export function NodePanel({
         </TryStepDialog>
       )}
       {addableBasic.length > 0 && <AddField specs={addableBasic} nodeType={node.type} onAdd={add} />}
-      {(advanced.length > 0 || unknown.length > 0 || addableAdvanced.length > 0) && (
         <details className="advanced" open={advancedOpen}>
           <summary>Advanced</summary>
           <p className="help">Fine-tuning most steps don't need. Each field shows its name in the pipeline file.</p>
+          <label className="field">
+            <span className="field-name">Name in the pipeline file</span>
+            <input
+              className="mono"
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+              onBlur={() => id !== node.id && (/^[A-Za-z_][\w-]*$/.test(id) ? onRename(id) : setId(node.id))}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+            <span className="help">Letters, digits, _ and -. Earlier runs keep the old name.</span>
+          </label>
           {advanced.map((sp) => fieldRow(sp))}
           {unknown.map((k) => (
             <div className="field" role="group" aria-label={k} key={k}>
@@ -286,7 +304,6 @@ export function NodePanel({
           ))}
           {addableAdvanced.length > 0 && <AddField specs={addableAdvanced} nodeType={node.type} onAdd={add} />}
         </details>
-      )}
     </div>
   );
 }

@@ -5,7 +5,8 @@ through `pipeline.roundtrip.apply_model` (minimal, comment-preserving edits); `P
 saves raw text. Both save even when the pipeline is invalid and report its issues.
 
 Routes (all under `/api`):
-- `GET  /pipelines`                      list `*.yaml` (recursively): name, path, pipeline, issues
+- `GET  /pipelines`                      list `*.yaml` (recursively): name, path, pipeline, title,
+                                         step_titles ({step id: title}), issues
                                          (structural), setup (this computer's preflight)
 - `GET  /pipelines/{name}`               `{name, path, source, model, setup}`
 - `GET  /pipelines/{name}/preflight`     `{status: ready | needs_setup | invalid, issues}`
@@ -50,6 +51,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*
 # How the property panel edits each field. Anything missing falls back to "yaml".
 FIELD_KINDS: dict[str, dict[str, Any]] = {
     "type": {"kind": "enum", "options": list(NODE_TYPES)},
+    "title": {"kind": "string"},
     "description": {"kind": "string"},
     "in": {"kind": "list", "help": "input artifacts; suffix ? for optional (review?)"},
     "out": {"kind": "string", "help": "name of the artifact this node writes"},
@@ -110,7 +112,7 @@ FIELD_KINDS: dict[str, dict[str, Any]] = {
     "for": {"kind": "select", "source": "waiters"},
     "poll_every": {"kind": "duration"},
 }
-_COMMON_ORDER = ["description", "in", "out", "max_attempts", "timeout", "budget_usd"]
+_COMMON_ORDER = ["title", "description", "in", "out", "max_attempts", "timeout", "budget_usd"]
 _TYPE_ORDER: dict[str, list[str]] = {
     "agent": [
         "harness",
@@ -316,6 +318,10 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                     "name": files.name_of(p),
                     "path": p.relative_to(files.root).as_posix(),
                     "pipeline": m.get("name"),
+                    "title": m.get("title"),
+                    "step_titles": {
+                        n["id"]: t for n in m["nodes"] if (t := n["fields"].get("title"))
+                    },
                     "description": m.get("description") or "",
                     "nodes": len(m["nodes"]),
                     "issues": len(m["issues"]),

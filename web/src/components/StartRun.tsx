@@ -1,7 +1,8 @@
 // Start a run: pick a pipeline, give its input (JSON from a template, text, or a first chat
 // message: the pipeline's start point, src/agentline/pipeline/start.py), go.
+import { pipelineTitle } from "../lib/titles";
 import { runsChanged } from "../lib/live";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { startBody } from "../lib/start";
 import {
@@ -98,6 +99,17 @@ const INPUT_HELP: Record<StartInput, string> = {
 };
 
 export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (id: string) => void }) {
+  // Back, or a link opened from elsewhere, leaves the page this dialog was opened on. One listener
+  // for as long as it is open: the page redraws during the event, and one added then isn't called.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const on = () => {
+      if (!window.location.hash.startsWith("#/runs")) close.current();
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
   const [pipelines, setPipelines] = useState<string[]>([]);
   const [pipeline, setPipeline] = useState("");
   const [info, setInfo] = useState<StartInfo | null>(null);
@@ -223,9 +235,9 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         <label className="field">
           <span className="field-name">Pipeline</span>
           <select value={pipeline} onChange={(e) => setPipeline(e.target.value)}>
-            {pipelines.map((p) => (
+            {[...pipelines].sort((a, b) => pipelineTitle(a).localeCompare(pipelineTitle(b))).map((p) => (
               <option key={p} value={p}>
-                {p}
+                {pipelineTitle(p)}
               </option>
             ))}
           </select>

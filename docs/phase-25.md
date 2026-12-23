@@ -104,6 +104,8 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | try one step (phase 86) | `try_step` (`inputs` optional; the answer is shown on the card) |
 | | history restore | `restore` (commits from LIVE STATE HISTORY) |
 | Pipelines, Scheduled | set or change a schedule, pause, resume, turn off (phase 82; PUT / POST / DELETE /schedules/x) | `schedule` op set / pause / resume / clear |
+| | rename a pipeline, make a copy (phase 92) | `rename_pipeline`, `duplicate_pipeline` (a copy never starts by itself) |
+| | start from scratch, edit the questions, rename or copy a step (phase 92) | `pipeline` (writes the file) |
 | Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |

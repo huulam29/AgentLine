@@ -1,18 +1,11 @@
 // Instructions as text you write (spec 018), wherever they're kept: in the pipeline file, or in a
 // file next to it. Values from earlier steps are picked from a list, not typed.
 import { useEffect, useRef, useState } from "react";
+import { promptFile } from "../lib/prompts";
 import { insertValue, type ValueGroup } from "../lib/values";
 import { Icon } from "./Icon";
 import { useStepTexts } from "./StepText";
 import "../styles/step-edit.css";
-
-const PROMPT_FILE = /^[\w./-]+\.(md|txt|tmpl|prompt|j2)$/;
-
-/** The file a prompt value names (`{file: x}` or a bare path), or null for inline text. */
-export function promptFile(value: unknown): string | null {
-  if (value && typeof value === "object" && "file" in value) return String((value as { file: unknown }).file);
-  return typeof value === "string" && PROMPT_FILE.test(value.trim()) ? value.trim() : null;
-}
 
 export function Instructions({
   value,

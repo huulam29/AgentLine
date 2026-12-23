@@ -8,6 +8,12 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Start from scratch:** say in your own words what the AI should do, what you'll give it and what
+  happens with the result, and get a pipeline that is ready to run.
+- **Edit questions:** change what a run asks for in a list, with the form beside it. The AI's
+  instructions learn about new answers.
+- **Rename** pipelines and steps in any language, **copy** a pipeline or a step, and **undo and redo**
+  in the editor.
 - **The result comes first.** A run's page now opens on what you need: the result of a finished run,
   what to approve, what went wrong, or which step is working and for how long. The steps are a plain
   list below, with the graph one click away. It reads the same on a phone.

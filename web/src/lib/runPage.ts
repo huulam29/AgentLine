@@ -4,6 +4,7 @@ import type { Execution, RunDetail } from "../types";
 import { runFailure, shownStatus, waitingGates } from "./result";
 import { latestByNode, shownStatusOf } from "./runs";
 import { isChain, stepList } from "./steps";
+import { nodeTitle, stepTitle } from "./titles";
 import { fieldLabel, listWords, statusWord } from "./words";
 
 /** What the page shows first. A run can wait for approval on one branch while another works: the
@@ -56,7 +57,7 @@ export function runSteps(detail: RunDetail): RunStep[] {
   // steps that ran but aren't in today's pipeline (it was edited, or its file is gone)
   const gone = [...state.keys()]
     .filter((id) => !have.has(id))
-    .map((id) => ({ id, title: fieldLabel(id), line: "", type: "?" }));
+    .map((id) => ({ id, title: titleOf(detail, id), line: "", type: "?" }));
   return [...known, ...gone].map((s, i) => {
     const run = state.get(s.id);
     const x = run?.latest ?? null;
@@ -150,9 +151,15 @@ const REASONS: Record<string, [string, string]> = {
 
 const TRY = "Try the step again, or ask the Chat to find the cause and suggest a fix.";
 
+/** A step's name as this run's pipeline has it. */
+function titleOf(detail: RunDetail, id: string): string {
+  const node = detail.pipeline?.model.nodes.find((n) => n.id === id);
+  return node ? nodeTitle(node) : stepTitle(detail.run.flow, id);
+}
+
 /** What went wrong in a failed run, or why a run stopped for a person. */
 export function runProblem(detail: RunDetail): Problem | null {
-  const at = (id: string | null) => (id ? ` at ${fieldLabel(id)}` : "");
+  const at = (id: string | null) => (id ? ` at ${titleOf(detail, id)}` : "");
   const f = runFailure(detail);
   if (f) return { step: f.node, title: `The run stopped${at(f.node)}`, sentence: f.sentence, todo: TRY, technical: f.technical };
   if (detail.run.status !== "needs-review") return null;

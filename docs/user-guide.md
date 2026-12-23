@@ -332,6 +332,28 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
+### Start from scratch
+
+If no template fits, choose **New pipeline**, then **Start from scratch**. One screen asks for a name,
+what the AI should do, what you'll give it each time, whether it stops for your approval, and what
+happens then: nothing more, save a file or send an email. **Create** makes the pipeline, ready to run.
+
+### Change what a run asks for
+
+Open the pipeline and choose **Edit questions** under **When it runs**. Add, change, move or remove
+questions; beside them you see the form as it will look. A new answer is added to the AI's
+instructions for you. A question whose answer a step still uses can't be removed: you are told which
+step.
+
+### Names, copies and undo
+
+- The **...** button on a pipeline's card renames it or makes a copy. A copy never starts by itself,
+  even if the original runs on a schedule.
+- To rename a step, choose it and type a new name at the top of the panel. The copy button on a step
+  puts a copy right after it.
+- **Undo** and **Redo** are at the top of the editor, or press Cmd+Z and Shift+Cmd+Z (Ctrl on Windows).
+- Dry run, history, export and delete are under **More**.
+
 ## 10. Read pages, save files, send email
 
 **Add a step** in the editor offers three everyday steps besides asking the AI:

@@ -165,6 +165,12 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "chat_vision", "choice": "auto"}, ""),  # the built-in model named "auto"
     ({"type": "chat_vision", "choice": "nope"}, "choice must be"),
     ({"type": "delete_pipeline", "pipeline": "nope"}, "nope"),
+    ({"type": "duplicate_pipeline", "pipeline": "dev"}, ""),
+    ({"type": "duplicate_pipeline", "pipeline": "dev", "title": "Dev 2"}, ""),
+    ({"type": "duplicate_pipeline", "pipeline": "nope"}, "nope"),
+    ({"type": "rename_pipeline", "pipeline": "dev", "title": "週報"}, ""),
+    ({"type": "rename_pipeline", "pipeline": "dev"}, "title must be"),
+    ({"type": "rename_pipeline", "pipeline": "dev", "title": "x" * 121}, "title must be"),
     ({"type": "schedule", "pipeline": "dev", "op": "set", "cron": "0 8 * * 1-5"}, ""),
     ({"type": "schedule", "pipeline": "dev", "op": "pause"}, ""),
     ({"type": "schedule", "pipeline": "nope", "op": "pause"}, "nope"),
