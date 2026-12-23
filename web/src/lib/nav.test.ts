@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildCommands } from "./commands";
-import { MORE_NAV, PRIMARY_NAV, badgeCount, inMore, menuCount, moreCount } from "./nav";
+import { MORE_NAV, PRIMARY_NAV, badgeCount, inMore, menuCount, moreCount, pageName } from "./nav";
 
 describe("navigation for 1.0", () => {
+  it("names every page", () => {
+    for (const i of [...PRIMARY_NAV, ...MORE_NAV]) expect(pageName(i.view)).toBe(i.title);
+    expect(pageName("fix")).toBe("Problems");
+  });
   it("shows five pages in the top bar", () => {
     expect(PRIMARY_NAV.map((i) => i.title)).toEqual(["Today", "Pipelines", "Runs", "Approvals", "Settings"]);
   });

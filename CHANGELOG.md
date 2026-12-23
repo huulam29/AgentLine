@@ -87,6 +87,13 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- A long answer with many spaces, empty lines or unclosed marks no longer freezes the page.
+- An Excel file made to fill memory is now cut short, and a list that is too large says which rows were
+  read.
+- **Read web pages** no longer opens a few unusual addresses that point back to your own network.
+- Buttons and links are larger on phones, every page has a heading for screen readers, and the browser
+  tab says which page is open.
+- Insights, Lessons and Costs show pipelines and steps by the names you gave them.
 - A run that starts from a letter or message is no longer named after its greeting ("Hi Anna,").
 - The Pipelines page asks the engine once instead of once per pipeline.
 - Changing the time of a schedule no longer starts a run for a time earlier that day after a

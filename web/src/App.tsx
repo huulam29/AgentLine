@@ -27,8 +27,8 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EngineBanner } from "./components/EngineBanner";
 import { RestoreBanner } from "./components/RestoreBackup";
 import { SignIn } from "./components/SignIn";
-import { setBadge } from "./lib/badge";
-import { PRIMARY_NAV, badgeCount } from "./lib/nav";
+import { setBadge, setPageTitle } from "./lib/badge";
+import { OWN_HEADING, PRIMARY_NAV, badgeCount, pageName } from "./lib/nav";
 import { MoreMenu } from "./components/MoreMenu";
 import { PipelinesHome } from "./components/Home";
 import { TodayPage } from "./components/TodayPage";
@@ -252,6 +252,8 @@ function Studio() {
     };
   }, [route.view, refreshVersion]);
   useEffect(() => setBadge(counts.approvals), [counts.approvals]);
+  const page = route.view === "pipelines" && route.name ? pipelineTitle(pipelines.find((p) => p.name === route.name)?.pipeline ?? route.name) : pageName(route.view);
+  useEffect(() => setPageTitle(page), [page]);
 
   // the Mac app's menu actions: the command palette (Cmd/Ctrl+K) and g-sequences
   const commands = useMemo(
@@ -365,6 +367,7 @@ function Studio() {
       {shortcuts && <Shortcuts mod={isMac ? "⌘" : "Ctrl"} onClose={() => setShortcuts(false)} />}
       <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
       <main className="main">
+        {!OWN_HEADING.has(route.view) && <h1 className="sr-only">{page}</h1>}
         {route.view === "today" ? (
           <section className="content">
             <TodayPage pipelines={pipelines} loaded={pipelinesLoaded} problems={counts.problems} fallback={home} />

@@ -895,6 +895,7 @@ function StartFields({
       <div className="field" role="group" aria-label="start node">
         <span className="field-name">Node</span>
         <SelectField
+          label="Start step"
           value={model.start?.node}
           options={startNodes(model)}
           onChange={(v) => onChange(setStart(model, "node", (v as string | undefined) || undefined))}
@@ -907,6 +908,7 @@ function StartFields({
           <span>chat (the {chat.id} node)</span>
         ) : (
           <SelectField
+            label="Input"
             value={model.start?.input}
             options={["json", "text"]}
             onChange={(v) => onChange(setStart(model, "input", (v as "json" | "text" | undefined) || undefined))}

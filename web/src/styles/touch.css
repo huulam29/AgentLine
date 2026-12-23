@@ -1,0 +1,21 @@
+/* Fingers need more room than a mouse pointer: on a phone, or any touch screen, everything you tap
+ * is at least --space-8 high. The graph keeps its own sizes (it zooms). */
+@media (max-width: 640px), (pointer: coarse) {
+  .app button:not(.react-flow *, .sr-only),
+  .app a.button-link,
+  .app select,
+  .app input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]) {
+    min-height: var(--space-8);
+  }
+  .app a.button-link,
+  .app a.home-card-title,
+  .today-part-head a.small,
+  .app .toolbar a.small {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--space-8);
+  }
+  .app .top a.button-link {
+    min-width: var(--space-8);
+  }
+}
