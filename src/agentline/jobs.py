@@ -572,6 +572,14 @@ class JobRunner:
         except Exception as e:  # the record is best effort; the job row has the reason
             log.warning("job %s (%s): couldn't record %s: %s", job.id, job.kind, status, e)
 
+    def _end_without_result(
+        self, job: Job, status: str, reason: str, ctx: JobCtx | None = None
+    ) -> None:
+        """Both writes in one call: a thread goes on when the task awaiting it is cancelled (the
+        engine stops), so a job is never ended with its record still saying queued."""
+        if self._end(job.id, status, ctx=ctx, error=reason):
+            self._finish(job, status, reason)
+
     # -- queue --------------------------------------------------------------------------------
     def enqueue(
         self,
@@ -657,8 +665,7 @@ class JobRunner:
                     + ("" if inline else f" ({job.attempts} times)")
                     + "."
                 )
-                if self._end(job.id, "failed", error=reason):
-                    self._finish(job, "failed", reason)
+                self._end_without_result(job, "failed", reason)
             else:
                 self._tx(
                     lambda tx, j=job: tx.update_job(
@@ -744,8 +751,7 @@ class JobRunner:
                     await asyncio.to_thread(self._put_back, job)
                 raise
             if reason is not None:
-                if await asyncio.to_thread(self._end, job.id, "skipped", error=reason):
-                    await asyncio.to_thread(self._finish, job, "skipped", reason)
+                await asyncio.to_thread(self._end_without_result, job, "skipped", reason)
                 return
             limit = self.timeout_for(job.kind)
             self.ctxs[job.id] = ctx
@@ -757,8 +763,7 @@ class JobRunner:
                     f"Stopped after {limit:g} s ([background] job_timeout_s): the model didn't"
                     " finish in time. Start it again yourself, or pick another model in Chat uses."
                 )
-                if await asyncio.to_thread(self._end, job.id, "failed", ctx=ctx, error=reason):
-                    await asyncio.to_thread(self._finish, job, "failed", reason)
+                await asyncio.to_thread(self._end_without_result, job, "failed", reason, ctx)
                 return
             except asyncio.CancelledError:
                 if job.id in self._cancelled:  # cancel() recorded it already
@@ -766,14 +771,12 @@ class JobRunner:
                 await asyncio.to_thread(self._put_back, job, spent(ctx)[0])
                 raise
             except JobError as e:
-                if await asyncio.to_thread(self._end, job.id, e.status, ctx=ctx, error=e.reason):
-                    await asyncio.to_thread(self._finish, job, e.status, e.reason)
+                await asyncio.to_thread(self._end_without_result, job, e.status, e.reason, ctx)
                 return
             except Exception as e:
                 reason = f"{type(e).__name__}: {e}"
                 log.warning("job %s (%s %s) failed: %s", job.id, job.kind, job.subject, reason)
-                if await asyncio.to_thread(self._end, job.id, "failed", ctx=ctx, error=reason):
-                    await asyncio.to_thread(self._finish, job, "failed", reason)
+                await asyncio.to_thread(self._end_without_result, job, "failed", reason, ctx)
                 return
             got = dict(got or {})
             status = str(got.pop("status", None) or "done")
