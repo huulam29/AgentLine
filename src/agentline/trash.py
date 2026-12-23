@@ -46,9 +46,13 @@ def list_all() -> list[dict[str, Any]]:
     return [n for p in found if _ID.match(p.name) and (n := _read(p)) is not None]
 
 
+class _LeftBehind(Exception):
+    """`dest` is complete, but `source` couldn't be removed, or only in part."""
+
+
 def _move(source: Path, dest: Path) -> None:
     """Rename; on another disk copy everything, then remove the source. A copy that fails is
-    removed again and `source` is as it was."""
+    removed again and `source` is as it was. _LeftBehind: from then on `dest` is the one to keep."""
     try:
         os.rename(source, dest)
         return
@@ -63,10 +67,13 @@ def _move(source: Path, dest: Path) -> None:
         with contextlib.suppress(OSError):
             fsutil.rmtree(dest) if dest.is_dir() else dest.unlink()
         raise
-    if source.is_dir():
-        fsutil.rmtree(source)
-    else:
-        source.unlink()
+    try:
+        if source.is_dir():
+            fsutil.rmtree(source)
+        else:
+            source.unlink()
+    except OSError as e:
+        raise _LeftBehind(e.strerror or type(e).__name__) from None
 
 
 def rest_triggers(pipeline: str) -> None:
@@ -109,6 +116,11 @@ def delete(files: Any, path: Path, model: dict[str, Any], *, by: str) -> dict[st
             if not whole:
                 kept.mkdir()
             _move(source, kept if whole else kept / source.name)
+        except _LeftBehind as e:
+            raise ValidationError(
+                f"Not all files of this pipeline could be removed ({e}). A complete copy is in"
+                " Recently deleted."
+            ) from None
         except (OSError, shutil.Error) as e:
             with contextlib.suppress(OSError):
                 fsutil.rmtree(entry)
@@ -144,8 +156,10 @@ def restore(files: Any, deleted_id: str) -> dict[str, Any]:
         rest_triggers(note["pipeline"])  # before the engine can load it again
         kept = entry / "files"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _move(kept if note["place"].endswith("/") else kept / dest.name, dest)
-        fsutil.rmtree(entry)
+        with contextlib.suppress(_LeftBehind):  # what is left goes with the entry
+            _move(kept if note["place"].endswith("/") else kept / dest.name, dest)
+        (entry / NOTE).unlink(missing_ok=True)  # it is back: not in the list, whatever is left
+        fsutil.rmtree(entry, ignore_errors=True)
         history.record(files.root, f"restore deleted {note['name']}")
     return note
 

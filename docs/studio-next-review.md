@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-100.md` (there is no 91); specs 013-029.
+Phase notes: `docs/phase-81.md` to `docs/phase-101.md` (there is no 91); specs 013-029.
 
 ## Please decide or check
 
@@ -40,6 +40,7 @@ Phase notes: `docs/phase-81.md` to `docs/phase-100.md` (there is no 91); specs 0
 - The Mac app was built from this branch in a scratch folder: its engine serves the studio and reads a
   PDF, 59 Swift tests pass, the signature is valid. Nobody has opened it, so the macOS question about
   reading a folder, and its notifications, are unseen.
+- Data made with the released 1.0.0 was upgraded and its waiting run finished here (`docs/phase-101.md`).
 - Not run on Windows, on a network drive, or on Postgres.
 - New dependency: `pypdf` (pure Python, in the `server` extra).
 - Decisions made for you are in ARCHITECTURE.md §12, rows 95-107.

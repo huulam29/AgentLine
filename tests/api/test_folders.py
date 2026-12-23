@@ -120,3 +120,20 @@ def test_an_imported_pipeline_starts_paused(c: tuple[TestClient, Path, App, Path
     assert r.status_code == 200, r.text
     assert "enabled: false" in (root / "theirs" / "pipeline.yaml").read_text()
     assert "enabled" not in (root / "mine" / "pipeline.yaml").read_text()
+
+
+def test_a_link_or_other_capitals_are_the_same_folder(
+    c: tuple[TestClient, Path, App, Path], tmp_path: Path
+) -> None:
+    client, root, _, inbox = c
+    link = tmp_path / "shortcut"
+    link.symlink_to(inbox, target_is_directory=True)
+    old = '{ type: action, uses: shell.run, with: { cmd: "true" } }'
+    for into in (str(link), str(inbox).swapcase(), str(inbox / ".." / inbox.name)):
+        if into == str(inbox).swapcase() and not Path(into).exists():
+            continue  # another folder on this disk, or none
+        given = f'{{ name: x.md, content: hi, folder: "{into}" }}'
+        save = f"{{ type: action, uses: file.save, with: {given} }}"
+        (root / "offers.yaml").write_text(FORM.replace(old, save))
+        r = client.put("/api/watches/offers", json={"folder": str(inbox)})
+        assert r.status_code == 422, into
