@@ -11,6 +11,13 @@ All notable changes to agentline are listed here. The format follows
 - **Edit a pipeline as a list of steps.** The editor opens simple pipelines on a new **Steps** tab:
   a numbered list in plain words, where you add a step between two others, move or remove one.
   A new AI step already reads what the step before it made. The graph is one click away.
+- **Write a step's instructions in the app.** The editor shows the text itself, also when it's kept
+  in a file next to the pipeline. **Put in a value** lists what earlier steps made, so you pick
+  "Summarize: Key points" instead of typing `{{summary.key_points}}`.
+- **Try one step.** **Try this step** runs a single AI step on the values of an earlier run (or
+  your own) and shows the answer beside its instructions, before you save anything.
+- **Output fields as a list**: a name, a kind and what goes there. JSON is still one click away.
+- **History includes a step's instructions**, and restoring a version brings them back too.
 - **Run from the editor.** A **Run** button starts the pipeline you're looking at.
 - **Help inside the app.** The `?` in the top bar opens the guide at the part about the page you're
   on. You can search it, and it works offline. Press `?` anywhere to see the keyboard shortcuts.

@@ -10,13 +10,13 @@ interface FieldWord {
 }
 
 const FIELDS: Record<string, FieldWord> = {
-  prompt: { label: "Instructions", help: "What the AI should do. Text here, or the path of a file next to the pipeline." },
+  prompt: { label: "Instructions", help: "What the AI should do with what it gets." },
   description: { label: "Description", help: "One line on what this step does; the graph shows it." },
   uses: { label: "Action", help: "What this step does: post to GitHub, run a command, and so on." },
   with: { label: "Options", help: "The action's settings." },
   for: { label: "Waits for", help: "The event this step waits for." },
   approvers: { label: "Who can approve", help: "People allowed to decide. Empty: anyone signed in." },
-  output_schema: { label: "Output fields", help: "The fields the AI must fill in, as a JSON schema or its file." },
+  output_schema: { label: "Output fields", help: "The named parts of the answer, so later steps can use each one. None: the answer is plain text." },
   skills: { label: "Skills", help: "Extra know-how the AI tool loads for this step." },
   allowed_tools: { label: "Allowed tools", help: "The only tools the AI tool may use in this step." },
   workspace: { label: "Code checkout", help: "Where the step works on a copy of a repository." },

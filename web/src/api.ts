@@ -284,6 +284,35 @@ export interface Approval {
   payload?: unknown;
 }
 
+/** The pipeline as it is in the editor, saved or not. */
+export interface StepSource {
+  pipeline: string;
+  source: string;
+  files: Record<string, string>;
+  node: string;
+}
+
+/** POST /api/try-step/inputs: what a step reads, filled in from a run. */
+export interface StepInputs {
+  node: string;
+  /** why it can't be tried alone */
+  problem: string | null;
+  reads: { name: string; value: unknown; found: boolean }[];
+  from_run: string | null;
+  runs: { id: string; created_at: number; complete: boolean }[];
+  tools: string[];
+  mcp_off: string[];
+}
+
+export interface StepTrial {
+  output: unknown;
+  error: string | null;
+  schema_errors: string[];
+  cost_usd: number;
+  seconds: number;
+  notes: string[];
+}
+
 /** GET /api/approvals/history: a recent gate decision. */
 export interface ApprovalDecision {
   run_id: string | null;
@@ -371,18 +400,24 @@ export const api = {
       `/pipelines/${enc(name)}/source`,
       { source },
     ),
-  saveModel: (name: string, model: unknown, base_source: string) =>
+  saveModel: (name: string, model: unknown, base_source: string, files: Record<string, string> = {}, base_files: Record<string, string | null> = {}) =>
     call<{ source: string; model: Model; warnings: string[]; issues: Issue[] }>(
       "PUT",
       `/pipelines/${enc(name)}/model`,
-      { model, base_source },
+      { model, base_source, files, base_files },
     ),
+  /** A step's instructions kept in a file next to the pipeline; null: no such file yet. */
+  stepText: (pipeline: string, path: string) =>
+    call<{ path: string; text: string | null }>("GET", `/step-text?pipeline=${encodeURIComponent(pipeline)}&path=${encodeURIComponent(path)}`),
+  tryInputs: (body: StepSource & { run?: string }) => call<StepInputs>("POST", "/try-step/inputs", body),
+  /** Runs one AI step for real (a model call), outside any run. */
+  tryStep: (body: StepSource & { inputs: Record<string, unknown> }) => call<StepTrial>("POST", "/try-step", body),
   /** Validate `source`, or (with `model`) a dry-run apply of `model` onto `source`. */
-  validate: (source: string, name?: string, model?: unknown) =>
+  validate: (source: string, name?: string, model?: unknown, files: Record<string, string> = {}) =>
     call<{ model: Model; issues: Issue[]; source: string; warnings: string[] }>(
       "POST",
       "/validate",
-      { source, name, model },
+      { source, name, model, files },
     ),
   nodeTypes: () => call<NodeTypes>("GET", "/node-types"),
   runs: (status = "", limit = 50) =>
@@ -587,7 +622,7 @@ export const api = {
       `/history?name=${encodeURIComponent(name)}`,
     ),
   historyShow: (name: string, commit: string) =>
-    call<{ source: string }>(
+    call<{ source: string; files?: Record<string, { then: string; now: string | null }> }>(
       "GET",
       `/history/show?name=${encodeURIComponent(name)}&commit=${encodeURIComponent(commit)}`,
     ),

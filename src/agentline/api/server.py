@@ -56,6 +56,7 @@ from agentline.api.runs import create_runs_router
 from agentline.api.settings import create_settings_router
 from agentline.api.setup import create_setup_router
 from agentline.api.skills import create_skills_router
+from agentline.api.steps import create_steps_router
 from agentline.api.templates import create_templates_router
 from agentline.api.triage import create_triage_router
 from agentline.api.webhooks import create_app
@@ -263,6 +264,7 @@ def create_server(
         create_reviews_router(app, files, runner=runner), prefix="/api", dependencies=auth
     )
     server.include_router(create_jobs_router(app, files, runner), prefix="/api", dependencies=auth)
+    server.include_router(create_steps_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_feedback_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_templates_router(files), prefix="/api", dependencies=auth)
 

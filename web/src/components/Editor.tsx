@@ -61,6 +61,7 @@ import { pipelineTitle } from "../lib/approvals";
 import { SetupBadge } from "./Preflight";
 import { StepsView } from "./StepsView";
 import { insertStep, isChain, removeStep } from "../lib/steps";
+import { StepTextContext, editedFiles, useStepTextStore } from "./StepText";
 import { prefs } from "../lib/prefs";
 
 const DND_TYPE = "application/x-agentline-node";
@@ -93,7 +94,10 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const [base, setBase] = useState<string | null>(null); // the file on disk
   const [model, setModel] = useState<Model | null>(null);
   const [loadedName, setLoadedName] = useState(""); // the pipeline whose model is shown
-  const [dirty, setDirty] = useState(false);
+  const [modelDirty, setModelDirty] = useState(false);
+  const texts = useStepTextStore(name); // instructions kept in files next to the pipeline
+  const edited = useMemo(() => editedFiles(texts.files), [texts.files]);
+  const dirty = modelDirty || Object.keys(edited.files).length > 0;
   const [issues, setIssues] = useState<Issue[]>([]);
   const [preview, setPreview] = useState<string>("");
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -141,13 +145,14 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
         setTab(last === "steps" || last === "graph" ? last : isChain(p.model) ? "steps" : "graph");
       }
       setIssues(p.model.issues);
-      setDirty(false);
+      setModelDirty(false);
+      texts.reset();
       setYaml(null);
       setWarnings([]);
     } catch (e) {
       setError(String((e as Error).message));
     }
-  }, [name]);
+  }, [name, texts.reset]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -160,12 +165,13 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   useEffect(() => editorLink.onChanged((n) => n === name && void load()), [name, load]);
 
   // server-side validation of every change (debounced); also gives the YAML preview
-  const pending = useDebounced(dirty ? model : null, 400);
+  const unsaved = useMemo(() => (dirty && model ? { model, files: edited.files } : null), [dirty, model, edited.files]);
+  const pending = useDebounced(unsaved, 400);
   useEffect(() => {
     if (!pending || base === null) return;
     const n = ++seq.current;
     api
-      .validate(base, name, forSave(pending))
+      .validate(base, name, forSave(pending.model), pending.files)
       .then((r) => {
         if (n !== seq.current) return;
         setIssues(r.issues);
@@ -185,7 +191,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
 
   const edit = (next: Model) => {
     setModel(next);
-    setDirty(true);
+    setModelDirty(true);
   };
 
   const graph = useMemo(
@@ -256,13 +262,14 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
     setSaving(true);
     setError(null);
     try {
-      const r = await api.saveModel(name, forSave(model), base);
+      const r = await api.saveModel(name, forSave(model), base, edited.files, edited.base);
       setBase(r.source);
       setPreview(r.source);
       setModel(r.model);
       setIssues(r.issues);
       setWarnings(r.warnings);
-      setDirty(false);
+      setModelDirty(false);
+      texts.saved();
       if (selection?.kind === "node" && !r.model.nodes.some((n) => n.id === selection.id))
         setSelection(null);
     } catch (e) {
@@ -283,7 +290,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setModel(r.model);
       setIssues(r.issues);
       setYaml(null);
-      setDirty(false);
+      setModelDirty(false);
       setWarnings([]);
     } catch (e) {
       setError((e as Error).message);
@@ -299,7 +306,14 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const selectedNode =
     selection?.kind === "node" ? model.nodes.find((n) => n.id === selection.id) : undefined;
 
+  /** The pipeline as it is now, for trying a step: the preview can be a moment behind. */
+  const current = async (node: string) => {
+    const source = base === null || !dirty ? preview : (await api.validate(base, name, forSave(model), edited.files)).source;
+    return { pipeline: name, source, files: edited.files, node };
+  };
+
   return (
+    <StepTextContext.Provider value={texts}>
     <div className="editor">
       <div className="toolbar">
         <strong title={`${name}.yaml`}>{pipelineTitle(model.name ?? name)}</strong>
@@ -527,7 +541,10 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
               <PanelHeader name="inspector" side="right" label="Inspector" />
               {selectedNode ? (
                 <NodePanel
+                  key={selectedNode.prev_id ?? selectedNode.id}
                   node={selectedNode}
+                  model={model}
+                  current={() => current(selectedNode.id)}
                   types={types}
                   defaults={model.defaults}
                   issues={idx.byNode.get(selectedNode.id) ?? []}
@@ -586,6 +603,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       </div>
       <IssueList issues={issues} model={model} onFocus={focus} />
     </div>
+    </StepTextContext.Provider>
   );
 }
 

@@ -230,6 +230,16 @@ The **Steps** tab lists the pipeline's steps in order, in plain words:
   at it, for example "Approve uses what Summarize makes".
 - **Save** keeps your changes, then **Run** starts a run.
 
+Choose an AI step to write what it does:
+
+- **Instructions** is plain text. **Put in a value** lists the run's input and what earlier steps
+  made; choosing one puts it where the cursor is.
+- **Output fields** are the named parts of the answer, for example a title and a list of key
+  points. Later steps can use each one. With no fields, the answer is plain text.
+- **Try this step** runs only that step, with the values of an earlier run or your own, and shows
+  the answer next to the instructions. Change the text and try again until it's right, then save.
+  Each try is one real call to your AI model. Steps that work in a code repository need a run.
+
 The **Graph** tab shows the same pipeline as a diagram. Use it for decisions, loops and steps
 that run at the same time.
 

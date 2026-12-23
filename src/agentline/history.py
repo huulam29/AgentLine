@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 GIT_DIR = ".agentline-history"
+MAX_FILES = 200  # of one pipeline's folder
 _lock = threading.Lock()
 
 
@@ -79,12 +80,13 @@ def record(root: str | Path, message: str) -> str | None:
 
 
 def log(root: str | Path, path: str, limit: int = 100) -> list[dict[str, Any]]:
-    """Commits that touched `path` (relative to the folder), newest first."""
+    """Commits that touched `path` (a file, or a folder ending in `/`), newest first."""
     root = Path(root).resolve()
     if not available() or not (root / GIT_DIR / "HEAD").exists():
         return []
+    follow = [] if path.endswith("/") else ["--follow"]  # git follows renames of one file only
     r = _git(
-        root, "log", f"-n{int(limit)}", "--format=%H%x1f%ct%x1f%s", "--follow", "--", path,
+        root, "log", f"-n{int(limit)}", "--format=%H%x1f%ct%x1f%s", *follow, "--", path,
         check=False,
     )  # fmt: skip
     out = []
@@ -104,3 +106,22 @@ def show(root: str | Path, commit: str, path: str) -> str | None:
         return None
     r = _git(root, "show", f"{commit}:{path}", check=False)
     return r.stdout if r.returncode == 0 else None
+
+
+def files_at(root: str | Path, commit: str, folder: str) -> dict[str, str]:
+    """The text files under `folder` at `commit`: {path relative to the folder: text}."""
+    root = Path(root).resolve()
+    if show(root, commit, f"{folder}/pipeline.yaml") is None:
+        return {}
+    r = _git(root, "ls-tree", "-r", "-z", "--name-only", commit, "--", f"{folder}/", check=False)
+    out = {}
+    for path in r.stdout.split("\0")[:MAX_FILES]:
+        if not path:
+            continue
+        try:
+            text = show(root, commit, path)
+        except UnicodeDecodeError:  # not text: left as it is
+            continue
+        if text is not None:
+            out[path.removeprefix(f"{folder}/")] = text
+    return out

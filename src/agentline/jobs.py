@@ -54,7 +54,7 @@ from agentline.ledger.base import Job
 
 log = logging.getLogger("agentline.jobs")
 
-KINDS = ("triage", "review", "probe", "advisor", "runchat")
+KINDS = ("triage", "review", "probe", "advisor", "runchat", "trystep")
 STATUSES = ("queued", "running", "done", "failed", "cancelled", "skipped")
 FINAL = ("done", "failed", "cancelled", "skipped")
 DEFAULTS: dict[str, Any] = {
@@ -412,8 +412,8 @@ class ProbeHandler:
 
 
 class InlineOnly:
-    """Advisor and run chat jobs run inline (`JobRunner.call`): there is nothing to redo from
-    the queue, and nothing to write back when one is interrupted."""
+    """Advisor, run chat and step trial jobs run inline (`JobRunner.call`): there is nothing
+    to redo from the queue, and nothing to write back when one is interrupted."""
 
     async def run(self, ctx: JobCtx) -> dict[str, Any]:
         raise JobError("failed", "this job can only run while its caller waits")
@@ -429,6 +429,7 @@ def default_handlers() -> dict[str, Handler]:
         "probe": ProbeHandler(),
         "advisor": InlineOnly(),
         "runchat": InlineOnly(),
+        "trystep": InlineOnly(),
     }
 
 

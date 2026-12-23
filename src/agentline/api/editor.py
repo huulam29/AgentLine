@@ -32,11 +32,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from agentline import history, restart
+from agentline import history, restart, steptext
 from agentline.agents import summary as ai_summary
 from agentline.config import Config
+from agentline.errors import ValidationError
 from agentline.pipeline.files import pipeline_files
 from agentline.pipeline.roundtrip import apply_model, to_model
 from agentline.pipeline.spec import COMMON_FIELDS, NODE_TYPES, OLD_FIELDS, REQUIRED, TYPE_FIELDS
@@ -191,12 +192,17 @@ class SourceBody(BaseModel):
 class ModelBody(BaseModel):
     model: dict[str, Any]
     base_source: str
+    # step instructions kept in files next to the pipeline (agentline.steptext): the new text,
+    # and the text it was edited from (null: the file didn't exist)
+    files: dict[str, str] = Field(default_factory=dict)
+    base_files: dict[str, str | None] = Field(default_factory=dict)
 
 
 class ValidateBody(BaseModel):
     source: str
     name: str | None = None
     model: dict[str, Any] | None = None  # with `model`, `source` is the base it applies to
+    files: dict[str, str] = Field(default_factory=dict)  # unsaved step instructions
 
 
 def _read(path: Path) -> str:
@@ -401,12 +407,22 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                     status_code=409,
                 )
             try:
+                steptext.check(path, body.files)
+                for rel in body.files:
+                    if steptext.read(path, rel) != body.base_files.get(rel):
+                        return JSONResponse(
+                            {"detail": f"{rel} changed on disk since it was loaded; reload it"},
+                            status_code=409,
+                        )
                 source, warnings = apply_model(current, body.model)
-            except ValueError as e:
+            except (ValueError, ValidationError) as e:
                 raise HTTPException(422, str(e)) from None
-            if source != current:
+            if source != current or body.files:
                 history.record(files.root, "before edit")
-                _write(path, source)
+                for rel, text in body.files.items():
+                    _write(steptext.locate(path, rel), text)
+                if source != current:
+                    _write(path, source)
                 history.record(files.root, f"edit {files.name_of(path)}")
         model = files.model(source, path)
         return {"source": source, "model": model, "warnings": warnings, "issues": model["issues"]}
@@ -422,7 +438,11 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                 source, warnings = apply_model(body.source, body.model)
             except ValueError as e:
                 raise HTTPException(422, str(e)) from None
-        model = files.model(source, path)
+        try:
+            with steptext.overlay(path, files.root, body.files) as at:
+                model = files.model(source, at)
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
         return {"model": model, "issues": model["issues"], "source": source, "warnings": warnings}
 
     @router.get("/node-types")
