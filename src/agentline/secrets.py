@@ -65,8 +65,10 @@ def _write(values: dict[str, str], path: Path) -> None:
 
 
 def set_secret(name: str, value: str, path: Path | None = None) -> None:
-    """Store a secret and put it in this process's environment."""
+    """Store a secret and put it in this process's environment. Spaces and line ends around it
+    come from copying and are left out: with them every call would be refused."""
     check_name(name)
+    value = value.strip().strip("\u200b\ufeff").strip()
     if "\n" in value or "\r" in value:
         raise ValidationError("secret values can't contain newlines")
     if not value:

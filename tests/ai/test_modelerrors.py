@@ -1,0 +1,46 @@
+"""An AI provider's errors in plain words, with the right next step."""
+
+from __future__ import annotations
+
+import pytest
+
+from agentline.modelerrors import explain, out_of_credit
+
+ROUTER = "https://openrouter.ai/api/v1"
+OPENAI = "https://api.openai.com/v1"
+AT = "model API {} at https://openrouter.ai/api/v1/chat/completions: {}"
+
+
+@pytest.mark.parametrize(
+    ("error", "summary", "link"),
+    [
+        (AT.format(402, "Insufficient credits"), "OpenRouter has no credit", "openrouter.ai"),
+        ("anthropic API 400: credit balance is too low", "Anthropic has no credit", "claude.com"),
+        (f"model API 429 at {OPENAI}: insufficient_quota", "OpenAI has no credit", "openai.com"),
+        ("model API 402 at https://llm.example.com/v1: pay", "the AI provider has no credit", None),
+        (AT.format(401, "no"), "OpenRouter refused the key", "#/settings"),
+        (AT.format(404, "no such model"), "doesn't have the model", "#/settings"),
+        (AT.format(429, "slow down"), "too many requests", None),
+        (AT.format(503, "overloaded"), "problem on its side", None),
+        (f"model API unreachable at {ROUTER}: [Errno 8]", "OpenRouter couldn't be reached", None),
+        ("model API unreachable at http://localhost:11434/v1: refused", "isn't answering", None),
+    ],
+)  # fmt: skip
+def test_each_kind_of_error(error: str, summary: str, link: str | None) -> None:
+    got = explain(f"PermanentError: {error}")
+    assert got is not None and summary in got["summary"], got
+    assert (link in got["link"]) if link else "link" not in got
+
+
+def test_links_are_ours_and_other_errors_are_left_alone() -> None:
+    got = explain(AT.format(402, "Pay at https://evil.example/openai.com"))
+    assert got is not None and got["link"].startswith("https://openrouter.ai/")
+    assert explain("ValueError: the plan has no steps") is None
+    assert explain("GET https://api.github.com -> HTTP 401") is None
+    assert explain(AT.format(400, "bad schema")) is None
+    assert explain("") is None
+
+
+def test_no_credit_is_not_tried_again() -> None:
+    assert out_of_credit(429, '{"code": "insufficient_quota"}') and out_of_credit(402, "")
+    assert not out_of_credit(429, "rate limited") and not out_of_credit(500, "insufficient funds")

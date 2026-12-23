@@ -8,6 +8,10 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
+  key from another provider, and goes straight on once it works, without choosing among hundreds of models.
+- **AI provider errors in plain words**: no credit left, a refused key, too many requests. The run shows
+  what to do, with a link to the right page.
 - **Space used.** Settings > General shows how much room your runs, files and backups take.
 - **Delete a run for good.** From a run's menu, or several at once: what you gave it, its results and
   everything written about it are removed. Its cost still counts.
@@ -101,6 +105,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **Connecting an AI provider from Start a run** works: the key you pasted was thrown away and the window closed.
+- Background AI work that was just starting when Agentline is quit goes on at the next start.
+- A key copied with a space around it is no longer refused.
 - Reloading the page in Settings opens the same tab again, and on a phone the open tab is in view.
 - **Try again with this feedback** gives the AI the result it was about, not only your words.
 - **Today** and **Pipelines** refresh about nine times faster when you have many pipelines.

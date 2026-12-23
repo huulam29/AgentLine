@@ -3048,6 +3048,11 @@ button.ri-main:active:not(:disabled) {
 .add-models .connect .field {
   align-self: stretch;
 }
+.key-steps {
+  margin: 0;
+  padding-left: var(--space-6);
+  line-height: var(--lh-body);
+}
 .add-models .setup-steps {
   list-style: none;
   padding: 0;

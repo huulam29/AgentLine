@@ -174,7 +174,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           )}
           {lead === "problem" && <ProblemCard detail={detail} onChanged={again} />}
           {(lead === "going" || lead === "limit") && !gates.length && <ProgressCard detail={detail} limit={lead === "limit"} />}
-          {((TRIAGED.has(status) && !rejection) || triage.records.length > 0) && (
+          {((TRIAGED.has(status) && !rejection && !detail.failure?.provider) || triage.records.length > 0) && (
             <div id="run-triage">
               <TriagePanel run={r.id} {...triage} status={r.status} onRunChanged={again} />
             </div>
@@ -266,9 +266,16 @@ function ProblemCard({ detail, onChanged }: { detail: RunDetail; onChanged: () =
       <p>{p.sentence}</p>
       <p className="muted">{p.todo}</p>
       <div className="row">
-        <a className="button-link primary" href={`#/fix/run/${detail.run.id}`} title="Ask the Chat to find the cause and propose a fix">
-          Fix with Chat
-        </a>
+        {p.link && (
+          <a className="button-link primary" href={p.link.href} {...(p.link.href.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
+            {p.link.label}
+          </a>
+        )}
+        {!p.noChat && (
+          <a className={`button-link ${p.link ? "" : "primary"}`} href={`#/fix/run/${detail.run.id}`} title="Ask the Chat to find the cause and propose a fix">
+            Fix with Chat
+          </a>
+        )}
         <button type="button" disabled={busy} onClick={() => void retry()}>
           {busy ? "Trying again…" : "Try this step again"}
         </button>

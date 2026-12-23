@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { NAME_RE, PROVIDER_PRESETS, submitSecret } from "../../lib/ai";
+import { KEY_HELP, keyMixUp } from "../../lib/keyHelp";
 import { sourceTitle } from "../../lib/models";
 import type { ProviderInfo, ProviderTest, Settings as SettingsData } from "../../types";
 import { ClaudeLoginPanel, ModelCheckList, errText } from "./parts";
@@ -63,7 +64,9 @@ export function AddModelsDialog(props: FlowProps) {
 }
 
 /** The three steps. `embedded`: inside another dialog (first-run setup): smaller headings, no
- * Escape handler, and no Cancel on the first step (the host has its own buttons). */
+ * Escape handler, and no Cancel before the models (the host has its own buttons). `onConnected`:
+ * asked when a source works and has models already set up; true = the host goes on, so nobody has
+ * to choose among hundreds of models first. */
 export function AddModelsFlow({
   data,
   start,
@@ -71,7 +74,8 @@ export function AddModelsFlow({
   onReload,
   onClose,
   embedded = false,
-}: FlowProps & { embedded?: boolean }) {
+  onConnected,
+}: FlowProps & { embedded?: boolean; onConnected?: () => Promise<boolean> }) {
   const H = embedded ? "h3" : "h2";
   const initial = choiceFor(start.provider, data);
   const [choice, setChoice] = useState<Choice | null>(initial);
@@ -104,6 +108,8 @@ export function AddModelsFlow({
         setErr(r.error ?? "The source didn't answer.");
         return false;
       }
+      const ready = data.models.some((m) => m.provider === name && r.models.some((x) => x.id === m.model));
+      if (ready && onConnected && (await onConnected())) return true;
       setTested(r);
       setChoice((c) => (c ? { ...c, provider: name } : c)); // a custom endpoint is named in the connect step
       setStep("models");
@@ -191,6 +197,7 @@ export function AddModelsFlow({
             onApplied={onApplied}
             onTest={test}
             onReload={onReload}
+            next={onConnected ? "Connect" : "Next: choose models"}
           />
         )}
 
@@ -228,7 +235,7 @@ export function AddModelsFlow({
             </button>
           )}
           <span className="grow" />
-          {!(embedded && step === "provider") && (
+          {!(embedded && step !== "models") && (
             <button type="button" disabled={busy} onClick={onClose}>
               {step === "models" ? "Done" : "Cancel"}
             </button>
@@ -249,6 +256,7 @@ function ConnectStep({
   onApplied,
   onTest,
   onReload,
+  next,
 }: {
   choice: Choice;
   provider: ProviderInfo | undefined;
@@ -260,6 +268,8 @@ function ConnectStep({
   onApplied: (r: SettingsData) => void;
   onTest: (name: string) => Promise<boolean>;
   onReload: () => void;
+  /** the button's words: what comes after a source that works */
+  next: string;
 }) {
   const [key, setKey] = useState("");
   const [replace, setReplace] = useState(false);
@@ -287,6 +297,8 @@ function ConnectStep({
 
   if (choice.kind === "key" && provider?.api_key_env) {
     const env = provider.api_key_env;
+    const help = KEY_HELP[env];
+    const mixUp = keyMixUp(env, key);
     return (
       <form
         className="connect"
@@ -310,6 +322,20 @@ function ConnectStep({
             </button>
           </p>
         ) : (
+          <>
+          {help && (
+            <ol className="key-steps">
+              <li>
+                Open{" "}
+                <a href={help.link} target="_blank" rel="noopener noreferrer">
+                  {help.place}
+                </a>{" "}
+                and sign in, or make an account.
+              </li>
+              <li>{help.make}</li>
+              <li>Paste it here.</li>
+            </ol>
+          )}
           <label className="field">
             <span className="field-name">{title} API key</span>
             <input
@@ -318,14 +344,21 @@ function ConnectStep({
               spellCheck={false}
               autoFocus
               value={key}
-              placeholder={env}
+              placeholder={help ? `starts with ${help.starts}` : env}
               onChange={(e) => setKey(e.target.value)}
             />
-            <span className="help">Saved on this computer only ({env}); never shown again. Tested before the next step.</span>
+            <span className="help">An API key is like a password for programs. It stays on this computer ({env}) and is never shown again.</span>
           </label>
+          {mixUp && (
+            <p className="issue small" role="status">
+              {mixUp}
+            </p>
+          )}
+          {help && <p className="help">{help.cost}</p>}
+          </>
         )}
         <button type="submit" className="primary" disabled={busy || (!(connected && !replace) && !key)}>
-          {busy ? "Checking…" : "Next: choose models"}
+          {busy ? "Checking…" : next}
         </button>
       </form>
     );
@@ -340,7 +373,7 @@ function ConnectStep({
         </p>
         <ClaudeLoginPanel provider={provider.name} ready={connected} onChanged={onReload} />
         <button type="button" className="primary" disabled={busy} onClick={() => void onTest(provider.name)}>
-          {busy ? "Checking…" : "Next: choose models"}
+          {busy ? "Checking…" : next}
         </button>
       </div>
     );
@@ -405,7 +438,7 @@ function ConnectStep({
         </>
       )}
       <button type="submit" className="primary" disabled={busy || !url.trim() || (isNew && !name.trim())}>
-        {busy ? "Checking…" : "Next: choose models"}
+        {busy ? "Checking…" : next}
       </button>
     </form>
   );

@@ -103,7 +103,7 @@ whichever you have:
 | Choice | What you need |
 |---|---|
 | **OpenRouter** | A key from openrouter.ai. One key gives you many models, and some are free. |
-| **Anthropic API** | A key from console.anthropic.com (Claude models, paid per use). |
+| **Anthropic API** | A key from platform.claude.com (Claude models, paid per use). |
 | **OpenAI** | A key from platform.openai.com (GPT models, paid per use). |
 | **Claude subscription** | Your Claude Pro or Max login. It needs the Claude Code program on this Mac. |
 | **Local server** | Ollama (or a similar program) running on this Mac. No key, no cost. |
@@ -111,9 +111,10 @@ whichever you have:
 Steps:
 
 1. Pick a provider.
-2. Paste the key (or sign in, or check the local server) and choose **Next: choose models**.
-3. Tick the models you want and choose **Add N models**.
-4. Choose **Continue**. You see **You're connected**.
+2. For a key, follow the three lines in the window: open the provider's page, make a key, paste it. For the
+   others, sign in or check the local server.
+3. Choose **Connect**. You see **You're connected**. If the provider has no model Agentline knows, tick the
+   ones you want first.
 
 Keys stay on this Mac and are never shown again. To add another provider or more models later,
 go to **Settings > Models > Add models**.

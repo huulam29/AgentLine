@@ -384,7 +384,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
             {needsSetup(check.setup) && check.setup && (
               <PreflightIssues
                 setup={check.setup}
-                pipeline={pipeline}
+                pipeline={pipelineTitle(pipeline)}
                 recheck={async () => {
                   const i = await api.startInfo(pipeline);
                   if (!needsSetup(i.setup)) setCheck({ ...check, setup: i.setup });

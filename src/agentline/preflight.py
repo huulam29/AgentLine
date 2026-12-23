@@ -24,6 +24,7 @@ sentences for someone who isn't a developer). `action` is the machine-readable f
   values saved to the secrets file (`PUT /api/secrets/{name}`); `test` is `jira` | `github`
   | `email`
   (`POST /api/connections/{test}/test`). Only the fields still unset are listed.
+- `{kind: "connect", label}`: the Connect an AI provider window; any provider will do.
 - `{kind: "ai_tool", harness, label}`: the Add an AI tool dialog, on that preset.
 - `{kind: "sign_in", provider, label, command}`: the Claude login (a Terminal command), then
   check again.
@@ -129,7 +130,7 @@ FIELDS: dict[str, dict[str, Any]] = {
     "ANTHROPIC_API_KEY": {
         "label": "Anthropic API key",
         "secret": True,
-        "link": "https://console.anthropic.com/settings/keys",
+        "link": "https://platform.claude.com/keys/api-keys",
     },
     "OPENROUTER_API_KEY": {
         "label": "OpenRouter API key",
@@ -742,19 +743,64 @@ def _example_lines(spec: Any) -> list[SetupIssue]:
     return out
 
 
+def _unready(config: Config | None) -> set[str]:
+    """The reasons `_source_issue` gives for a source without a key or that isn't running (not
+    for a Claude login, which has steps of its own)."""
+    from agentline.readiness import ready_sources
+
+    subscription = {n for n, p in ai.providers(config).items() if p.auth == "subscription"}
+    return {
+        why for n, (ok, why) in ready_sources(config).items() if not ok and n not in subscription
+    }
+
+
+def _any_provider_issue(config: Config | None) -> SetupIssue:
+    """For steps that name no AI tool and no model: any provider does, so none is singled out."""
+    from agentline.readiness import ready_sources
+
+    action = {"kind": "connect", "label": "Connect an AI provider"}
+    if any(ok for ok, _ in ready_sources(config).values()):
+        action["label"] = "Choose the AI"
+        return SetupIssue(
+            None,
+            "key",
+            "This pipeline doesn't know which AI to use yet.",
+            "Choose one of the providers you connected, or connect another.",
+            "no usable setup choice",
+            action,
+        )
+    return SetupIssue(
+        None,
+        "key",
+        "This pipeline needs an AI to do its work, and none is connected yet.",
+        "Connect a provider. It takes a few minutes, and one is enough for all your pipelines.",
+        "no model source is ready",
+        action,
+    )
+
+
 def check(spec: Any, config: Config | None = None, registry: Any = None) -> list[SetupIssue]:
     """Everything this computer still needs before `spec` can run (empty: ready)."""
     out: list[SetupIssue] = []
     d = spec.defaults
+    any_provider = False
     for n in spec.nodes.values():
         if (n.type == "agent" and not n.runner) or n.type == "chat":
             h, m = ai.choose(n.harness, n.model, d.harness, d.model)
-            out += _agent_issues(n.id, h, m, config, registry, n.mcp)
+            found = _agent_issues(n.id, h, m, config, registry, n.mcp)
+            if found and h is None and m is None:
+                unready = _unready(config)
+                rest = [i for i in found if i.detail not in unready]
+                any_provider = any_provider or len(rest) < len(found)
+                found = rest
+            out += found
         elif n.type == "router" and n.router_mode == "llm" and (n.model or d.model):
             out += _agent_issues(n.id, "builtin", n.model or d.model, config, registry)
         else:
             out += _integration_issues(n, registry)
         out += _values_issues(n, config)
+    if any_provider:
+        out.insert(0, _any_provider_issue(config))
     out += _repo_issues(spec, config)
     seen_values = {(i.node, (i.action or {}).get("field")) for i in out if i.kind == "value"}
     out += [

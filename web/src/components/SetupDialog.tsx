@@ -6,6 +6,7 @@
 // skipped, and Settings > General opens it again (OPEN_SETUP_EVENT).
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
+import { SETTINGS_CHANGED_EVENT } from "../lib/ai";
 import { modelGroups, sourceTitle } from "../lib/models";
 import { OPEN_SETUP_EVENT, connected, defaultChoice, needsChoice, type SetupStep } from "../lib/setup";
 import { findStarter, suggestName, takenNames } from "../lib/templates";
@@ -13,6 +14,24 @@ import type { Settings as SettingsData, SetupStatus } from "../types";
 import { AddModelsFlow } from "./settings/AddModelsDialog";
 
 const STARTER = "summarize-and-approve";
+const SKIPPED = "agentline:setup-skipped";
+
+/** Skipped in this window: a reload while looking around doesn't ask again. The pages still say
+ * "Needs an AI provider", and a new window asks. */
+function skippedHere(): boolean {
+  try {
+    return sessionStorage.getItem(SKIPPED) !== null;
+  } catch {
+    return false;
+  }
+}
+function rememberSkip(): void {
+  try {
+    sessionStorage.setItem(SKIPPED, "1");
+  } catch {
+    // private window: it asks again after a reload
+  }
+}
 
 export function SetupDialog({ onDone }: { onDone: () => void }) {
   const [status, setStatus] = useState<SetupStatus | null>(null);
@@ -21,6 +40,7 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsData | null>(null);
+  const [returning, setReturning] = useState(false); // opened by something that waits for it
   const [flow, setFlow] = useState(0); // bumped to start Add models over
   const modal = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -32,7 +52,7 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
       .setup()
       .then((s) => {
         setStatus(s);
-        if (force || s.needs_setup) {
+        if (force || (s.needs_setup && !skippedHere())) {
           setStep("connect");
           setOpen(true);
         }
@@ -40,7 +60,11 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
       .catch(() => setStatus(null)); // an older engine: no popup
   useEffect(() => {
     void load(false);
-    const again = () => void load(true);
+    const again = (e: Event) => {
+      setReturning(!!(e as CustomEvent<{ returning?: boolean } | null>).detail?.returning);
+      setFlow((n) => n + 1);
+      void load(true);
+    };
     window.addEventListener(OPEN_SETUP_EVENT, again);
     return () => window.removeEventListener(OPEN_SETUP_EVENT, again);
   }, []);
@@ -79,20 +103,28 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
       setStatus(saved);
       onDone();
     }
+    if (returning) {
+      setOpen(false);
+      window.dispatchEvent(new Event(SETTINGS_CHANGED_EVENT));
+      return;
+    }
     setStep("done");
   };
 
   /** A provider connected or its models added: refresh, and move on once an AI tool can run. */
-  const changed = async (advance: boolean) => {
+  const changed = async (advance: boolean): Promise<boolean> => {
     void reloadSettings();
     const s = await run("sources", () => api.setup());
-    if (!s) return;
+    if (!s) return false;
     setStatus(s);
-    if (advance && defaultChoice(s)) await finish(s);
+    if (!advance || !defaultChoice(s)) return false;
+    await finish(s);
+    return true;
   };
 
   const skipAll = async () => {
     await run("dismiss", () => api.setupDismiss());
+    rememberSkip();
     setOpen(false);
   };
 
@@ -135,6 +167,7 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
                       void changed(true);
                     }}
                     onReload={() => void changed(false)}
+                    onConnected={() => changed(true)}
                     onClose={() => setFlow((n) => n + 1)}
                   />
                 </div>
@@ -162,7 +195,7 @@ export function SetupDialog({ onDone }: { onDone: () => void }) {
           {step === "connect" ? (
             <>
               <button type="button" disabled={busy !== null} onClick={() => void skipAll()}>
-                {status.ready && !status.needs_setup ? "Close" : "Skip for now"}
+                {(status.ready && !status.needs_setup) || returning ? "Close" : "Skip for now"}
               </button>
               <span className="grow" />
               {connected(status) && choice && (

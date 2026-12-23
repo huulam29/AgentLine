@@ -24,6 +24,7 @@ import urllib.request
 from typing import Any
 
 from agentline.errors import BudgetExceeded, PermanentError
+from agentline.modelerrors import out_of_credit
 from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.anthropic import AnthropicRunner, price_for
@@ -131,6 +132,8 @@ def post_json(
     except urllib.error.HTTPError as e:
         detail = e.read().decode(errors="replace")[:500]
         msg = f"model API {e.code} at {url}: {detail}"
+        if out_of_credit(e.code, detail):  # trying again changes nothing
+            raise PermanentError(msg) from None
         if e.code in (408, 409, 429) or e.code >= 500:
             raise RunnerError(msg) from None  # retryable (rate limits on free models too)
         raise PermanentError(msg) from None

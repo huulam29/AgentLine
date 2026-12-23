@@ -55,7 +55,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-from agentline import paths
+from agentline import modelerrors, paths
 from agentline.errors import ValidationError
 
 log = logging.getLogger("agentline.triage")
@@ -125,8 +125,9 @@ def _key_place(name: str) -> str:
 
 
 def classify_locally(error: str) -> dict[str, str] | None:
-    """{verdict, summary, reasoning, fix} for a failure whose cause is plain from its error
-    text (a setting to set or fix), else None (the Chat's model triages it)."""
+    """{verdict, summary, reasoning, fix, link?, link_label?, provider?} for a failure whose cause
+    is plain from its error text (a setting to set or fix), else None (the Chat's model
+    triages it)."""
     text = " ".join((error or "").split())
     if not text:
         return None
@@ -141,13 +142,8 @@ def classify_locally(error: str) -> dict[str, str] | None:
             "fix": fix,
         }
 
-    if m := re.search(r"(?:model|anthropic) API (401|403)\b", text):
-        return out(
-            "external",
-            f"The model provider refused the key (HTTP {m.group(1)}).",
-            "Check the key under Settings → Models (the source's menu, Change key): it may be"
-            " wrong, expired or out of credit. Then retry the step.",
-        )
+    if known := modelerrors.explain(text):
+        return {**known, **out("external", known["summary"], known["fix"]), "provider": "yes"}
     if m := re.search(rf"runner: ({_ENV_NAME}) is not set", text):
         return out(
             "external",
