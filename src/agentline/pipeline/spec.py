@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
 from agentline.errors import ValidationError
+from agentline.pipeline import yamlcache
 from agentline.registry import EffectPolicy, WorkspaceSpec
 
 NODE_TYPES = ("agent", "action", "router", "gate", "wait", "chat")
@@ -303,7 +303,7 @@ class _Parser:
 
     def parse(self) -> PipelineSpec:
         try:
-            data = YAML(typ="rt").load(self.source)
+            data = yamlcache.load(self.source)
         except YAMLError as e:
             mark = getattr(e, "problem_mark", None)
             pos = (mark.line, mark.column) if mark else None

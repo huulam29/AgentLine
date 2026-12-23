@@ -93,6 +93,7 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **Today** and **Pipelines** refresh about nine times faster when you have many pipelines.
 - Problems and messages in Telegram, Slack and Discord use the names you gave pipelines and steps.
 - **Read a web page** gives up in time on a site that answers very slowly.
 - A long answer with many spaces, empty lines or unclosed marks no longer freezes the page.
