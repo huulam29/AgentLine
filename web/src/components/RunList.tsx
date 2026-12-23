@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { pipelineTitle } from "../lib/approvals";
 import { dialogOpen, isTypingTarget } from "../lib/commands";
+import { openCompare } from "../lib/compare";
 import { onRunsChanged, runsChanged, toast } from "../lib/live";
 import {
   EMPTY,
@@ -30,6 +31,7 @@ import {
 import { formatTime, shownStatusOf } from "../lib/runs";
 import { statusWord } from "../lib/words";
 import type { RunRow } from "../types";
+import { CompareDialog } from "./CompareDialog";
 import { CollapseButton, SidePanel, panels } from "./Chrome";
 import { Icon, StatusIcon } from "./Icon";
 import { RenameForm } from "./RunRename";
@@ -109,6 +111,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [comparing, setComparing] = useState<RunRow | null>(null);
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
 
@@ -192,6 +195,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         })
       }
       onRename={(on) => setRenaming(on ? r.id : null)}
+      onCompare={() => setComparing(r)}
       onPin={() => void pin(r)}
       onArchive={() => void archive([r.id], !r.archived)}
     />
@@ -265,8 +269,20 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
           {picking && (
             <div className="run-picking" role="group" aria-label="Selected runs">
               <span className="small" aria-live="polite">
-                {picked.size ? `${picked.size} selected` : "Tick the runs to tidy up"}
+                {picked.size ? `${picked.size} selected` : "Tick two runs to compare, or any to archive"}
               </span>
+              <button
+                type="button"
+                disabled={picked.size !== 2}
+                title={picked.size === 2 ? undefined : "Tick two runs"}
+                onClick={() => {
+                  const [a, b] = [...picked];
+                  stopPicking();
+                  openCompare(a, b);
+                }}
+              >
+                Compare
+              </button>
               <button
                 type="button"
                 disabled={!picked.size || busy}
@@ -324,6 +340,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
           {loadingMore ? "Loading…" : "Show more"}
         </button>
       )}
+      {comparing && <CompareDialog run={comparing} onClose={() => setComparing(null)} />}
     </SidePanel>
   );
 }
@@ -337,6 +354,7 @@ function Row({
   onOpen,
   onPick,
   onRename,
+  onCompare,
   onPin,
   onArchive,
 }: {
@@ -349,6 +367,7 @@ function Row({
   onOpen: () => void;
   onPick: () => void;
   onRename: (on: boolean) => void;
+  onCompare: () => void;
   onPin: () => void;
   onArchive: () => void;
 }) {
@@ -371,9 +390,9 @@ function Row({
   );
   if (picked !== null)
     return (
-      <label className={`run-row picking ${picked ? "on" : ""}`} title={problem ?? undefined}>
+      <label className={`run-row picking ${picked ? "on" : ""}`}>
         <span className="run-open">
-          <input type="checkbox" checked={picked} disabled={problem !== null} onChange={onPick} />
+          <input type="checkbox" checked={picked} onChange={onPick} />
           {words}
         </span>
       </label>
@@ -384,17 +403,18 @@ function Row({
         <StatusIcon s={status} />
         {words}
       </button>
-      <RunMenu r={r} title={title} problem={problem} onRename={() => onRename(true)} onPin={onPin} onArchive={onArchive} />
+      <RunMenu r={r} title={title} problem={problem} onRename={() => onRename(true)} onCompare={onCompare} onPin={onPin} onArchive={onArchive} />
     </div>
   );
 }
 
-/** Rename, pin and archive for one run: the row's "…" menu, also in the run header. */
+/** Rename, compare, pin and archive for one run: the row's "…" menu, also in the run header. */
 export function RunMenu({
   r,
   title,
   problem,
   onRename,
+  onCompare,
   onPin,
   onArchive,
 }: {
@@ -402,6 +422,7 @@ export function RunMenu({
   title: string;
   problem: string | null;
   onRename: () => void;
+  onCompare: () => void;
   onPin: () => void;
   onArchive: () => void;
 }) {
@@ -445,8 +466,8 @@ export function RunMenu({
         className="icon-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Rename, pin or archive ${title}`}
-        title="Rename, pin or archive"
+        aria-label={`Rename, compare, pin or archive ${title}`}
+        title="Rename, compare, pin or archive"
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="more" />
@@ -455,6 +476,9 @@ export function RunMenu({
         <span className="run-menu-list" role="menu" aria-label={title}>
           <button type="button" role="menuitem" onClick={pick(onRename)}>
             <Icon name="edit" /> Rename
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onCompare)}>
+            <Icon name="compare" /> Compare with…
           </button>
           {!r.archived && (
             <button type="button" role="menuitem" onClick={pick(onPin)}>

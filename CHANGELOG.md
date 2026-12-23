@@ -8,6 +8,12 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **The result comes first.** A run's page now opens on what you need: the result of a finished run,
+  what to approve, what went wrong, or which step is working and for how long. The steps are a plain
+  list below, with the graph one click away. It reads the same on a phone.
+- **Compare two runs** side by side: one sentence on what differs, the changed words underlined, time,
+  cost, model and rating, and what changed in the pipeline between them.
+- **Print or save as PDF** for a result.
 - **Today, a first page that says what needs you**: approvals, stopped runs and problems on top, then
   what is in progress, what finished lately, what is planned next, and your pipelines to run.
 - **Edit a pipeline as a list of steps.** The editor opens simple pipelines on a new **Steps** tab:

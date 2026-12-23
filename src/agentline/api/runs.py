@@ -23,6 +23,8 @@ Routes (under `/api`):
                               issues, setup}}` when this computer isn't set up for it (preflight)
 - `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
                               plus `feedback` (agentline.tryagain); 409 like `POST /runs`
+- `GET /runs/{id}/compare-with`  `{suggested}`: the run to compare it with, a list row plus
+                              `why` (`tried-again` | `previous`), or null
 - `GET /runs/{id}/messages?after=`  the conversation with the chat start node + `thinking`
 - `POST /runs/{id}/messages`  `{text}`; `POST /runs/{id}/messages/{mid}/apply` `{index,
                               dismiss?}` confirms (or dismisses) a proposed action
@@ -427,6 +429,15 @@ def create_runs_router(
             raise HTTPException(409, e.body()) from None
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+
+    @router.get("/runs/{run_id}/compare-with")
+    def compare_with(run_id: str) -> dict[str, Any]:
+        from agentline import tryagain
+
+        try:
+            return {"suggested": tryagain.compare_with(app, run_id)}
+        except ValidationError as e:
+            raise HTTPException(404, str(e)) from None
 
     def _label(tx: Any, run_id: str) -> dict[str, Any]:
         """What a run is called: its pipeline, title and number."""

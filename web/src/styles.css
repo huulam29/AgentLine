@@ -245,7 +245,12 @@ a.button-link {
   font-size: var(--fs-base);
   transition: background var(--dur-fast);
 }
-a.button-link:hover {
+a.button-link.primary {
+  background: var(--accent-action);
+  border-color: var(--accent-action);
+  color: var(--accent-on-action);
+}
+a.button-link:not(.primary):hover {
   background: color-mix(in srgb, var(--accent-action) 12%, transparent);
 }
 .icon-btn {

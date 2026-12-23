@@ -22,6 +22,7 @@ from typing import Any
 from agentline.errors import ValidationError
 
 FEEDBACK_FIELD = "feedback"
+LOOK_BACK = 50  # runs searched for the one a run was tried again from
 
 
 def rejection(app: Any, run_id: str) -> dict[str, Any]:
@@ -79,3 +80,38 @@ def try_again(app: Any, run_id: str, feedback: str | None = None) -> dict[str, A
     payload = payload_with_feedback(run.payload, text)
     sub = preflight.submit_sync(app, run.flow, payload)
     return {"run_id": sub.run_id, "previous_run": run_id, "pipeline": run.flow, "feedback": text}
+
+
+def _is_try_of(payload: dict[str, Any], earlier: Any) -> bool:
+    """`payload` is `earlier` plus newer feedback (what `payload_with_feedback` makes)."""
+    if not isinstance(earlier, dict):
+        return False
+    new, old = dict(payload), dict(earlier)
+    said = str(new.pop(FEEDBACK_FIELD, "") or "")
+    before = str(old.pop(FEEDBACK_FIELD, "") or "").strip()
+    return new == old and said != before and (not before or said.startswith(f"{before}\n\nThen: "))
+
+
+def compare_with(app: Any, run_id: str) -> dict[str, Any] | None:
+    """The run worth comparing this one with, as a run list row plus `why`: `tried-again` (this run
+    is a second try of that one) or `previous` (the run before it of the same pipeline). None when
+    there is no earlier run. Nothing records what a run was tried again from, so it is found by its
+    input among the last `LOOK_BACK` runs before it."""
+    from agentline import runtitles
+
+    with app.ledger.read() as tx:
+        run = tx.get_run(run_id)
+        if run is None:
+            raise ValidationError(f"no run {run_id}")
+        before = (run.created_at, run.id)
+        rows = tx.search_runs(flow=run.flow, archived=None, before=before, limit=LOOK_BACK)
+        if not rows:
+            return None
+        hit, why = rows[0], "previous"
+        if isinstance(run.payload, dict) and run.payload.get(FEEDBACK_FIELD):
+            for row in rows:
+                earlier = tx.get_run(row.id)
+                if earlier is not None and _is_try_of(run.payload, earlier.payload):
+                    hit, why = row, "tried-again"
+                    break
+        return {**runtitles.row_dict(app, tx, hit), "why": why}

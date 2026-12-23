@@ -3,6 +3,8 @@
 GET  /history?name=          commits that touched the pipeline, newest first
 GET  /history/show?name=&commit=   `{source, files}`: the pipeline file at that commit, and its
                              other text files that differ from now: `{path: {then, now}}`
+GET  /history/compare?name=&a=&b=  `{files: [{path, a, b}]}`: the texts that differ between two
+                             versions (null: not there in that version)
 POST /history/restore {name, commit}   write that version back (itself a new commit)
 
 A pipeline in its own folder (`<name>/pipeline.yaml`) comes with the folder's other text files
@@ -70,6 +72,26 @@ def create_history_router(files: Any) -> APIRouter:
         if text is None:
             raise HTTPException(404, "no such version")
         return {"commit": commit, "source": text, "files": others(name, commit)}
+
+    @router.get("/history/compare")
+    def compare(name: str, a: str, b: str) -> dict[str, Any]:
+        own, path = folder(name), rel(name)
+        sides = []
+        for commit in (a, b):
+            source = history.show(files.root, commit, path)
+            if source is None:
+                raise HTTPException(404, "no such version")
+            texts = history.files_at(files.root, commit, own) if own else {}
+            sides.append({**texts, path.rsplit("/", 1)[-1]: source})
+        then, later = sides
+        paths = sorted({*then, *later}, key=lambda p: (p != path.rsplit("/", 1)[-1], p))
+        return {
+            "files": [
+                {"path": p, "a": then.get(p), "b": later.get(p)}
+                for p in paths
+                if then.get(p) != later.get(p)
+            ]
+        }
 
     @router.post("/history/restore")
     def restore(body: RestoreBody) -> dict[str, Any]:

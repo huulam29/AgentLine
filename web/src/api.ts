@@ -441,6 +441,9 @@ export const api = {
   archiveRuns: (runs: string[], archived: boolean) =>
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
+  /** The run worth comparing this one with: what it was tried again from, else the one before. */
+  compareWith: (id: string) =>
+    call<{ suggested: (RunRow & { why: "tried-again" | "previous" }) | null }>("GET", `/runs/${encodeURIComponent(id)}/compare-with`),
   journal: (id: string, node?: string) =>
     call<{ journal: JournalEntry[] }>(
       "GET",
@@ -643,6 +646,12 @@ export const api = {
     call<{ source: string; files?: Record<string, { then: string; now: string | null }> }>(
       "GET",
       `/history/show?name=${encodeURIComponent(name)}&commit=${encodeURIComponent(commit)}`,
+    ),
+  /** The files that differ between two saved versions. */
+  historyCompare: (name: string, a: string, b: string) =>
+    call<{ files: { path: string; a: string | null; b: string | null }[] }>(
+      "GET",
+      `/history/compare?name=${encodeURIComponent(name)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
     ),
   historyRestore: (name: string, commit: string) =>
     call<{ source: string }>("POST", "/history/restore", { name, commit }),

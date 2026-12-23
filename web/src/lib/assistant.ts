@@ -89,6 +89,7 @@ export type MoreAction = (
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
+  | { type: "compare_runs"; runs: [string, string] }
   | { type: "find_runs"; search?: string; pipeline?: string; show?: string }
   | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string }
   | { type: "issue"; number: number; status?: string | null; note?: string }
@@ -261,6 +262,8 @@ export function actionTitle(a: AssistantAction): string {
       if (a.archived !== undefined) return a.archived ? `Archive ${what}` : `Bring back ${what} from the archive`;
       return `${a.pinned ? "Pin" : "Unpin"} ${what}`;
     }
+    case "compare_runs":
+      return "Compare two runs";
     case "find_runs":
       return a.search ? `Show runs about "${a.search}"` : "Show these runs";
     case "gate":
@@ -534,6 +537,7 @@ export interface ApplyDeps {
   editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
   archiveRuns(ids: string[], archived: boolean): Promise<{ changed: string[]; skipped: { id: string; reason: string }[] }>;
   openRuns(filter: RunFilter): void;
+  openCompare(a: string, b: string): void;
   approve(run: string, node: string, comment: string): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
   updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
@@ -796,6 +800,9 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
         result: skipped.length ? `Done, except ${skipped.length}: ${skipped[0].reason}` : "Done",
       };
     }
+    case "compare_runs":
+      deps.openCompare(a.runs[0], a.runs[1]);
+      return { result: "Opened the comparison" };
     case "find_runs":
       deps.openRuns({ q: a.search ?? "", show: a.show ?? "", pipeline: a.pipeline ?? "" });
       return { result: "Opened the Runs list" };

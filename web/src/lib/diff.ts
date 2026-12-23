@@ -1,12 +1,21 @@
-// A small line diff (LCS) for the History and assistant "Show changes" views.
+// A small diff (LCS): of lines for the History and assistant "Show changes" views, and of any list
+// (words, for Compare: lib/compare.ts).
 
 export type DiffLine = { op: " " | "+" | "-"; text: string };
 
 const MAX_CELLS = 4_000_000; // beyond this (2000 x 2000 lines), a plain replace is shown
 
-export function lineDiff(before: string, after: string): DiffLine[] {
-  const a = before.split("\n");
-  const b = after.split("\n");
+export interface DiffItem {
+  op: " " | "+" | "-";
+  /** where it is in `a` (kept or removed) */
+  a?: number;
+  /** where it is in `b` (kept or added) */
+  b?: number;
+}
+
+/** The shortest way from list `a` to list `b` (LCS): each item kept, removed or added. Null when
+ * the changed middle is larger than `maxCells` (its length in `a` times its length in `b`). */
+export function listDiff(a: string[], b: string[], maxCells = MAX_CELLS): DiffItem[] | null {
   // trim the common head and tail first: most edits are small
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
@@ -16,42 +25,37 @@ export function lineDiff(before: string, after: string): DiffLine[] {
     endA--;
     endB--;
   }
-  const head: DiffLine[] = a.slice(0, start).map((text) => ({ op: " ", text }));
-  const tail: DiffLine[] = a.slice(endA).map((text) => ({ op: " ", text }));
-  const x = a.slice(start, endA);
-  const y = b.slice(start, endB);
-  if (x.length * y.length > MAX_CELLS) {
-    return [
-      ...head,
-      ...x.map((text) => ({ op: "-" as const, text })),
-      ...y.map((text) => ({ op: "+" as const, text })),
-      ...tail,
-    ];
-  }
-  // lcs[i][j] = LCS length of x[i:] and y[j:]
-  const lcs: number[][] = Array.from({ length: x.length + 1 }, () => new Array<number>(y.length + 1).fill(0));
-  for (let i = x.length - 1; i >= 0; i--) {
-    for (let j = y.length - 1; j >= 0; j--) {
-      lcs[i][j] = x[i] === y[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  const n = endA - start;
+  const m = endB - start;
+  if (n * m > maxCells) return null;
+  // lcs[i * w + j] = LCS length of a[start+i:endA] and b[start+j:endB]
+  const w = m + 1;
+  const lcs = new Uint32Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i * w + j] =
+        a[start + i] === b[start + j] ? lcs[(i + 1) * w + j + 1] + 1 : Math.max(lcs[(i + 1) * w + j], lcs[i * w + j + 1]);
     }
   }
-  const mid: DiffLine[] = [];
+  const out: DiffItem[] = [];
+  for (let k = 0; k < start; k++) out.push({ op: " ", a: k, b: k });
   let i = 0;
   let j = 0;
-  while (i < x.length && j < y.length) {
-    if (x[i] === y[j]) {
-      mid.push({ op: " ", text: x[i] });
-      i++;
-      j++;
-    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      mid.push({ op: "-", text: x[i++] });
-    } else {
-      mid.push({ op: "+", text: y[j++] });
-    }
+  while (i < n || j < m) {
+    if (i < n && j < m && a[start + i] === b[start + j]) out.push({ op: " ", a: start + i++, b: start + j++ });
+    else if (j >= m || (i < n && lcs[(i + 1) * w + j] >= lcs[i * w + j + 1])) out.push({ op: "-", a: start + i++ });
+    else out.push({ op: "+", b: start + j++ });
   }
-  while (i < x.length) mid.push({ op: "-", text: x[i++] });
-  while (j < y.length) mid.push({ op: "+", text: y[j++] });
-  return [...head, ...mid, ...tail];
+  for (let k = 0; endA + k < a.length; k++) out.push({ op: " ", a: endA + k, b: endB + k });
+  return out;
+}
+
+export function lineDiff(before: string, after: string): DiffLine[] {
+  const a = before.split("\n");
+  const b = after.split("\n");
+  const items = listDiff(a, b);
+  if (items) return items.map((x) => ({ op: x.op, text: x.a !== undefined ? a[x.a] : b[x.b!] }));
+  return [...a.map((text) => ({ op: "-" as const, text })), ...b.map((text) => ({ op: "+" as const, text }))];
 }
 
 /** Changed lines with `context` unchanged lines around them; gaps become null. */

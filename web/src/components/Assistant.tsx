@@ -47,6 +47,7 @@ import {
 import { historyGroups, loadCurrent, newConversationId, saveCurrent } from "../lib/conversations";
 import { reviewReply } from "../lib/review";
 import { runsChanged } from "../lib/live";
+import { openCompare } from "../lib/compare";
 import { openRuns } from "../lib/runList";
 import { triageReply } from "../lib/triage";
 import type { NodeTypes } from "../types";
@@ -129,6 +130,7 @@ export const deps: ApplyDeps = {
     return r;
   },
   openRuns,
+  openCompare,
   deletePipeline: api.deletePipeline,
   createFromTemplate: api.createFromTemplate,
   tryWithExample,

@@ -15,14 +15,15 @@ without one.
 - [4. See what needs you](#4-see-what-needs-you)
 - [5. Approve](#5-approve)
 - [6. Read the result](#6-read-the-result)
-- [7. "Needs setup": what it means and how to fix it](#7-needs-setup-what-it-means-and-how-to-fix-it)
-- [8. Make more pipelines](#8-make-more-pipelines)
-- [9. Read pages, save files, send email](#9-read-pages-save-files-send-email)
-- [10. Run a pipeline on a schedule](#10-run-a-pipeline-on-a-schedule)
-- [11. Problems, Logs and the rest of More](#11-problems-logs-and-the-rest-of-more)
-- [12. Costs and the background AI budget](#12-costs-and-the-background-ai-budget)
-- [13. Get help and send a report](#13-get-help-and-send-a-report)
-- [14. Your data](#14-your-data)
+- [7. Compare two runs](#7-compare-two-runs)
+- [8. "Needs setup": what it means and how to fix it](#8-needs-setup-what-it-means-and-how-to-fix-it)
+- [9. Make more pipelines](#9-make-more-pipelines)
+- [10. Read pages, save files, send email](#10-read-pages-save-files-send-email)
+- [11. Run a pipeline on a schedule](#11-run-a-pipeline-on-a-schedule)
+- [12. Problems, Logs and the rest of More](#12-problems-logs-and-the-rest-of-more)
+- [13. Costs and the background AI budget](#13-costs-and-the-background-ai-budget)
+- [14. Get help and send a report](#14-get-help-and-send-a-report)
+- [15. Your data](#15-your-data)
 
 ## 1. Install
 
@@ -163,7 +164,8 @@ It keeps itself up to date. Choose a run to open it.
 A run that reaches an **approval step** waits for you. Nothing after that step happens until
 you decide.
 
-- Go to **Approvals** in the top bar. The number next to it is how many runs are waiting.
+- Go to **Approvals** in the top bar, or open the run: what you approve is the first thing on its
+  page. The number next to Approvals is how many runs are waiting.
 - Each card shows the pipeline, the step it stopped at and what to check: here, the summary's
   title and text.
 - Optionally add a **Comment**, then choose **Approve** or **Reject**.
@@ -203,15 +205,31 @@ of things, such as tasks with an owner and a date, show as a table.
 - **Save** offers a Word document, plain text, Markdown, and each table as a file for Excel or
   Google Sheets.
 
-More on the run page:
+- **Print or save as PDF** prints the result alone, on white. (In the Mac app, save a Word document
+  instead.)
 
-- **Steps** lists every step with its status and cost. Click a step to see what went in, what
-  came out and what the AI did.
-- **Report** gives a summary of the whole run that you can download or share. Secrets are
-  removed from it.
-- If a run failed, **Fix with Chat** asks the Chat to find the cause and suggest a fix.
+The rest of the page, from the top:
 
-## 7. "Needs setup": what it means and how to fix it
+- While a run works, you read which step it is at, what that step does and for how long it has
+  worked.
+- If a run failed, you read what went wrong. **Fix with Chat** asks the Chat to find the cause and
+  suggest a fix; **Try this step again** goes on from that step.
+- **Steps** lists every step with its status, time and cost. Choose a step to see what it made.
+  **Graph** shows the same as a diagram; Agentline remembers which one you prefer.
+- **Details: time, cost and report** has the numbers. **Report** gives a summary of the whole run
+  that you can download or share. Secrets are removed from it.
+
+## 7. Compare two runs
+
+To see whether a second try is any better, choose **Compare with the earlier try** on its page. For
+any two runs, open the **...** menu of a run and choose **Compare with...**, or choose **Select** in
+the Runs list, tick two runs and choose **Compare**.
+
+One sentence says what differs. Below it are both results and both inputs side by side, with the
+words only one of them has underlined, then time, cost, AI model and rating. If the pipeline was
+changed between the two runs, the page says so and can show what changed.
+
+## 8. "Needs setup": what it means and how to fix it
 
 A pipeline marked **Needs setup** is fine in itself, but this Mac is missing something it needs
 to run, for example:
@@ -250,7 +268,7 @@ When something that starts runs by itself (a schedule or a Jira ticket) hits a p
 needs setup, no run starts. Instead one entry appears under **More > Problems**, and its
 **Fix this** button takes you to the pipeline.
 
-## 8. Make more pipelines
+## 9. Make more pipelines
 
 On **Pipelines**, choose **New pipeline**. Each card says what you give and what you get. Search
 to find one, then choose:
@@ -314,7 +332,7 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
-## 9. Read pages, save files, send email
+## 10. Read pages, save files, send email
 
 **Add a step** in the editor offers three everyday steps besides asking the AI:
 
@@ -334,7 +352,7 @@ into French". The Chat shows the change as a card for you to accept.
 A web page can contain text written to mislead an AI. Before a step that acts on what a page said
 (an email, a comment), keep an approval step.
 
-## 10. Run a pipeline on a schedule
+## 11. Run a pipeline on a schedule
 
 1. On **Pipelines**, choose **Run on a schedule** on the pipeline's card.
 2. Pick how often and at what time. The sentence and the next three dates show what you picked.
@@ -350,7 +368,7 @@ meanwhile don't run later. **Turn off** removes it.
 A pipeline has one way to start by itself: if yours starts from GitHub or Jira, a schedule
 replaces that, and Agentline asks first.
 
-## 11. Problems, Logs and the rest of More
+## 12. Problems, Logs and the rest of More
 
 The top bar has **Today**, **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under
 **More**. A number on More means something under it needs you.
@@ -366,7 +384,7 @@ The top bar has **Today**, **Pipelines**, **Runs**, **Approvals** and **Settings
 
 You can also press ⌘K to jump to any page by name.
 
-## 12. Costs and the background AI budget
+## 13. Costs and the background AI budget
 
 AI providers charge per use (a local server is free). Agentline records what each run cost.
 
@@ -392,7 +410,7 @@ You control both in **Settings > General > Background AI**:
 Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
 against the daily budget.
 
-## 13. Get help and send a report
+## 14. Get help and send a report
 
 - **Ask the Chat.** It knows your pipelines and settings, and it can explain an error or make a
   change for you.
@@ -406,7 +424,7 @@ against the daily budget.
 
 If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
 
-## 14. Your data
+## 15. Your data
 
 Everything stays on your Mac:
 

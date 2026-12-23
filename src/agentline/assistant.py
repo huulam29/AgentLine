@@ -83,6 +83,7 @@ ACTION_TYPES = (
     "retry",
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
     "run_edit",  # name, pin or archive runs (Runs list)
+    "compare_runs",  # two runs side by side (Runs > Compare)
     "find_runs",  # open the Runs list with a search and filters
     "gate",
     # problems and costs
@@ -302,6 +303,7 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "find_runs", "search": "<words in the title, input or result>", "pipeline":
      "<LOADED pipeline name, optional>", "show": "going" | "waiting" | "done" | "failed" |
      "rejected" | "cancelled" | "archived" (optional)},
+    {"type": "compare_runs", "runs": ["<run id>", "<run id>"]} (opens them side by side),
     {"type": "gate", "run": "<run id>", "node": "<gate node>", "decision": "approve" | "reject",
      "comment": "..."},
     {"type": "issue", "number": 3, "status": "open" | "in_progress" | "fixed" | "wont_fix",
@@ -1368,6 +1370,12 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if a.get("archived") and going:
             return [f"only ended runs can be archived; still open: {', '.join(going)}"]
         return []
+    if kind == "compare_runs":
+        runs = a.get("runs")
+        if not isinstance(runs, list) or len(runs) != 2 or runs[0] == runs[1]:
+            return ["runs must be the ids of two runs"]
+        bad = [r for r in runs if not (isinstance(r, str) and _RUN.match(r))]
+        return [f"bad run id {bad[0]!r}"] if bad else []
     if kind == "find_runs":
         if a.get("show") and a["show"] not in FIND_SHOW:
             return [f"show must be one of {', '.join(FIND_SHOW)}"]
@@ -1636,6 +1644,7 @@ def title(a: dict[str, Any]) -> str:
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
         "try_again": f"try run {a.get('run')} again with feedback",
         "run_edit": f"name, pin or archive {len(a.get('runs') or [])} run(s)",
+        "compare_runs": "compare two runs",
         "find_runs": f"show runs matching {a.get('search') or a.get('show') or 'a filter'}",
         "gate": f"{a.get('decision')} {a.get('node')} in run {a.get('run')}",
         "issue": f"update issue #{a.get('number')}",
