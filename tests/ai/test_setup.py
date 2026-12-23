@@ -72,10 +72,20 @@ def test_nothing_works_then_a_key_makes_it_ready(
     assert c.get("/api/setup").json()["needs_setup"]
 
 
-def test_claude_cli_counts_and_dismiss(c: TestClient, tmp_path: Path) -> None:
+def test_claude_code_counts_once_signed_in_and_dismiss(
+    c: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import readiness
+
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake_bin(bin_dir, "claude")
+    s = c.get("/api/setup").json()  # installed, signed out: nothing would run
+    assert not s["ready"] and s["needs_setup"]
+    assert "signed out" in next(x for x in s["sources"] if x["id"] == "claude")["hint"]
+    monkeypatch.setattr(
+        readiness, "claude_login", lambda cfg=None, fresh=False: {"cli": "x", "logged_in": True}
+    )
     s = c.get("/api/setup").json()
     assert s["ready"] and s["assistant"] == {"harness": "claude-code", "model": None}
     assert next(x for x in s["sources"] if x["id"] == "claude")["available"]
