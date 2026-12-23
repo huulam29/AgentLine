@@ -32,7 +32,7 @@ const CHOICES: Choice[] = [
   { id: "anthropic", title: "Anthropic API", hint: "Claude models, billed per token.", provider: "anthropic", preset: "Anthropic API key", kind: "key" },
   { id: "openai", title: "OpenAI", hint: "GPT models, billed per token.", provider: "openai", preset: "OpenAI", kind: "key" },
   { id: "claude", title: "Claude subscription", hint: "Your Pro/Max login, used through Claude Code.", provider: "claude", preset: "Claude subscription", kind: "login" },
-  { id: "ollama", title: "Local server", hint: "Ollama or another server on this computer. No key.", provider: "ollama", preset: "Ollama", kind: "url" },
+  { id: "ollama", title: "Local server", hint: "Ollama or another AI program on this computer. Free, no key; slower.", provider: "ollama", preset: "Ollama", kind: "url" },
   { id: "custom", title: "Custom endpoint", hint: "Any OpenAI-compatible URL: a private server, a gateway.", kind: "custom" },
 ];
 
@@ -204,10 +204,18 @@ export function AddModelsFlow({
         {step === "models" && choice?.provider && (
           <>
             <H id="add-models-title">Choose models from {provider ? sourceTitle(provider) : choice.title}</H>
-            {tested ? (
+            {tested && !tested.models.length ? (
+              <>
+                <p>It answers, but it has no models yet.</p>
+                {choice.id === "ollama" ? <GetOllamaModel /> : <p className="help">Add a model there, then check again.</p>}
+                <button type="button" className="primary" disabled={busy} onClick={() => void test(choice.provider ?? "")}>
+                  {busy ? "Checking…" : "Check again"}
+                </button>
+              </>
+            ) : tested ? (
               <>
                 <p className="help ok">
-                  Connected: {tested.count ?? tested.models.length} models
+                  Connected: {tested.models.length === 1 ? "one model" : `${tested.count ?? tested.models.length} models`}
                   {tested.models.some((m) => m.free) ? `, ${tested.models.filter((m) => m.free).length} free` : ""}.
                 </p>
                 <ModelCheckList
@@ -242,6 +250,19 @@ export function AddModelsFlow({
           )}
         </div>
     </>
+  );
+}
+
+/** The part of the Ollama steps that is also shown when it runs without a model. */
+function GetOllamaModel() {
+  return (
+    <p className="help">
+      Get a model: choose one in Ollama&apos;s window and send it a message, or type{" "}
+      <code>ollama pull llama3.2</code> in Terminal. A model is a download of a few GB.{" "}
+      <a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">
+        See all models
+      </a>
+    </p>
   );
 }
 
@@ -413,8 +434,29 @@ function ConnectStep({
           <input type="text" value={name} placeholder="homelab" autoFocus onChange={(e) => setName(e.target.value)} />
         </label>
       )}
+      {choice.id === "ollama" && (
+        <>
+          <ol className="key-steps">
+            <li>
+              Get Ollama at{" "}
+              <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">
+                ollama.com/download
+              </a>{" "}
+              and open it.
+            </li>
+            <li>
+              <GetOllamaModel />
+            </li>
+            <li>Press {next} here.</li>
+          </ol>
+          <p className="help">
+            Your text stays on this computer. For long texts, make the context length larger in Ollama&apos;s settings: it
+            reads only the first few pages otherwise.
+          </p>
+        </>
+      )}
       <label className="field">
-        <span className="field-name">Server URL (OpenAI-compatible)</span>
+        <span className="field-name">{choice.id === "ollama" ? "Address (leave it as it is for Ollama)" : "Server URL (OpenAI-compatible)"}</span>
         <input type="url" value={url} placeholder="http://localhost:11434/v1" onChange={(e) => setUrl(e.target.value)} />
       </label>
       {choice.kind === "custom" && (

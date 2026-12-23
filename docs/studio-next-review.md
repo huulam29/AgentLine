@@ -29,13 +29,14 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-108.md` (there is no 91); specs 013-030.
+Phase notes: `docs/phase-81.md` to `docs/phase-109.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
 - **The version is still 1.0.0** although the data format is newer (schema 5): raise it before a release.
 - **No real AI model ran.** The prompts of the new templates, and how well a model keeps the rest of a
   text when asked for changes, are tried only against stand-ins.
+- Ollama was tried with a stand-in only: its setup, the wait for a slow model, and the check for texts it cut.
 - Email was tested against a test mail server only; no real account.
 - Exported Word files were opened with macOS `textutil`, not with Word or Google Docs.
 - The Mac app was built from this branch in a scratch folder: its engine serves the studio and reads a

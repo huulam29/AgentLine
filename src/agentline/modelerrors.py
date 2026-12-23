@@ -35,6 +35,7 @@ def for_chat(error: str, base_url: str = "") -> str | None:
     if known is None:
         return None
     fix = known["fix"].replace("try the step again", "send your message again")
+    fix = fix.replace("another model for this step", "another model at the top of the Chat")
     if "Choose another model" in fix:
         fix = "It may have been retired. Choose another model at the top of the Chat."
     return f"{known['summary'].replace('this step uses', 'the Chat uses')} {fix}"
@@ -43,6 +44,15 @@ def for_chat(error: str, base_url: str = "") -> str | None:
 def explain(error: str) -> dict[str, str] | None:
     """`{summary, fix, link?, link_label?}` for an error of the AI provider, else None."""
     text = " ".join((error or "").split())
+    if "read only a part of the text" in text:
+        return {
+            "summary": "The text is too long for the AI program on this computer: it read only a"
+            " part of it.",
+            "fix": "Make its context length larger (in Ollama: Settings, Context length), or"
+            " choose another model for this step. Then try the step again.",
+            "link": "https://docs.ollama.com/context-length",
+            "link_label": "How to do it in Ollama",
+        }
     m = _STATUS.search(text)
     low = text.lower()
     who, credit = "The AI provider", ""

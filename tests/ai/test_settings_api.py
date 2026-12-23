@@ -294,7 +294,7 @@ def test_provider_test_lists_free_models_last(
     assert [m["free"] for m in r["models"]] == [False, True, True]
     assert r["models"][0]["id"] == "openai/gpt-big"
     down = c.post("/api/providers/local/test").json()
-    assert not down["ok"] and "can't reach" in down["error"]
+    assert not down["ok"] and "isn't answering" in down["error"] and "urlopen" not in down["error"]
     assert down["problem"] == "unreachable"
 
 

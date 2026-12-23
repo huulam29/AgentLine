@@ -337,7 +337,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
   each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
 - **Studio for non-developers (branch `feature/studio-next`, 2026-12-23, built under the user's blanket
-  permission, for review)**: phases 81-108. `scripts/test_parallel.sh` runs the fast suite in shards
+  permission, for review)**: phases 81-109. `scripts/test_parallel.sh` runs the fast suite in shards
   (~40 s); `uv run python -m demo.studio` is a throwaway studio with stand-in AI (build `web/` first).
 - Phase 81 (run titles, search, tidy up, spec 013): ledger migration 3 `run_info` (`ledger/runinfo.py`:
   person's title / pin / archive, automatic title, search text; never writes `runs`, so `updated_at`
@@ -380,6 +380,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   holds a run's text goes into `forget_run` or `_drop_records` and into `tests/test_runforget.py`.
 - Phase 108 (spec 030): the same problem once: `issues.group_of`, `counts.problems` (use it for badges, not the number of
   issues), `same: true` closes every repeat; search on Pipelines above nine.
+- Phase 109: a model server of the user's own (`modeltimeout.is_own_server`): 600 s, and `runners/llm.was_cut` fails a step
+  (and the Chat) when it read only a part of the prompt. Not tried with the real Ollama.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
