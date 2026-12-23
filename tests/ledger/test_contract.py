@@ -18,6 +18,8 @@ from agentline.ids import content_hash
 from agentline.ledger.base import (
     Artifact,
     ArtifactLink,
+    Batch,
+    BatchRow,
     Effect,
     Execution,
     Job,
@@ -931,3 +933,99 @@ def test_jobs_dedupe_claim_order_and_lease(ledger: Ledger) -> None:
         assert done is not None and done.result == {"record": "t1"} and not done.interactive
         assert tx.prune_jobs(T0 + 100) == 2  # finished ones only
         assert sorted(j.id for j in tx.list_jobs()) == ["j2", "j4"]
+
+
+# -- lists (schema version 4) -------------------------------------------------------------------
+def _list(batch_id: str = "l1", key: str | None = None, at: float = T0, **kw: Any) -> Batch:
+    base: dict[str, Any] = dict(
+        id=batch_id, flow="f", title="Kundenbriefe ü", state="active", at_once=2,
+        created_by="ann", columns=["Name", "Größe"], shared={"tone": "Formal", "n": 3},
+        request_key=key, active_since=at, created_at=at, updated_at=at,
+    )  # fmt: skip
+    return Batch(**{**base, **kw})
+
+
+def _rows(batch_id: str = "l1", n: int = 3) -> list[BatchRow]:
+    return [
+        BatchRow(batch_id, i, "queued", cells=[f"n{i}", "=1+1"], payload={"name": f"n{i}"},
+                 queued_by="ann")
+        for i in range(1, n + 1)
+    ]  # fmt: skip
+
+
+def test_list_round_trip_and_request_key(ledger: Ledger) -> None:
+    b = _list(key="k1")
+    with ledger.tx() as tx:
+        assert tx.insert_batch(b, _rows())
+        assert not tx.insert_batch(_list("l2", key="k1"), _rows("l2"))  # a second click
+        assert tx.insert_batch(_list("l3", at=T0 + 1), _rows("l3", 1))
+    with ledger.read() as tx:
+        assert tx.get_batch("l1") == b and tx.get_batch_by_key("k1") == b
+        assert tx.get_batch("l2") is None and tx.get_batch_by_key("nope") is None
+        assert [x.id for x in tx.list_batches()] == ["l3", "l1"]
+        assert [x.id for x in tx.list_batches(limit=1)] == ["l3"]
+        assert [x.id for x in tx.due_batches()] == ["l1", "l3"]
+        first = tx.next_batch_row("l1")
+        assert first is not None and (first.idx, first.payload) == (1, {"name": "n1"})
+        assert [r.cells for r in tx.list_batch_rows("l1")][2] == ["n3", "=1+1"]
+
+
+def test_list_updates_are_guarded(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_batch(_list(), _rows(n=1))
+        assert tx.update_batch("l1", expect_state="active", state="paused", paused_because="budget")
+        assert not tx.update_batch("l1", expect_state="active", state="stopped")
+        assert tx.due_batches() == []
+        assert tx.update_batch_row("l1", 1, expect_state="queued", state="left-out", note="empty")
+        assert not tx.update_batch_row("l1", 1, expect_state="queued", state="started")
+        assert tx.next_batch_row("l1") is None
+        with pytest.raises(ValueError):
+            tx.update_batch("l1", nope=1)
+    with ledger.read() as tx:
+        got = tx.get_batch("l1")
+        assert got is not None and (got.state, got.paused_because) == ("paused", "budget")
+        assert got.updated_at > T0
+
+
+def test_list_rows_follow_their_runs(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_batch(_list(), _rows())
+        tx.insert_run(mk_run("r1", status="waiting"))
+        tx.insert_run(mk_run("r2", status="done", created_at=T0 + 1))
+        tx.insert_run(mk_run("alone", status="done", created_at=T0 + 2))
+        tx.insert_execution(mk_exec("x1", status="waiting", detail={"kind": "gate"}))
+        tx.insert_execution(mk_exec("x0", node_id="b", status="done"))
+        tx.insert_execution(mk_exec("x2", run_id="r2", status="done"))
+        tx.add_cost("r2", "x2", 1, 0.25, "model")
+        for i in (1, 2):
+            tx.update_batch_row("l1", i, state="started", run_id=f"r{i}")
+        tx.put_run_index("r2", "Travel", "travel", T0)
+    with ledger.read() as tx:
+        rows = tx.list_batch_rows("l1")
+        assert [(r.run_id, r.run_status) for r in rows] == [
+            ("r1", "waiting"), ("r2", "done"), (None, None),
+        ]  # fmt: skip
+        assert (rows[1].run_title, rows[1].run_cost) == ("Travel", 0.25)
+        counts = sorted(tx.batch_counts(["l1", "zz"]), key=str)
+        assert counts == [
+            ("l1", "queued", None, 1, 0.0), ("l1", "started", "done", 1, 0.25),
+            ("l1", "started", "waiting", 1, 0.0),
+        ]  # fmt: skip
+        assert tx.batch_counts([]) == []
+        assert [(i, x.id) for i, x in tx.batch_waiting("l1")] == [(1, "x1")]
+        assert [r.id for r in tx.search_runs(in_list=False)] == ["alone"]
+        assert [r.id for r in tx.search_runs(in_list=True)] == ["r2", "r1"]
+        row = tx.run_row("r2")
+        assert row is not None
+        assert (row.list_id, row.list_title, row.list_row) == ("l1", "Kundenbriefe ü", 2)
+        assert tx.flow_costs("f", 5) == [0.25] and tx.flow_costs("other", 5) == []
+        assert tx.cost_since(T0) == 0.25 and tx.cost_since(time.time() + 60) == 0
+
+
+def test_a_run_belongs_to_one_row(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_batch(_list(), _rows())
+        tx.insert_run(mk_run("r1"))
+        tx.update_batch_row("l1", 1, state="started", run_id="r1")
+    with pytest.raises(Exception), ledger.tx() as tx:  # noqa: B017 (each backend has its own)
+        tx.update_batch_row("l1", 2, state="started", run_id="r1")

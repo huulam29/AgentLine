@@ -203,13 +203,32 @@ def test_migration_3_adds_run_info_and_leaves_the_runs_alone(tmp_path: Path) -> 
         before = tx.get_run("kept")
     v2.close()
     ledger = SqliteLedger(path)
-    assert ledger.schema_version == 3 and ledger.backup_path is not None
+    assert ledger.schema_version == SCHEMA_VERSION and ledger.backup_path is not None
     with ledger.tx() as tx:
         assert tx.get_run("kept") == before
         assert tx.get_run_info("kept") is None and tx.stale_run_ids(10) == ["kept"]
         assert [r.id for r in tx.search_runs()] == ["kept"]
     ledger.close()
     assert "run_info" not in dict(_schema(ledger.backup_path))
+
+
+def test_migration_4_adds_lists_and_leaves_the_runs_alone(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.db"
+    v3 = SqliteLedger(path, migrations=MIGRATIONS[:3])
+    with v3.tx() as tx:
+        tx.insert_run(_run("kept"))
+        tx.set_run_info("kept", title="Travel")
+        before = tx.get_run("kept")
+    v3.close()
+    ledger = SqliteLedger(path)
+    assert ledger.schema_version == 4 and ledger.backup_path is not None
+    assert ledger.backup_path.name.startswith("ledger.db.v3-backup-")
+    with ledger.read() as tx:
+        assert tx.get_run("kept") == before
+        assert [(r.title, r.list_id) for r in tx.search_runs(in_list=False)] == [("Travel", None)]
+        assert tx.list_batches() == [] and tx.due_batches() == []
+    ledger.close()
+    assert "batches" not in dict(_schema(ledger.backup_path))
 
 
 def test_many_processes_opening_at_once_migrate_once(tmp_path: Path) -> None:

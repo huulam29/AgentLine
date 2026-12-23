@@ -27,8 +27,10 @@ _ARCHIVED = (
 _ROW = (
     "SELECT r.id, r.flow, r.status, r.error, r.cost_usd, r.budget_usd, r.created_at,"
     " r.updated_at, i.title, i.auto_title, i.pinned_at, i.source_at,"
+    " l.id AS list_id, l.title AS list_title, b.idx AS list_row,"
     f" CASE WHEN {_ARCHIVED} THEN 1 ELSE 0 END AS archived"
     " FROM runs r LEFT JOIN run_info i ON i.run_id = r.id"
+    " LEFT JOIN batch_rows b ON b.run_id = r.id LEFT JOIN batches l ON l.id = b.batch_id"
 )
 _STALE = f"(i.source_at IS NULL OR (i.source_at < r.updated_at AND r.status IN ({_SETTLED})))"
 _NEWEST = " ORDER BY r.created_at DESC, r.id DESC"
@@ -105,6 +107,7 @@ class RunInfoOps:
         pinned: bool | None = None,
         before: tuple[float, str] | None = None,
         limit: int = 50,
+        in_list: bool | None = None,
     ) -> list[RunRow]:
         where: list[str] = []
         params: list[Any] = []
@@ -112,6 +115,8 @@ class RunInfoOps:
             where.append(_ARCHIVED if archived else f"NOT {_ARCHIVED}")
         if pinned is not None:
             where.append(f"i.pinned_at IS {'NOT ' if pinned else ''}NULL")
+        if in_list is not None:
+            where.append(f"b.run_id IS {'NOT ' if in_list else ''}NULL")
         if statuses:
             where.append(f"r.status IN ({', '.join('?' for _ in statuses)})")
             params += statuses

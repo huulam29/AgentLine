@@ -44,6 +44,7 @@ from agentline.ledger.base import (
     RunMessage,
     TaskRecord,
 )
+from agentline.ledger.batches import BatchOps
 from agentline.ledger.runinfo import RunInfoOps
 
 log = logging.getLogger(__name__)
@@ -269,7 +270,40 @@ RUN_INFO: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS runs_flow ON runs (flow, created_at, id)",
     "CREATE INDEX IF NOT EXISTS runs_updated ON runs (updated_at)",
 )
-MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS, RUN_INFO)
+BATCHES: tuple[str, ...] = (
+    # the JSON columns are TEXT: ledger.batches has one SQL for both backends
+    """CREATE TABLE IF NOT EXISTS batches (
+    id TEXT PRIMARY KEY,
+    flow TEXT NOT NULL,
+    title TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at_once INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    columns_json TEXT NOT NULL,
+    shared_json TEXT NOT NULL,
+    request_key TEXT UNIQUE,
+    paused_because TEXT,
+    note TEXT,
+    active_since DOUBLE PRECISION NOT NULL,
+    created_at DOUBLE PRECISION NOT NULL,
+    updated_at DOUBLE PRECISION NOT NULL
+)""",
+    "CREATE INDEX IF NOT EXISTS batches_created ON batches (created_at, id)",
+    """CREATE TABLE IF NOT EXISTS batch_rows (
+    batch_id TEXT NOT NULL REFERENCES batches (id),
+    idx INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    note TEXT,
+    run_id TEXT UNIQUE REFERENCES runs (id),
+    queued_by TEXT,
+    cells_json TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (batch_id, idx)
+)""",
+    "CREATE INDEX IF NOT EXISTS batch_rows_queued ON batch_rows (batch_id, idx)"
+    " WHERE state = 'queued'",
+)
+MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS, RUN_INFO, BATCHES)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
@@ -529,7 +563,7 @@ class _PgJobs:
         return int(cur.rowcount)
 
 
-class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps):
+class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps, BatchOps):
     def __init__(self, conn: Any, lock_key: int, *, read_only: bool = False) -> None:
         self.conn = conn  # not `c`: callers probe `tx.c` for SQLite-only fast paths
         self._lock_key = lock_key
