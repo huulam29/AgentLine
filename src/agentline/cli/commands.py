@@ -413,6 +413,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         return 1
     from agentline import advisor, paths, runmarker
     from agentline.cli.openpage import OpenPage
+    from agentline.cli.ports import port_problem
     from agentline.enginelock import EngineLock, EngineLocked
 
     runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
@@ -427,6 +428,15 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         lock.acquire(address, wait=10.0 if runmarker.in_mac_app() else 0.0)
     except EngineLocked as e:
         env.err(f"serve: {e}")
+        if e.address:
+            env.err(
+                f"serve: Agentline is already running: use {e.address} in your browser, or stop"
+                " it first (Ctrl+C in its window)"
+            )
+        return 1
+    if problem := port_problem(args.host, args.port):
+        env.err(f"serve: {problem}")
+        lock.release()
         return 1
     runmarker.check_previous(home, env.app.incidents)
     runmarker.write(home, address)
