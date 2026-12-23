@@ -132,6 +132,94 @@ def test_list_runs_newest_first_with_status_and_limit(ledger: Ledger) -> None:
         assert tx.list_runs("cancelled") == []
 
 
+def test_run_info_is_set_field_by_field_and_never_touches_the_run(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_run(mk_run("r1", status="done"))
+        before = tx.get_run("r1")
+        assert tx.get_run_info("r1") is None
+        tx.put_run_index("r1", "Auto", "auto text", T0)
+        tx.set_run_info("r1", title="Mine", title_search="mine")
+        tx.set_run_info("r1", pinned_at=T0 + 1)
+        tx.set_run_info("r1", archived_at=T0 + 2)
+        tx.put_run_index("r1", "Auto 2", "other text", T0 + 3)
+    with ledger.read() as tx:
+        info = tx.get_run_info("r1")
+        assert info is not None and (info.title, info.auto_title) == ("Mine", "Auto 2")
+        assert (info.pinned_at, info.archived_at, info.source_at) == (T0 + 1, T0 + 2, T0 + 3)
+        assert tx.get_run("r1") == before
+    with pytest.raises(ValueError), ledger.tx() as tx:
+        tx.set_run_info("r1", status="done")
+
+
+def test_stale_run_ids_newest_first_until_filled(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        for i, status in enumerate(("done", "running", "waiting")):
+            tx.insert_run(mk_run(f"r{i}", status=status, created_at=T0 + i, updated_at=T0 + i))
+        assert tx.stale_run_ids(10) == ["r2", "r1", "r0"]
+        assert tx.stale_run_ids(1) == ["r2"]
+        assert tx.stale_run_ids(10, since=T0 + 1) == ["r2", "r1"]
+        for i in range(3):
+            tx.put_run_index(f"r{i}", "", "", T0 + i)
+        assert tx.stale_run_ids(10) == []
+        for i in range(3):
+            tx.update_run(f"r{i}", updated_at=T0 + 50)
+        assert tx.stale_run_ids(10) == ["r2", "r0"]  # r1 is still going: its input is known
+        tx.insert_run(mk_run("named", created_at=T0 + 9))
+        tx.set_run_info("named", title="x", title_search="x")
+        assert "named" in tx.stale_run_ids(10)  # a name alone isn't the search text
+
+
+def test_search_runs_filters_pages_and_numbers(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        for i in range(6):
+            flow, status = ("a", "done") if i % 2 == 0 else ("b", "dead")
+            tx.insert_run(mk_run(f"r{i}", flow=flow, status=status, created_at=T0 + i // 2))
+            tx.put_run_index(f"r{i}", f"t{i}", f"text 50%_{i} {flow}", T0)
+        tx.set_run_info("r4", title="Travel", title_search="travel")
+
+        def ids(**kw: Any) -> list[str]:
+            return [r.id for r in tx.search_runs(**kw)]
+
+        assert ids() == ["r5", "r4", "r3", "r2", "r1", "r0"]  # equal times: by id
+        assert ids(words=["travel"]) == ["r4"]
+        assert ids(words=["text", "a"]) == ["r4", "r2", "r0"]
+        assert ids(words=["50%_3"]) == ["r3"]  # not a pattern
+        assert ids(words=["text", "nope"]) == []
+        assert ids(statuses=["dead", "rejected"]) == ["r5", "r3", "r1"]
+        assert ids(flow="a", limit=2) == ["r4", "r2"]
+        assert ids(before=(T0 + 1, "r3")) == ["r2", "r1", "r0"]
+        assert ids(number=2) == ["r3", "r2"] and ids(number=2, flow="a") == ["r2"]
+        assert ids(number=9) == [] and ids(number=0) == []
+        rows = {r.id: r for r in tx.search_runs(statuses=["done"])}
+        assert {i: r.number for i, r in rows.items()} == {"r4": 3, "r2": 2, "r0": 1}
+        assert rows["r4"].title == "Travel" and rows["r4"].auto_title == "t4"
+        row = tx.run_row("r5")
+        assert row is not None and row.number == 3 and row.indexed
+        assert tx.run_row("nope") is None
+        assert tx.run_flows() == ["a", "b"]
+        assert [(r.id, r.number) for r in tx.latest_run_rows()] == [("r4", 3), ("r5", 3)]
+
+
+def test_archived_and_pinned_runs(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        for i in range(3):
+            tx.insert_run(mk_run(f"r{i}", status="done", created_at=T0 + i))
+        tx.set_run_info("r0", archived_at=T0)
+        tx.set_run_info("r1", pinned_at=T0)
+
+        def ids(**kw: Any) -> list[str]:
+            return [r.id for r in tx.search_runs(**kw)]
+
+        assert ids() == ["r2", "r1"] and ids(archived=True) == ["r0"]
+        assert ids(archived=None) == ["r2", "r1", "r0"]
+        assert ids(pinned=True) == ["r1"] and ids(pinned=False) == ["r2"]
+        assert [r.id for r in tx.list_runs()] == ["r2", "r1", "r0"]  # archiving hides nothing here
+        tx.update_run("r0", status="running", updated_at=T0 + 5)  # retried: it's back
+        assert ids() == ["r2", "r1", "r0"]
+        tx.update_run("r0", status="done", updated_at=T0 + 6)
+        assert ids(archived=True) == []
+
+
 def test_run_level_cost_leaves_the_execution_alone(ledger: Ledger) -> None:
     """A run review's cost: the run's total and budget, not the step it is recorded on."""
     seed(ledger, mk_exec("e1"))

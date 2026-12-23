@@ -86,6 +86,40 @@ def test_approvals_history_says_who_decided_and_why(app: App, client: TestClient
     assert client.get("/api/approvals").json() == []
 
 
+def test_titles_search_and_tidying_up(app: App, client: TestClient) -> None:
+    run_id = to_gate(app)
+    (row,) = client.get("/api/runs/search").json()["runs"]
+    assert row["title"] == "PROJ-1" and row["number"] == 1 and "payload" not in row
+    assert client.get("/api/approvals").json()[0]["title"] == "PROJ-1"
+    refused = client.patch(f"/api/runs/{run_id}", json={"archived": True})
+    assert refused.status_code == 409 and "waiting" in refused.json()["detail"]
+
+    renamed = client.patch(f"/api/runs/{run_id}", json={"title": "Login page", "pinned": True})
+    assert renamed.json()["run"]["title"] == "Login page" and renamed.json()["run"]["named"]
+    found = client.get("/api/runs/search", params={"q": "login"}).json()
+    assert [r["id"] for r in found["pinned"]] == [run_id] and found["runs"] == []
+    assert found["pipelines"] == ["ticket-to-eod"] and found["catching_up"] is False
+    assert client.get(f"/api/runs/{run_id}").json()["run"]["title"] == "Login page"
+    assert client.get("/api/runs/latest").json()["runs"][0]["title"] == "Login page"
+
+    client.post(f"/api/runs/{run_id}/reject", json={"node": "approve"})
+    (h,) = client.get("/api/approvals/history").json()
+    assert h["title"] == "Login page" and h["number"] == 1
+    r = client.post("/api/runs/archive", json={"runs": [run_id, "nope"]}).json()
+    assert r["changed"] == [run_id] and r["skipped"][0]["id"] == "nope"
+    assert client.get("/api/runs/search").json()["pinned"] == []
+    archived = client.get("/api/runs/search?archived=true&status=rejected,dead").json()["runs"]
+    assert [a["id"] for a in archived] == [run_id] and archived[0]["archived"]
+    assert [x["id"] for x in client.get("/api/runs").json()["runs"]] == [run_id]  # as before
+    assert client.patch(f"/api/runs/{run_id}", json={"title": None}).json()["run"]["named"] is False
+
+
+def test_run_list_errors(client: TestClient) -> None:
+    assert client.get("/api/runs/search?cursor=x").status_code == 422
+    assert client.patch("/api/runs/nope", json={"title": "x"}).status_code == 404
+    assert client.post("/api/runs/archive", json={"runs": ["x"] * 201}).status_code == 422
+
+
 def test_finished_run_and_artifacts(app: App, client: TestClient) -> None:
     run_id = to_gate(app)
     asyncio.run(app.approve(run_id, actor="huu"))

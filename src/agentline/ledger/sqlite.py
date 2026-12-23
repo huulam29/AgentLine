@@ -45,6 +45,7 @@ from agentline.ledger.base import (
     RunMessage,
     TaskRecord,
 )
+from agentline.ledger.runinfo import RunInfoOps
 
 log = logging.getLogger(__name__)
 
@@ -274,10 +275,30 @@ CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at);
 CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at);
 """
 
+# Version 3 (phase 81): names, pins, archive, titles and search text (ledger.runinfo). `search`
+# is last: reading the columns before it doesn't touch the pages a long text overflows to.
+RUN_INFO_SQL = """
+CREATE TABLE IF NOT EXISTS run_info (
+    run_id TEXT PRIMARY KEY REFERENCES runs (id),
+    title TEXT,
+    title_search TEXT,
+    auto_title TEXT,
+    pinned_at REAL,
+    archived_at REAL,
+    source_at REAL,
+    search TEXT
+);
+CREATE INDEX IF NOT EXISTS run_info_pinned ON run_info (pinned_at) WHERE pinned_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runs_created ON runs (created_at, id);
+CREATE INDEX IF NOT EXISTS runs_flow ON runs (flow, created_at, id);
+CREATE INDEX IF NOT EXISTS runs_updated ON runs (updated_at);
+"""
+
 # Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-61.md).
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "initial schema", SCHEMA),
     Migration(2, "background AI jobs", JOBS_SQL),
+    Migration(3, "run titles, search, pins and archive", RUN_INFO_SQL),
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -587,9 +608,12 @@ class _Jobs:
         return cur.rowcount
 
 
-class SqliteTx(_JournalTasks, _Jobs):
+class SqliteTx(_JournalTasks, _Jobs, RunInfoOps):
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.c = conn
+
+    def _iq(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
+        return self.c.execute(sql, params)
 
     # -- runs -----------------------------------------------------------------------------
     def _run(self, row: sqlite3.Row | None) -> Run | None:

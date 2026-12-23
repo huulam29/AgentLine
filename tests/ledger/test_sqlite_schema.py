@@ -181,7 +181,7 @@ def test_migration_2_adds_the_jobs_table_to_a_version_1_database(tmp_path: Path)
         tx.insert_run(_run("kept"))
     v1.close()
     assert "jobs" not in dict(_schema(path))
-    ledger = SqliteLedger(path)  # the real MIGRATIONS
+    ledger = SqliteLedger(path, migrations=MIGRATIONS[:2])
     assert ledger.schema_version == 2 and ledger.backup_path is not None
     assert ledger.backup_path.name.startswith("ledger.db.v1-backup-")
     from agentline.ledger.base import Job
@@ -193,6 +193,23 @@ def test_migration_2_adds_the_jobs_table_to_a_version_1_database(tmp_path: Path)
         assert tx.insert_job(job) and not tx.insert_job(job)
     ledger.close()
     assert "jobs" not in dict(_schema(ledger.backup_path))  # the backup is version 1
+
+
+def test_migration_3_adds_run_info_and_leaves_the_runs_alone(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.db"
+    v2 = SqliteLedger(path, migrations=MIGRATIONS[:2])
+    with v2.tx() as tx:
+        tx.insert_run(_run("kept"))
+        before = tx.get_run("kept")
+    v2.close()
+    ledger = SqliteLedger(path)
+    assert ledger.schema_version == 3 and ledger.backup_path is not None
+    with ledger.tx() as tx:
+        assert tx.get_run("kept") == before
+        assert tx.get_run_info("kept") is None and tx.stale_run_ids(10) == ["kept"]
+        assert [r.id for r in tx.search_runs()] == ["kept"]
+    ledger.close()
+    assert "run_info" not in dict(_schema(ledger.backup_path))
 
 
 def test_many_processes_opening_at_once_migrate_once(tmp_path: Path) -> None:

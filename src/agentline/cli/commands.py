@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from agentline import runtitles
 from agentline.app import App
 from agentline.cli import proposal as props
 from agentline.cli import view
@@ -25,6 +26,7 @@ from agentline.ledger.base import Execution
 from agentline.pipeline import Pipeline, SpecError, load_spec, validate_spec
 from agentline.poller import run_poller
 from agentline.registry import Registry
+from agentline.runtitles import RunIndex
 from agentline.schedules import next_fire_times, run_schedules, utc_now
 from agentline.sources.jira_poll import run_jira_poll
 from agentline.states import TERMINAL_RUN, RunStatus
@@ -216,6 +218,7 @@ async def _work(
             _review_loop(stop, jobs),
             _runchat_loop(stop, jobs),
             _telemetry_loop(env, stop, jobs),
+            RunIndex(app).run(stop),  # run titles and search text
         ]
     await asyncio.gather(
         _watch_parent(stop),
@@ -477,13 +480,47 @@ def _restart_in_place(env: CliEnv) -> None:
 
 # -- runs -------------------------------------------------------------------------------------
 def cmd_runs_list(env: CliEnv, args: argparse.Namespace) -> int:
-    with env.app.ledger.tx() as tx:
-        runs = tx.list_runs(args.status, args.limit)
-    if args.json:
-        env.out_json([view.run_dict(r) for r in runs])
+    app = env.app
+    if args.search is not None or args.archived:
+        if not RunIndex(app).catch_up():
+            env.err("still reading older runs: some may be missing, run it again to go on")
+        found = runtitles.search(
+            app,
+            args.search or "",
+            statuses=[args.status] if args.status else [],
+            archived=args.archived,
+            limit=args.limit,
+        )
+        ids = [r["id"] for r in found["pinned"] + found["runs"]][: args.limit]
+        with app.ledger.read() as tx:
+            runs = [r for r in (tx.get_run(i) for i in ids) if r]
     else:
-        env.out(view.render_runs(runs))
+        with app.ledger.read() as tx:
+            runs = tx.list_runs(args.status, args.limit)
+    with app.ledger.read() as tx:
+        rows = [r for r in (tx.run_row(run.id) for run in runs) if r]
+        titles = {r.id: runtitles.row_dict(app, tx, r)["title"] for r in rows}
+    if args.json:
+        env.out_json([{**view.run_dict(r), "title": titles.get(r.id, "")} for r in runs])
+    else:
+        env.out(view.render_runs(runs, titles))
     return 0
+
+
+def cmd_runs_rename(env: CliEnv, args: argparse.Namespace) -> int:
+    row = runtitles.edit_run(env.app, args.run, actor=env.actor, title=args.title)
+    env.out(f"run {args.run}: {'now called ' + repr(row.title) if row.title else 'name removed'}")
+    return 0
+
+
+def cmd_runs_archive(env: CliEnv, args: argparse.Namespace) -> int:
+    on = args.runs_command == "archive"
+    out = runtitles.archive_runs(env.app, args.run, on, actor=env.actor)
+    for run_id in out["changed"]:
+        env.out(f"run {run_id}: {'archived' if on else 'back in the list'}")
+    for s in out["skipped"]:
+        env.err(f"run {s['id']}: {s['reason']}")
+    return 1 if out["skipped"] else 0
 
 
 def cmd_runs_show(env: CliEnv, args: argparse.Namespace) -> int:
