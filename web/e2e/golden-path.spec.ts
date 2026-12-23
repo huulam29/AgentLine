@@ -95,6 +95,21 @@ test("asking for changes on an approval starts a run that knows the last result"
   expect(old.run.status).toBe("rejected");
 });
 
+test("correcting the draft before approving makes my version the result", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await approval.getByRole("button", { name: "Edit", exact: true }).click();
+  await approval.getByRole("textbox", { name: "Title", exact: true }).fill("My own words");
+  await approval.getByRole("button", { name: "Approve with my edits" }).click();
+
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result).toContainText("My own words");
+  await expect(result).toContainText("before it was approved");
+  await result.getByText("What the AI had written").click();
+  await expect(result).toContainText("Quarterly budget review");
+});
+
 test("start from scratch: a pipeline that is ready to run", async ({ page }) => {
   await page.goto(`${url()}/#token=${token()}`);
   await expect(page.getByRole("link", { name: "Today" })).toBeVisible();

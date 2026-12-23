@@ -110,7 +110,7 @@ export type MoreAction = (
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
   | { type: "compare_runs"; runs: [string, string] }
   | { type: "find_runs"; search?: string; pipeline?: string; show?: string }
-  | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string }
+  | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string; edits?: Record<string, unknown> }
   | { type: "issue"; number: number; status?: string | null; note?: string }
   | { type: "incident"; op: "delete" | "seen" | "clear"; id?: string }
   | { type: "budget"; monthly_usd: number | null }
@@ -399,7 +399,10 @@ export function actionDetails(a: AssistantAction): string[] {
     case "ask_changes":
       return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes"];
     case "gate":
-      return a.comment ? [`comment: ${a.comment}`] : [];
+      return [
+        ...(a.comment ? [`comment: ${a.comment}`] : []),
+        ...Object.entries(a.edits ?? {}).map(([k, v]) => `${k} corrected to: ${typeof v === "string" ? v : JSON.stringify(v)}`),
+      ];
     case "issue":
       return [...(a.status ? [`status: ${a.status}`] : []), ...(a.note ? [`note: ${a.note}`] : [])];
     case "import":
@@ -622,7 +625,7 @@ export interface ApplyDeps {
   archiveRuns(ids: string[], archived: boolean): Promise<{ changed: string[]; skipped: { id: string; reason: string }[] }>;
   openRuns(filter: RunFilter): void;
   openCompare(a: string, b: string): void;
-  approve(run: string, node: string, comment: string): Promise<unknown>;
+  approve(run: string, node: string, comment: string, edits?: Record<string, { value: unknown }>): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
   updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
   deleteIncident(id: string): Promise<unknown>;
@@ -932,7 +935,9 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       deps.openRuns({ q: a.search ?? "", show: a.show ?? "", pipeline: a.pipeline ?? "" });
       return { result: "Opened the Runs list" };
     case "gate":
-      await (a.decision === "approve" ? deps.approve : deps.reject)(a.run, a.node, a.comment ?? "");
+      if (a.decision === "reject") await deps.reject(a.run, a.node, a.comment ?? "");
+      else if (a.edits) await deps.approve(a.run, a.node, a.comment ?? "", Object.fromEntries(Object.entries(a.edits).map(([k, value]) => [k, { value }])));
+      else await deps.approve(a.run, a.node, a.comment ?? "");
       return { run: a.run };
     case "issue":
       await deps.updateIssue(a.number, { ...(a.status ? { status: a.status } : {}), ...(a.note ? { note: a.note } : {}) });

@@ -230,6 +230,26 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "run_message", "run": "r1", "text": " "}, "what's the message?"),
     ({"type": "retry", "run": "r1", "node": "plan"}, ""),
     ({"type": "ask_changes", "run": "r1", "feedback": "shorter"}, ""),
+    (
+        {
+            "type": "gate",
+            "run": "r1",
+            "node": "approve",
+            "decision": "approve",
+            "edits": {"write": "x"},
+        },
+        "",
+    ),
+    (
+        {
+            "type": "gate",
+            "run": "r1",
+            "node": "approve",
+            "decision": "reject",
+            "edits": {"write": "x"},
+        },
+        "edits go with",
+    ),
     ({"type": "ask_changes", "run": "r1", "feedback": " "}, "what should change"),
     ({"type": "ask_changes", "run": "bad id!", "feedback": "x"}, "bad run id"),
     ({"type": "try_again", "run": "r1", "feedback": "shorter"}, ""),

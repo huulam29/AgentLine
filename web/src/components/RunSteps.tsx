@@ -16,7 +16,7 @@ import { Elapsed } from "./Elapsed";
 import { Icon, Status, type IconName } from "./Icon";
 import { FeedbackBox } from "./RunFeedback";
 import { RunGraph } from "./RunGraph";
-import { GateDecision, StepOutput } from "./RunResult";
+import { EditedBy, GateDecision, StepOutput } from "./RunResult";
 import { TriagePanel, type useTriage } from "./Triage";
 import "../styles/steps.css";
 
@@ -354,6 +354,7 @@ function ExecCard({ x, detail }: { x: Execution; detail: RunDetail }) {
             .map((w) => (
               <ArtifactRow key={`w-${w.name}-${w.hash}`} item={w} />
             ))}
+          <EditedBy detail={detail} node={x.node_id} />
         </>
       )}
       {Object.keys(attachments).length > 0 && (

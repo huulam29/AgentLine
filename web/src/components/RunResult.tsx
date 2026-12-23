@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { loadArtifact } from "../lib/artifacts";
+import { changedParts, hasBadNumber } from "../lib/edits";
 import { copyText } from "../lib/clipboard";
 import { plainText } from "../lib/exports";
 import { pipelineTitle } from "../lib/approvals";
@@ -25,9 +26,10 @@ import {
 import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
 import { asTable, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
-import { formatTime, lineageFor } from "../lib/runs";
+import { formatTime, latestByNode, lineageFor } from "../lib/runs";
 import type { ArtifactValue, Changes, Execution, RunDetail } from "../types";
 import { AskChanges, askForChanges } from "./AskChanges";
+import { EditOutput } from "./EditOutput";
 import { Deliveries } from "./Deliveries";
 import { Icon } from "./Icon";
 import { Markdown, TableBox } from "./Markdown";
@@ -140,6 +142,8 @@ export function ValueView({
 }
 
 interface Loaded {
+  node: string;
+  hash: string;
   name: string;
   title: string;
   value: unknown;
@@ -158,7 +162,7 @@ export function loadParts(detail: RunDetail, sources: ResultSource[]): Promise<L
   return Promise.all(
     items.map(async (it, i) => {
       const a = await loadArtifact(it.hash);
-      return { name: it.name, title: titles[i], value: inDeclaredOrder(readable(a), outputShape(detail, it.node)), truncated: a.truncated };
+      return { node: it.node, hash: it.hash, name: it.name, title: titles[i], value: inDeclaredOrder(readable(a), outputShape(detail, it.node)), truncated: a.truncated };
     }),
   );
 }
@@ -216,6 +220,35 @@ function Rejected({ detail, name, rejection }: { detail: RunDetail; name: string
         </>
       )}
     </section>
+  );
+}
+
+/** Says that a person corrected this step's output before approving, with the AI's version on request. */
+export function EditedBy({ detail, node }: { detail: RunDetail; node: string }) {
+  const execution = latestByNode(detail.executions).get(node)?.latest;
+  const e = execution && lineageFor(detail, execution.id)?.writes.find((w) => w.edited)?.edited;
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState<unknown>(null);
+  const from = e?.from;
+  useEffect(() => {
+    if (!open || !from) return;
+    let live = true;
+    loadArtifact(from)
+      .then((a) => live && setValue(inDeclaredOrder(readable(a), outputShape(detail, node))))
+      .catch((x) => live && setValue(`Couldn't load it: ${(x as Error).message}`));
+    return () => {
+      live = false;
+    };
+  }, [open, from]);
+  if (!e) return null;
+  return (
+    <div className="edited-by small muted">
+      Edited by {e.by} before it was approved, {formatTime(e.at)}.
+      <details onToggle={(x) => setOpen(x.currentTarget.open)}>
+        <summary>What the AI had written</summary>
+        {value === null ? "Loading…" : <ValueView value={value} />}
+      </details>
+    </div>
   );
 }
 
@@ -291,6 +324,7 @@ export function RunResult({ detail, name }: { detail: RunDetail; name: string })
           {l.title && <h4>{l.title}</h4>}
           <ValueView value={l.value} label={l.title || "Table"} copyable />
           {l.truncated && <p className="muted small">Only the first 1 MiB is shown.</p>}
+          <EditedBy detail={detail} node={l.node} />
         </div>
       ))}
       {loaded && detail.changes && <AskChanges key={r.id} runId={r.id} changes={detail.changes} />}
@@ -309,12 +343,15 @@ export function GateDecision({
   onDone,
   lead,
   changes,
+  editable,
 }: {
   runId: string;
   /** "summarize #2", for the confirmation */
   runLabel?: string;
   gate: WaitingGate;
   output?: GateOutput[] | null;
+  /** what can be corrected here: step -> hash of its output (the run's `editable`) */
+  editable?: Record<string, string>;
   onDone: () => void;
   /** the first thing on the run page */
   lead?: boolean;
@@ -327,10 +364,11 @@ export function GateDecision({
   const [decided, setDecided] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const decide = async (approve: boolean) => {
+    if (approve && drafts && hasBadNumber(drafts)) return setError("One of the numbers isn't a number.");
     setBusy(approve ? "approve" : "reject");
     setError(null);
     try {
-      await (approve ? api.approve : api.reject)(runId, gate.node, comment.trim());
+      await (approve ? api.approve(runId, gate.node, comment.trim(), edits) : api.reject(runId, gate.node, comment.trim()));
       setComment("");
       setDecided(true);
       const after = approve ? await statusAfter(() => api.run(runId)) : null;
@@ -343,6 +381,9 @@ export function GateDecision({
       setBusy(null);
     }
   };
+  const [drafts, setDrafts] = useState<Record<string, unknown> | null>(null); // hash -> corrected value
+  const parts = (output ?? []).filter((p): p is Loaded => "hash" in p && !(p as Loaded).truncated && editable?.[(p as Loaded).node] === (p as Loaded).hash);
+  const edits = drafts ? changedParts(parts, drafts) : undefined;
   const change = async () => {
     if (!comment.trim()) {
       setError("Write what should change first.");
@@ -362,7 +403,29 @@ export function GateDecision({
         <span className="muted small">at step {fieldLabel(gate.node)}</span>
       </div>
       <Markdown className="gate-prompt" text={gate.prompt} />
-      {output && output.length > 0 && <GateOutputView parts={output} />}
+      {drafts ? (
+        <>
+          <div className="row output-head">
+            <span className="small muted">What you approve is what the next steps use. The AI's version is kept.</span>
+            <span className="spacer" />
+            <button type="button" className="link" disabled={busy !== null} onClick={() => setDrafts(null)}>
+              Discard my edits
+            </button>
+          </div>
+          {parts.map((p) => (
+            <EditOutput key={p.hash} title={p.title} was={p.value} value={drafts[p.hash]} onChange={(v) => setDrafts({ ...drafts, [p.hash]: v })} />
+          ))}
+        </>
+      ) : (
+        output && output.length > 0 && <GateOutputView parts={output} />
+      )}
+      {!drafts && parts.length > 0 && (
+        <div className="row">
+          <button type="button" onClick={() => setDrafts(Object.fromEntries(parts.map((p) => [p.hash, p.value])))}>
+            <Icon name="edit" /> Edit
+          </button>
+        </div>
+      )}
       <div className="row">
         <input
           ref={box}
@@ -375,13 +438,13 @@ export function GateDecision({
         <button type="button" className="danger" disabled={busy !== null} onClick={() => void decide(false)}>
           {busy === "reject" ? "Rejecting…" : "Reject"}
         </button>
-        {changes && (
+        {changes && !edits && (
           <button type="button" disabled={busy !== null} onClick={() => void change()} title="The AI changes this result in a new run, and asks you again">
             {busy === "change" ? "Starting…" : "Ask for changes"}
           </button>
         )}
         <button type="button" className="primary" disabled={busy !== null} onClick={() => void decide(true)}>
-          {busy === "approve" ? "Approving…" : "Approve"}
+          {busy === "approve" ? "Approving…" : edits ? "Approve with my edits" : "Approve"}
         </button>
       </div>
       {changes && changes.again.length > 0 && <p className="small muted">If you ask for changes: {againSentence(changes)}</p>}
@@ -394,7 +457,7 @@ export function GateDecision({
   );
 }
 
-export interface GateOutput {
+export interface GateOutput extends Partial<Pick<Loaded, "node" | "hash" | "truncated">> {
   title: string;
   value: unknown;
 }

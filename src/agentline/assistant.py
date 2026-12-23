@@ -337,7 +337,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "rejected" | "cancelled" | "archived" (optional)},
     {"type": "compare_runs", "runs": ["<run id>", "<run id>"]} (opens them side by side),
     {"type": "gate", "run": "<run id>", "node": "<gate node>", "decision": "approve" | "reject",
-     "comment": "..."},
+     "comment": "...", "edits": {"<AI step before the gate>": <its whole corrected output>}
+     (optional, approve only, when the user gave the correction)},
     {"type": "issue", "number": 3, "status": "open" | "in_progress" | "fixed" | "wont_fix",
      "note": "..."},
     {"type": "incident", "op": "delete" | "seen", "id": "<crash report id>"} or
@@ -1551,6 +1552,9 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             g["run_id"] == run and g["node_id"] == node for g in live.gates
         ):
             return [f"no gate {node!r} waiting in run {run}"]
+        edits = a.get("edits")
+        if edits is not None and (not isinstance(edits, dict) or a["decision"] != "approve"):
+            return ["edits go with approve: {step: its whole corrected output}"]
         return []
     if kind == "issue":
         n = a.get("number")

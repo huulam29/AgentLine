@@ -172,6 +172,12 @@ you decide.
   title and text.
 - Optionally add a **Comment**, then choose **Approve**, **Ask for changes** or **Reject**.
 
+### Edit
+
+When only a word or a number is wrong, open the run, choose **Edit** above the buttons, correct it, then
+choose **Approve with my edits**. The next steps use your version. The result says who edited it, and keeps
+what the AI had written. You can edit what AI steps wrote, not what was read from a page or a file.
+
 ### Ask for changes
 
 When a result is nearly right, write what should be different ("shorter, and mention Friday") and
