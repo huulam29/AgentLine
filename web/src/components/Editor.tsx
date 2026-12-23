@@ -661,6 +661,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   onChange={edit}
                   name={name}
                   unsaved={dirty || yaml !== null}
+                  onCanvas={tab === "graph"}
                   onQuestions={() => setAsking(true)}
                   onReload={() => void load()}
                 />
@@ -736,6 +737,7 @@ function PipelinePanel({
   onChange,
   name,
   unsaved,
+  onCanvas,
   onReload,
   onQuestions,
 }: {
@@ -746,6 +748,8 @@ function PipelinePanel({
   /** the file, whether the editor has unsaved changes, and reading the file again */
   name: string;
   unsaved: boolean;
+  /** the graph is shown: explain how to draw on it */
+  onCanvas: boolean;
   onReload: () => void;
   onQuestions: () => void;
 }) {
@@ -753,6 +757,9 @@ function PipelinePanel({
   const set = (key: keyof Defaults, v: string | number | undefined) =>
     onChange({ ...model, defaults: setDefault(d, key, v) });
   const dIssues = issues.filter((i) => i.path === "defaults" || i.path.startsWith("defaults."));
+  const sIssues = issues.filter((i) => i.path === "start" || i.path.startsWith("start."));
+  const chat = model.nodes.some((n) => n.type === "chat");
+  const questions = formQuestions(model);
   const own = d?.harness ? types.ai?.harnesses.find((a) => a.name === d.harness)?.model : null;
   return (
     <div className="panel">
@@ -824,7 +831,24 @@ function PipelinePanel({
         </label>
         <IssueLines issues={dIssues} />
       </fieldset>
-      <details className="advanced" open={dIssues.some((i) => i.path === "defaults.max_turns")}>
+      {!chat && (
+        <fieldset className="group" aria-label="What it asks for">
+          <legend>What it asks for</legend>
+          {questions.length > 0 ? (
+            <ul className="result-list">
+              {questions.map((q) => (
+                <li key={q}>{q}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="help">No questions yet: whoever starts a run types what it works on.</p>
+          )}
+          <button type="button" onClick={onQuestions}>
+            Edit questions
+          </button>
+        </fieldset>
+      )}
+      <details className="advanced" open={sIssues.length > 0 || dIssues.some((i) => i.path === "defaults.max_turns")}>
         <summary>Advanced</summary>
         <dl className="kv">
           <dt>Trigger</dt>
@@ -855,17 +879,17 @@ function PipelinePanel({
           />
           <span className="help">Stop an AI step after this many back-and-forth turns.</span>
         </label>
+        <StartFields model={model} issues={sIssues} onChange={onChange} />
       </details>
-      <StartFields model={model} issues={issues} onChange={onChange} onQuestions={onQuestions} />
       <p className="help">
         Select a step or a link to edit it. AI tools and models are set up under{" "}
         <a href="#/settings">Settings</a>.
       </p>
-      <p className="help">
-        Add nodes with the <strong>+</strong> button on the canvas (or press <kbd>A</kbd>). Drag
-        from a node's bottom handle to another node to connect. Select and press Delete to remove.
+      {onCanvas && <p className="help">
+        Add steps with the <strong>+</strong> button on the canvas (or press <kbd>A</kbd>). Drag
+        from a step's bottom handle to another step to connect. Select and press Delete to remove.
         Layout is automatic. <kbd>\</kbd> hides or shows the side panels.
-      </p>
+      </p>}
     </div>
   );
 }
@@ -875,27 +899,25 @@ function StartFields({
   model,
   issues,
   onChange,
-  onQuestions,
 }: {
   model: Model;
+  /** the ones about `start:` */
   issues: Issue[];
   onChange: (m: Model) => void;
-  onQuestions: () => void;
 }) {
   const node = startNode(model);
   const input = startInput(model);
   const chat = model.nodes.find((n) => n.type === "chat");
   const questions = formQuestions(model);
-  const sIssues = issues.filter((i) => i.path === "start" || i.path.startsWith("start."));
   return (
     <fieldset className="group" aria-label="start point">
       <legend>Start point</legend>
       <p className="help">
-        The node that takes a run&apos;s input. A <strong>chat</strong> node is always the start
-        point: you talk to it, it hands the request to the pipeline and reports back.
+        The step that gets what a run starts with. A <strong>chat</strong> step always comes
+        first: you talk to it, it hands your request on and reports back.
       </p>
       <div className="field" role="group" aria-label="start node">
-        <span className="field-name">Node</span>
+        <span className="field-name">Step</span>
         <SelectField
           label="Start step"
           value={model.start?.node}
@@ -907,7 +929,7 @@ function StartFields({
       <div className="field" role="group" aria-label="start input">
         <span className="field-name">Input</span>
         {chat ? (
-          <span>chat (the {chat.id} node)</span>
+          <span>chat (the {chat.id} step)</span>
         ) : (
           <SelectField
             label="Input"
@@ -920,25 +942,10 @@ function StartFields({
           {input === "json"
             ? "JSON: the Start run popup is pre-filled with a template of the fields the pipeline reads"
             : input === "text"
-              ? "text: plain words; an agent start node gets them as its ## Input ({{payload.text}})"
+              ? "text: plain words; an AI step gets them as its ## Input ({{payload.text}})"
               : "chat: a conversation; the first message is {{payload.text}}"}
         </span>
       </div>
-      {questions.length > 0 && (
-        <div className="field" role="group" aria-label="start form">
-          <span className="field-name">Start form asks for</span>
-          <ul className="result-list">
-            {questions.map((q) => (
-              <li key={q}>{q}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {!chat && (
-        <button type="button" onClick={onQuestions}>
-          Edit questions
-        </button>
-      )}
       {input === "json" && !questions.length && (
         <div className="field" role="group" aria-label="start template">
           <span className="field-name">Template</span>
@@ -951,7 +958,7 @@ function StartFields({
           <span className="help">empty: built from the {"{{payload.…}}"} fields the pipeline reads</span>
         </div>
       )}
-      <IssueLines issues={sIssues} />
+      <IssueLines issues={issues} />
     </fieldset>
   );
 }
