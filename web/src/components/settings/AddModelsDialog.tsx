@@ -390,9 +390,16 @@ function ConnectStep({
       <div className="connect">
         <H id="add-models-title">Connect your Claude subscription</H>
         <p className="help">
-          It uses Claude Code&apos;s own login. Sign in with <code>claude auth login</code> in Terminal, then check again.
+          Agentline works through Claude Code, with the login of your Pro or Max plan. No API key needed.
         </p>
-        <ClaudeLoginPanel provider={provider.name} ready={connected} onChanged={onReload} />
+        <ClaudeLoginPanel
+          provider={provider.name}
+          ready={connected}
+          onChanged={() => {
+            setErr(null); // "signed out" from an earlier try
+            onReload();
+          }}
+        />
         <button type="button" className="primary" disabled={busy} onClick={() => void onTest(provider.name)}>
           {busy ? "Checking…" : next}
         </button>
