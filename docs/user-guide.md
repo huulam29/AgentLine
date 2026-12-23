@@ -164,7 +164,9 @@ from the notification.
 
 ## 5. Read the result
 
-Open **Runs** and pick the run. When it has finished, the **Result** section shows what it
+Open **Runs** and pick the run. Runs are named after what they are about; if there are many,
+search for a word from the name, the input or the result. The **...** button on a run renames
+it, pins it to the top or archives it (archiving hides a run, it doesn't delete it). When it has finished, the **Result** section shows what it
 produced, laid out for reading. Use **Copy** to copy it or **Save** to save it as a file.
 
 More on the run page:

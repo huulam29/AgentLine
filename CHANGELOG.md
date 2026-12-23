@@ -8,6 +8,15 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Runs have names you recognize.** A run is called what it is about ("Q4 travel budget")
+  instead of a number and a code: the title of its result, or the first line of what you
+  gave it. You see the same name in Runs, Approvals and Pipelines, and you can rename any run.
+- **Search and filter runs.** Search by name, input or result text (press `/`), filter by status
+  or pipeline, and page back through all your runs, not only the latest 500. Runs are grouped by day.
+- **Tidy up runs.** Pin the ones you need to the top and archive the ones you're done with, one
+  or several at a time. Archiving deletes nothing: choose **Archived** to see them or bring
+  them back. The Chat can do all of this too, and so can `agentline runs list --search`,
+  `runs rename`, `runs archive` and `runs unarchive`.
 - **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
   app, and `brew upgrade --cask agentline` updates it. It's the same unsigned app, so macOS still
   asks you once to allow it.
