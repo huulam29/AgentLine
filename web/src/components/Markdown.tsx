@@ -45,10 +45,11 @@ function list(t: ListTree, key: number): ReactNode {
   );
 }
 
-/** A table that scrolls sideways on its own when the page is too narrow for it. */
-export function TableBox({ label, children }: { label: string; children: ReactNode }) {
+/** A table that scrolls sideways on its own when the page is too narrow for it. With `stack` (its
+ * cells carry a `data-label`), a very narrow one shows each row as a small list instead. */
+export function TableBox({ label, stack = false, children }: { label: string; stack?: boolean; children: ReactNode }) {
   return (
-    <div className="table-box" role="region" aria-label={label} tabIndex={0}>
+    <div className={`table-box ${stack ? "stack" : ""}`} role="region" aria-label={label} tabIndex={0}>
       <table>{children}</table>
     </div>
   );

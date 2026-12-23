@@ -36,7 +36,7 @@ function ValueTable({ table, label }: { table: DataTable; label: string }) {
       <ValueView value={v} depth={1} />
     );
   return (
-    <TableBox label={label}>
+    <TableBox label={label} stack>
       <thead>
         <tr>
           {table.keys.map((k) => (
@@ -50,7 +50,9 @@ function ValueTable({ table, label }: { table: DataTable; label: string }) {
         {table.rows.map((r, i) => (
           <tr key={i}>
             {r.map((v, n) => (
-              <td key={n}>{cell(v)}</td>
+              <td key={n} data-label={fieldLabel(table.keys[n])}>
+                {cell(v)}
+              </td>
             ))}
           </tr>
         ))}

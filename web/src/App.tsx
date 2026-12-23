@@ -13,6 +13,7 @@ import { ImportButton } from "./components/ImportExport";
 import { RunList, RunView } from "./components/RunView";
 import { Settings } from "./components/Settings";
 import { SetupDialog } from "./components/SetupDialog";
+import { StartRunHost } from "./components/StartRun";
 import { SETTINGS_CHANGED_EVENT } from "./lib/ai";
 import { assistantInbox } from "./lib/assistant";
 import { isTogglePanelsShortcut, keyLike, type PanelName } from "./lib/ui";
@@ -438,6 +439,7 @@ function Studio() {
           </aside>
         )}
       </main>
+      <StartRunHost onStarted={(id) => go(`/runs/${id}`)} />
       <Toasts />
     </div>
   );

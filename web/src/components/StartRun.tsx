@@ -44,9 +44,11 @@ function take(key: string): string {
   return v;
 }
 
-export function StartRunButton({ onStarted }: { onStarted: (runId: string) => void }) {
+/** Opens the dialog for #/runs/new (a pipeline's Run button, the gallery's example, the command
+ * palette, the Mac app's File > Start Run…). App.tsx holds it, so it also works on a phone, where
+ * the run list with its own button starts out folded. */
+export function StartRunHost({ onStarted }: { onStarted: (runId: string) => void }) {
   const [open, setOpen] = useState(false);
-  // #/runs/new (the Mac app's File > Start Run…) opens the dialog
   useEffect(() => {
     const on = () => {
       if (window.location.hash !== "#/runs/new") return;
@@ -57,6 +59,20 @@ export function StartRunButton({ onStarted }: { onStarted: (runId: string) => vo
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  if (!open) return null;
+  return (
+    <StartRunDialog
+      onClose={() => setOpen(false)}
+      onStarted={(id) => {
+        setOpen(false);
+        onStarted(id);
+      }}
+    />
+  );
+}
+
+export function StartRunButton({ onStarted }: { onStarted: (runId: string) => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="primary" title="Start a run of a pipeline" onClick={() => setOpen(true)}>
@@ -252,7 +268,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
           <div className="start-fields">
             {hasExample(fields) && !asJson && (
               <div className={`start-example ${before ? "on" : ""}`}>
-                <span>{before ? "This is an example. Change anything, or press Start to see what you get." : "Not sure what to write?"}</span>
+                <span>{before ? "This is an example. Press Start to see what you get." : "Not sure what to write?"}</span>
                 <button type="button" className="link" onClick={example}>
                   {before ? "Clear the example" : "Fill in an example"}
                 </button>
@@ -283,7 +299,9 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
                 missing={missing}
                 onChange={(v) => {
                   setValues(v);
-                  setMissing((m) => m.filter((k) => !String(v[k] ?? "").trim()));
+                  const still = missing.filter((k) => !String(v[k] ?? "").trim());
+                  if (missing.length && !still.length) setError(null);
+                  setMissing(still);
                 }}
                 onKeyDown={submitOnCmdEnter}
               />

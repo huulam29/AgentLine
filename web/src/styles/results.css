@@ -45,6 +45,10 @@
 .table-box .result-list {
   padding-left: var(--space-4);
 }
+.result .md p:not(:last-child),
+.gate-output-body .md p:not(:last-child) {
+  margin-bottom: var(--space-2);
+}
 .table-box .md p:last-child {
   margin-bottom: 0;
 }
@@ -87,4 +91,38 @@
 .result .row .save-list button:hover,
 .result .row .save-list button:focus-visible {
   background: var(--surface-panel);
+}
+/* on a phone: one block per row, each value under its column's name */
+.table-box.stack {
+  container-type: inline-size;
+}
+@container (max-width: 340px) {
+  .stack thead {
+    display: none;
+  }
+  .stack tr,
+  .stack td {
+    display: block;
+  }
+  .stack tbody tr {
+    padding: var(--space-1-5) 0;
+  }
+  .stack tbody tr + tr {
+    border-top: var(--border-width) solid var(--border-hairline);
+  }
+  .stack tbody tr + tr td {
+    border-top: none;
+  }
+  .stack td {
+    padding: var(--space-0-5) var(--space-2-5);
+  }
+  .stack td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+  }
+}
+.result-part + .result-part {
+  margin-top: var(--space-4);
 }

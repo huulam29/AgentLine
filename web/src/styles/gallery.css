@@ -30,12 +30,16 @@
   flex: none;
 }
 .template-io {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-content: start;
+  gap: var(--space-1) var(--space-2);
   margin: 0;
   flex: 1;
   font-size: var(--fs-sm);
+}
+.template-io div {
+  display: contents;
 }
 .template-io dt {
   color: var(--text-secondary);
