@@ -31,6 +31,7 @@ _TOO_LONG = re.compile(
     r"|exceeds? the (?:available )?context|input is too long",
     re.I,
 )
+_CUT_ANSWER = re.compile(r"the AI's answer was cut off at its length limit \((\d+) tokens")
 _MODEL_CALL = re.compile(r"\b(?:(?:model|anthropic) API|claude-code)\b")
 
 
@@ -85,6 +86,12 @@ def explain(error: str) -> dict[str, str] | None:
             " read more for this step.",
             "link": MODELS_PAGE,
             "link_label": "Open Settings > Models",
+        }
+    if m := _CUT_ANSWER.search(text):
+        return {
+            "summary": "The AI's answer is longer than this step allows, so it was cut off.",
+            "fix": "Start again with a shorter text or a part of it, or ask for a shorter answer in"
+            f" the step's instructions. The limit is max_tokens in the YAML tab (here {m[1]}).",
         }
     if CUT_TEXT in text:
         return {

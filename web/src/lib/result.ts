@@ -54,6 +54,17 @@ export function deliveryLine(uses: string, output: unknown): DeliveryLine {
   return { text: "Sent to your chat app" };
 }
 
+/** A result text the AI didn't finish: it reached the step's length limit. One that a person
+ * corrected since counts as finished. */
+export function wasCut(sources: ResultSource[]): boolean {
+  return sources.some((s) =>
+    !s.execution.detail.edited &&
+    Object.entries(s.execution.detail).some(
+      ([k, v]) => k.startsWith("runner_meta.first") && typeof (v as { cut_at?: unknown } | null)?.cut_at === "number" && !s.execution.detail["schema_errors" + k.slice("runner_meta".length)],
+    ),
+  );
+}
+
 /** The outputs that make up a finished run's result: the last steps of the graph (no way on)
  * that wrote something; when none did, the step that finished last with an output. Approval
  * steps and steps that only hand the result on (save, send) don't count while another step wrote

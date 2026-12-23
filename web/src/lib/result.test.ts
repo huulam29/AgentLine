@@ -16,6 +16,7 @@ import {
   runRejection,
   shownStatus,
   valueToText,
+  wasCut,
   waitingGates,
   againSentence,
 } from "./result";
@@ -263,4 +264,14 @@ it("partTitles names parts in words", () => {
   expect(partTitles([{ node: "a", name: "x" }])).toEqual([""]);
   expect(partTitles([{ node: "find-problems", name: "review" }, { node: "improve", name: "improved_text" }])).toEqual(["Review", "Improved text"]);
   expect(partTitles([{ node: "a", name: "x" }, { node: "b", name: "x" }])).toEqual(["X (A)", "X (B)"]);
+});
+
+describe("an answer that was cut off", () => {
+  const source = (detail: Record<string, unknown>) => [{ node: "a", execution: ex("a", "done", 1, { detail }), items: [] }];
+  it("is noticed, unless a longer answer replaced it", () => {
+    expect(wasCut(source({ "runner_meta.first": { cut_at: 2048 } }))).toBe(true);
+    expect(wasCut(source({ "runner_meta.first": { model: "x" } }))).toBe(false);
+    expect(wasCut(source({ "runner_meta.first": { cut_at: 2048 }, edited: { by: "me" } }))).toBe(false);
+    expect(wasCut(source({ "runner_meta.first": { cut_at: 2048 }, "schema_errors.first": ["x"] }))).toBe(false);
+  });
 });

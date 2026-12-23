@@ -121,6 +121,7 @@ class LLMRunner:
             meta["warnings"] = [f"no price known for model {model!r}; cost recorded as 0"]
         if choices[0].get("finish_reason") == "length":
             meta.setdefault("warnings", []).append("output was cut off at max_tokens")
+            meta["cut_at"] = body["max_tokens"]
         shown = body if not images else {**body, "messages": "(with images, not stored)"}
         transcript = json.dumps({"request": shown, "response": resp}, indent=2)
         ok, value = parse_json_text(str(text))

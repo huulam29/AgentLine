@@ -111,6 +111,7 @@ class AnthropicRunner:
         transcript = json.dumps({"request": shown, "response": resp}, indent=2)
         if resp.get("stop_reason") == "max_tokens":
             meta.setdefault("warnings", []).append("output was cut off at max_tokens")
+            meta["cut_at"] = body["max_tokens"]
         ok, value = parse_json_text(text)
         if request.limits.budget_usd is not None and cost > request.limits.budget_usd:
             meta["budget_exceeded"] = True  # the engine's spend() turns this into needs-review

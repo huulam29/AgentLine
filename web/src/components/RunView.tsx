@@ -2,7 +2,7 @@
 // approve, what went wrong, or where it is), then the steps, then everything else, folded.
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
-import { runRejection, shownStatus, waitingGates, type WaitingGate } from "../lib/result";
+import { gateInputs, runRejection, shownStatus, waitingGates, wasCut, type WaitingGate } from "../lib/result";
 import { openCompare } from "../lib/compare";
 import { onRunsChanged, runStamp, runsChanged, toast } from "../lib/live";
 import { latestReview } from "../lib/review";
@@ -208,7 +208,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
 /** A waiting approval with the full output it asks about. */
 function GateCard({ detail, gate, name, onDone }: { detail: RunDetail; gate: WaitingGate; name: string; onDone: () => void }) {
   const output = useGateOutput(detail, gate);
-  return <GateDecision runId={detail.run.id} runLabel={name} gate={gate} output={output} onDone={onDone} changes={detail.changes} editable={detail.editable?.[gate.node]} lead />;
+  return <GateDecision runId={detail.run.id} runLabel={name} gate={gate} output={output} onDone={onDone} changes={detail.changes} editable={detail.editable?.[gate.node]} cut={wasCut(gateInputs(detail, gate.node))} lead />;
 }
 
 /** Where a run that is going is, in one line. */

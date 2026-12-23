@@ -116,6 +116,8 @@ All notable changes to agentline are listed here. The format follows
 ### Fixed
 
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
+- An AI answer that was cut off at its length limit is asked for again with twice the room, instead of failing with a
+  message about a schema. A plain text that was cut is marked as incomplete.
 - A pipeline open in two tabs: the YAML tab no longer overwrites a newer version without asking, and you can choose
   to keep your own changes.
 - Setup said you were connected when Claude Code was installed but signed out, and the first run failed.
