@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api";
 import type { PipelineSummary, RunRow } from "../types";
+import type { ListSummary } from "./lists";
 import type { ScheduledRow } from "./schedules";
 import { comingUp, headline, sortRuns, toStart } from "./today";
 
@@ -10,10 +11,24 @@ const ask = (run_id: string, waiting_since: number) => ({ run_id, waiting_since 
 describe("today", () => {
   it("asks for each run once, the longest wait first", () => {
     const t = sortRuns([ask("b", 9), ask("a", 5)], [run("a", "waiting"), run("b", "waiting"), run("c", "needs-review"), run("d", "running"), run("e", "waiting")], []);
-    expect(t.approvals.map((a) => a.run_id)).toEqual(["a", "b"]);
+    expect(t.asked.map((g) => (g.kind === "one" ? g.a : g.all[0])).map((a) => a.run_id)).toEqual(["a", "b"]);
     expect(t.stuck.map((r) => r.id)).toEqual(["c"]);
     expect(t.going.map((r) => r.id)).toEqual(["d", "e"]);
     expect(headline(t, 2)).toBe("5 things need you");
+  });
+  it("counts a list once, however many of its answers wait", () => {
+    const of = (id: string) => ({ ...ask(id, 1), list: { id: "l", title: "June", row: 1 } }) as Approval;
+    const l = (id: string, state: string, counts: object, more = {}) =>
+      ({ id, state, counts: { working: 0, queued: 0, needs_you: 0, ...counts }, paused_because: null, ...more }) as unknown as ListSummary;
+    const t = sortRuns([of("a"), of("b")], [], [], [
+      l("l", "active", { needs_you: 2, queued: 3 }),
+      l("p", "paused", { queued: 1 }, { paused_because: "failing" }),
+      l("mine", "paused", { queued: 1 }, { paused_because: "person" }),
+      l("done", "done", {}),
+    ]);
+    expect(t.lists.map((x) => x.id)).toEqual(["l"]);
+    expect(t.halted.map((x) => x.id)).toEqual(["p"]);
+    expect(headline(t, 0)).toBe("2 things need you");
   });
   it("says when there is nothing to do", () => {
     expect(headline(sortRuns([], [run("d", "running")], []), 0)).toBe("One run is in progress");

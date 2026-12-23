@@ -8,6 +8,10 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Run a whole list:** one pipeline for every row of a spreadsheet or pasted text, up to 200 rows, a
+  few at a time. Bad rows are named before anything starts, answers that wait lead from one to the
+  next, and the results come back as a spreadsheet. A list pauses itself when many runs in a row fail
+  or the budget is used up. Also in the Chat and as `agentline lists`.
 - **Start from scratch:** say in your own words what the AI should do, what you'll give it and what
   happens with the result, and get a pipeline that is ready to run.
 - **Edit questions:** change what a run asks for in a list, with the form beside it. The AI's

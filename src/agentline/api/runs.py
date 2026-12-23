@@ -5,7 +5,8 @@ Routes (under `/api`):
 - `GET /runs/search?q=&status=a,b&pipeline=&archived=&cursor=&limit=`  a page of the run list
                               (agentline.runtitles.search): slim rows with `title`, `number`,
                               `pinned`, `archived`; `next_cursor`; the first page has the
-                              `pinned` group and `pipelines`
+                              `pinned` group and `pipelines`; `lists=apart` leaves out the runs
+                              a list started (each row says its `list: {id, title, row}`)
 - `GET /runs/latest`          the newest run of each pipeline, as such rows
 - `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
                               archive; 409 for archiving a run that hasn't ended
@@ -322,6 +323,7 @@ def create_runs_router(
         status: str = "",
         pipeline: str = "",
         archived: bool = False,
+        lists: str = "",
         cursor: str = "",
         limit: int = 50,
     ) -> dict[str, Any]:
@@ -332,6 +334,7 @@ def create_runs_router(
                 statuses=[s for s in status.split(",") if s],
                 flow=pipeline or None,
                 archived=archived,
+                in_list=False if lists == "apart" else None,
                 cursor=cursor or None,
                 limit=max(1, min(limit, 200)),
             )
@@ -444,7 +447,7 @@ def create_runs_router(
         row = tx.run_row(run_id)
         shown = runtitles.row_dict(app, tx, row) if row else {}
         return {"pipeline": shown.get("flow"), "title": shown.get("title", ""),
-                "number": shown.get("number")}  # fmt: skip
+                "number": shown.get("number"), "list": shown.get("list")}  # fmt: skip
 
     @router.get("/approvals")
     def approvals() -> list[dict[str, Any]]:

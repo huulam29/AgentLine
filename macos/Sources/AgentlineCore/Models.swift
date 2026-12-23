@@ -172,6 +172,17 @@ public struct TaskCounts: Codable, Sendable, Hashable {
 
 // MARK: - Approvals, submit, status
 
+/// The list (one pipeline run once per row) a run belongs to.
+public struct RunListRef: Codable, Sendable, Hashable {
+    public let id: String
+    public let title: String?
+
+    public init(id: String, title: String?) {
+        self.id = id
+        self.title = title
+    }
+}
+
 public struct Approval: Codable, Sendable, Identifiable, Hashable {
     public let runId: String
     public let pipeline: String
@@ -181,14 +192,17 @@ public struct Approval: Codable, Sendable, Identifiable, Hashable {
     public let approvers: [String]?
     public let waitingSince: Timestamp?
     public let payload: JSONValue?
+    public let list: RunListRef?
 
     public var id: String { executionId }
     public var ticketKey: String? { payload?.ticketKey }
 
     public init(
         runId: String, pipeline: String, nodeId: String, executionId: String, prompt: String?,
-        approvers: [String]?, waitingSince: Timestamp?, payload: JSONValue?
+        approvers: [String]?, waitingSince: Timestamp?, payload: JSONValue?,
+        list: RunListRef? = nil
     ) {
+        self.list = list
         self.runId = runId
         self.pipeline = pipeline
         self.nodeId = nodeId
@@ -200,7 +214,7 @@ public struct Approval: Codable, Sendable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case pipeline, prompt, approvers, payload
+        case pipeline, prompt, approvers, payload, list
         case runId = "run_id"
         case nodeId = "node_id"
         case executionId = "execution_id"

@@ -192,6 +192,21 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(p.events(approvals: [approval("x2")], runs: nil), [])
     }
 
+    func testAListAsksOnceAndItsRunsEndQuietly() {
+        func ask(_ exec: String) -> Approval {
+            Approval(runId: "r\(exec)", pipeline: "p", nodeId: "gate", executionId: exec, prompt: nil,
+                     approvers: [], waitingSince: nil, payload: nil, list: RunListRef(id: "l1", title: "June"))
+        }
+        func listed(_ status: String) -> RunSummary {
+            try! JSONDecoder().decode(RunSummary.self, from: Data(#"{"id":"a","flow":"p","status":"\#(status)","payload":{},"dedupe_key":"list:l1:1"}"#.utf8))
+        }
+        var p = NotificationPlanner()
+        XCTAssertEqual(p.events(approvals: [ask("x1"), ask("x2")], runs: [listed("running")]).map(\.title), ["Approval needed: June"])
+        XCTAssertEqual(p.events(approvals: [ask("x2"), ask("x3")], runs: [listed("done")]), [])
+        XCTAssertEqual(p.events(approvals: [], runs: nil), [])
+        XCTAssertEqual(p.events(approvals: [ask("x4")], runs: nil).count, 1)
+    }
+
     func testRunsBaselineThenTransitions() {
         var p = NotificationPlanner()
         // first poll: old finished runs are only a baseline

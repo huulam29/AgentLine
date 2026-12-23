@@ -1,0 +1,218 @@
+/* Run a list (phase 89; components/ListsPage.tsx, RunAList.tsx) */
+.lists {
+  display: grid;
+  grid-template-columns: minmax(0, var(--size-form-wide));
+  justify-content: center;
+  align-content: start;
+  gap: var(--space-4);
+}
+.lists h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  overflow-wrap: anywhere;
+}
+.lists h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.lists p {
+  margin: 0;
+}
+.list-head-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.list-all,
+.list-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list-line,
+.list-rows li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2-5) 0;
+}
+.list-line + .list-line,
+.list-rows li + li {
+  border-top: var(--border-width) solid var(--border-hairline);
+}
+.list-line .grow,
+.list-rows .grow {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list-line .grow > a,
+.list-rows .grow > a {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.list-line .grow > a:hover,
+.list-rows .grow > a:hover {
+  text-decoration: underline;
+}
+.list-n {
+  min-width: var(--space-6);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.list-given {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.list-why {
+  color: var(--status-attention);
+}
+.list-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+.list-progress progress {
+  width: 100%;
+  height: var(--size-meter);
+  accent-color: var(--accent-action);
+}
+.list-note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+}
+.list-note .icon,
+.list-problems h2 .icon {
+  color: var(--status-attention);
+}
+.list-actions,
+.list-ask {
+  flex-wrap: wrap;
+}
+.list-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.list-filter select,
+.list-read select {
+  width: auto;
+}
+
+/* starting one */
+.list-new,
+.list-new > section,
+.list-same {
+  display: grid;
+  gap: var(--space-3);
+}
+.list-new {
+  gap: var(--space-5);
+}
+.list-new > section.over {
+  outline: var(--border-width-strong) dashed var(--accent-action);
+  outline-offset: var(--space-2);
+}
+.list-new h3 {
+  margin: 0;
+  font-size: var(--fs-base);
+}
+.list-file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.list-read {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+.list-match {
+  display: grid;
+  gap: var(--space-2);
+}
+.list-match label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+.list-scroll {
+  overflow-x: auto;
+}
+.list-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.list-scroll caption {
+  padding-bottom: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+.list-scroll th,
+.list-scroll td {
+  padding: var(--space-1-5) var(--space-2);
+  border-top: var(--border-width) solid var(--border-hairline);
+  text-align: left;
+  vertical-align: top;
+}
+.list-cell {
+  display: -webkit-box;
+  max-width: var(--size-key-form);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.list-problems h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.list-problems ul {
+  max-height: var(--size-list-max);
+  margin: 0;
+  padding-left: var(--space-5);
+  overflow-y: auto;
+}
+.list-foot {
+  justify-content: flex-end;
+}
+
+/* on a run, in the Runs panel, in Approvals */
+.list-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  overflow-wrap: anywhere;
+}
+.run-lists ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 var(--space-3);
+}
+.run-lists .list-line {
+  padding: var(--space-2) 0;
+}
+.run-lists .run-day a {
+  float: right;
+}
+@media (max-width: 640px) {
+  .list-match label {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}

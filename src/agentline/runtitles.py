@@ -381,6 +381,13 @@ def archive_runs(app: Any, run_ids: Sequence[str], archived: bool, *, actor: str
 
 
 # -- the list -------------------------------------------------------------------------------------
+def list_of(row: RunRow) -> dict[str, Any] | None:
+    """The list (agentline.lists) that started the run, and its row there."""
+    if row.list_id is None:
+        return None
+    return {"id": row.list_id, "title": row.list_title, "row": row.list_row}
+
+
 def row_dict(app: Any, tx: LedgerTx, row: RunRow) -> dict[str, Any]:
     """A run as the lists show it (no payload)."""
     from agentline.scheduler import is_limit_wait
@@ -405,6 +412,7 @@ def row_dict(app: Any, tx: LedgerTx, row: RunRow) -> dict[str, Any]:
         "updated_at": row.updated_at,
         "pinned": row.pinned_at is not None,
         "archived": row.archived,
+        "list": list_of(row),
     }
 
 
@@ -425,6 +433,7 @@ def search(
     statuses: Sequence[str] = (),
     flow: str | None = None,
     archived: bool = False,
+    in_list: bool | None = None,
     cursor: str | None = None,
     limit: int = 50,
 ) -> dict[str, Any]:
@@ -437,6 +446,7 @@ def search(
         "statuses": statuses,
         "flow": flow or None,
         "archived": archived,
+        "in_list": in_list,
     }
     before = parse_cursor(cursor) if cursor else None
     apart = None if archived else False  # the archived list has no pinned group

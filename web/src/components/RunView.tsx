@@ -21,6 +21,7 @@ import { RunChat } from "./RunChat";
 import { FeedbackBox, MetricsPanel } from "./RunFeedback";
 import { RunMenu } from "./RunList";
 import { RenameForm } from "./RunRename";
+import { ListStrip } from "./ListsPage";
 import { GateDecision, RunResult, useGateOutput } from "./RunResult";
 import { RunSteps } from "./RunSteps";
 import { TriageChip, TriagePanel, useTriage } from "./Triage";
@@ -146,6 +147,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
       </div>
       <div className="run-page">
         <div className="run-main">
+          {r.list && <ListStrip key={r.list.id} list={r.list} run={r.id} />}
           {gates.map((g) => (
             <GateCard key={g.execution.id} detail={detail} gate={g} name={name} onDone={again} />
           ))}

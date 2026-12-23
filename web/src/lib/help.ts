@@ -111,6 +111,7 @@ const FOR_VIEW: Record<string, string> = {
   settings: "connect-an-ai-provider",
   problems: "needs-setup-what-it-means-and-how-to-fix-it",
   scheduled: "run-a-pipeline-on-a-schedule",
+  lists: "run-a-whole-list",
   costs: "costs-and-the-background-ai-budget",
   logs: "problems-logs-and-the-rest-of-more",
   lessons: "problems-logs-and-the-rest-of-more",

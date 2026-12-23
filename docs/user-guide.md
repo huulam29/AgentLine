@@ -20,10 +20,11 @@ without one.
 - [9. Make more pipelines](#9-make-more-pipelines)
 - [10. Read pages, save files, send email](#10-read-pages-save-files-send-email)
 - [11. Run a pipeline on a schedule](#11-run-a-pipeline-on-a-schedule)
-- [12. Problems, Logs and the rest of More](#12-problems-logs-and-the-rest-of-more)
-- [13. Costs and the background AI budget](#13-costs-and-the-background-ai-budget)
-- [14. Get help and send a report](#14-get-help-and-send-a-report)
-- [15. Your data](#15-your-data)
+- [12. Run a whole list](#12-run-a-whole-list)
+- [13. Problems, Logs and the rest of More](#13-problems-logs-and-the-rest-of-more)
+- [14. Costs and the background AI budget](#14-costs-and-the-background-ai-budget)
+- [15. Get help and send a report](#15-get-help-and-send-a-report)
+- [16. Your data](#16-your-data)
 
 ## 1. Install
 
@@ -119,7 +120,7 @@ go to **Settings > Models > Add models**.
 
 > Tip: the starter pipeline runs on Agentline's built-in AI tool, which needs an API key
 > (OpenRouter, Anthropic, OpenAI) or a local server. A Claude subscription on its own works for
-> the Chat, but may leave the starter showing **Needs setup**. See section 7.
+> the Chat, but may leave the starter showing **Needs setup**. See section 8.
 
 ## 3. Run the starter pipeline
 
@@ -390,7 +391,35 @@ meanwhile don't run later. **Turn off** removes it.
 A pipeline has one way to start by itself: if yours starts from GitHub or Jira, a schedule
 replaces that, and Agentline asks first.
 
-## 12. Problems, Logs and the rest of More
+## 12. Run a whole list
+
+To do the same for many things, for example a reply to each of 30 messages, choose **Run it for a whole
+list** in **Start a run**, or **More**, then **Lists**, then **Run a list**.
+
+1. Choose the pipeline, and paste your rows or add an Excel or CSV file. Cells copied from a
+   spreadsheet work, and so does one text per line. Leave an empty line between longer texts.
+2. Under **What each run gets**, check which column answers which question. A question without a
+   column gets the same answer in every row.
+3. Rows that can't run are listed with the reason, for example an empty answer. Fix them, or start
+   without them.
+4. Choose **Start**. Three runs go at a time unless you choose another number. A list has at most 200
+   rows.
+
+The list's page shows how far it is, and a line for each row. When answers wait for your approval,
+**Go through them** opens the first; after you decide, **Next one waiting** leads to the next. You
+decide on each one yourself.
+
+- **Pause** starts nothing more until you choose **Go on**. **Stop the list** can't be undone. Runs
+  that have started finish either way.
+- A list pauses by itself when five runs in a row fail, the month's budget is used up, or the
+  pipeline needs setup. Its page says why.
+- **Try the failed again** repeats only the rows that failed.
+- **Save as a spreadsheet** gives a CSV file with your rows, what became of each, and the results.
+
+In Runs, Today, Approvals and notifications a list is one entry, however many rows it has. To see its
+runs in Runs, search for them or use the filter.
+
+## 13. Problems, Logs and the rest of More
 
 The top bar has **Today**, **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under
 **More**. A number on More means something under it needs you.
@@ -406,7 +435,7 @@ The top bar has **Today**, **Pipelines**, **Runs**, **Approvals** and **Settings
 
 You can also press ⌘K to jump to any page by name.
 
-## 13. Costs and the background AI budget
+## 14. Costs and the background AI budget
 
 AI providers charge per use (a local server is free). Agentline records what each run cost.
 
@@ -432,7 +461,7 @@ You control both in **Settings > General > Background AI**:
 Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
 against the daily budget.
 
-## 14. Get help and send a report
+## 15. Get help and send a report
 
 - **Ask the Chat.** It knows your pipelines and settings, and it can explain an error or make a
   change for you.
@@ -446,7 +475,7 @@ against the daily budget.
 
 If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
 
-## 15. Your data
+## 16. Your data
 
 Everything stays on your Mac:
 

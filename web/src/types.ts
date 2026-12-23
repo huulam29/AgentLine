@@ -387,7 +387,10 @@ export interface Run {
   created_at: number;
   updated_at: number;
   terminal: boolean;
+  /** `list:<list>:<row>` for a run a list started */
+  dedupe_key?: string | null;
   /** on GET /runs/{id} (see RunRow) */
+  list?: ListRef | null;
   title?: string;
   number?: number;
   named?: boolean;
@@ -416,6 +419,15 @@ export interface RunRow {
   updated_at: number;
   pinned: boolean;
   archived: boolean;
+  /** the list that started it */
+  list?: ListRef | null;
+}
+
+/** A run's place in a list (Run a list). */
+export interface ListRef {
+  id: string;
+  title: string;
+  row: number;
 }
 
 export interface RunPage {

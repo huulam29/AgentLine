@@ -65,6 +65,12 @@ class Checked:
     missing: list[str]  # required questions no column and no shared answer covers
 
 
+def list_id_of(run: Run) -> str | None:
+    """The list that started the run, from its dedupe key (`list:<list>:<row>`)."""
+    kind, _, rest = (run.dedupe_key or "").partition(":")
+    return rest.partition(":")[0] if kind == "list" else None
+
+
 # -- checking -----------------------------------------------------------------------------------
 def questions_of(app: Any, pipeline: str) -> list[dict[str, Any]]:
     """What a run of the pipeline asks for, as `{name, kind, label?, required, choices?}`."""
@@ -118,9 +124,9 @@ def check(app: Any, w: Wanted) -> Checked:
                 continue
             value, why = tables.convert(q, row[mapping[q["name"]]])
             if why:
-                wrong.append(f"{label[q['name']]}: {why}.")
+                wrong.append(f"{label[q['name']].rstrip('?: ')}: {why}.")
             elif value is None and q.get("required"):
-                wrong.append(f"{label[q['name']]} is empty.")
+                wrong.append(f"{label[q['name']].rstrip('?: ')}: this is empty.")
             elif value is not None:
                 own[q["name"]] = value
         if not wrong and mapping and not own:
@@ -155,7 +161,7 @@ def preview(app: Any, w: Wanted) -> dict[str, Any]:
 
 def _refusal(c: Checked, ready: int) -> str | None:
     if c.missing:
-        words = " and ".join(c.missing)
+        words = " and ".join(f"\u201c{m}\u201d" for m in c.missing)
         return f"Pick a column or give an answer for {words}."
     if not c.mapping:
         return "Pick the column to use. Without one, every run would do the same."

@@ -327,6 +327,11 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
           </p>
         )}
         <div className="modal-foot row">
+          {info && !setup && input !== "chat" && (
+            <a className="small start-list" href={`#/lists/new?pipeline=${encodeURIComponent(pipeline)}`}>
+              Run it for a whole list
+            </a>
+          )}
           <button type="button" onClick={onClose}>
             Cancel
           </button>

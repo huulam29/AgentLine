@@ -65,7 +65,7 @@ which opens in Excel and never runs a formula that came from a row or an AI answ
 - **FR-004**: Start, resume and every top-up check the pipeline's setup and the monthly budget.
 - **FR-005**: Rows are read, matched and checked by the server only; the web, the CLI and the Chat
   use the same check.
-- **FR-006**: At most 200 rows (`[lists] max_rows`), 1 to 10 at a time (default 3).
+- **FR-006**: At most 200 rows (fixed), 1 to 10 at a time (default 3).
 - **FR-007**: The cost estimate is the average of this pipeline's last finished runs that cost
   something, from 3 runs on, and says so. With less there is none.
 - **FR-008**: Each run has an audit row naming who started (or retried) it.

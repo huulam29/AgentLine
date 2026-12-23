@@ -105,7 +105,7 @@ def test_what_cant_run_is_a_sentence(c: tuple[TestClient, App, Path]) -> None:
     none = {**BODY, "mapping": {"tone": 1}}
     assert "Their message" in post(client, "", none, 422)["detail"]
     bad = {**BODY, "rows": [*ROWS, ["", "Formal"]]}
-    assert "row 4: Their message is empty." in post(client, "", bad, 422)["detail"]
+    assert "row 4: Their message: this is empty." in post(client, "", bad, 422)["detail"]
     assert client.get("/api/lists").json()["lists"] == []
 
 
@@ -155,7 +155,7 @@ def test_leaving_out_bad_rows(c: tuple[TestClient, App, Path]) -> None:
     assert lists.ListRunner(app).step() == 3
     row = client.get(f"/api/lists/{list_id}").json()["rows"][3]
     assert (row["state"], row["note"], row["run_id"]) == (
-        "left-out", "Their message is empty.", None,
+        "left-out", "Their message: this is empty.", None,
     )  # fmt: skip
 
 
@@ -248,3 +248,18 @@ def test_secrets_are_not_stored(c: tuple[TestClient, App, Path]) -> None:
     with app.ledger.read() as tx:
         assert secret not in str((tx.get_batch(list_id), tx.next_batch_row(list_id)))
         assert secret not in str(tx.list_runs(None, 5))
+
+
+def test_a_list_is_one_entry_elsewhere(c: tuple[TestClient, App, Path]) -> None:
+    client, app, _ = c
+    list_id = post(client, "", {**BODY, "title": "June"})["id"]
+    lists.ListRunner(app).step()
+    work(app)
+    rows = client.get("/api/runs/search").json()["runs"]
+    assert {r["list"]["id"] for r in rows} == {list_id} and len(rows) == 3
+    assert client.get("/api/runs/search", params={"lists": "apart"}).json()["runs"] == []
+    asked = client.get("/api/approvals").json()
+    asked = asked["approvals"] if isinstance(asked, dict) else asked
+    assert sorted((a["list"]["title"], a["list"]["row"]) for a in asked) == [
+        ("June", 1), ("June", 2), ("June", 3)
+    ]  # fmt: skip

@@ -197,6 +197,23 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--count", type=int, default=3, help="fire times per pipeline (default 3)")
     p.add_argument("--json", action="store_true")
 
+    p = add(
+        sub, "lists", c.cmd_lists, "lists (one pipeline run once per row): show, start, control"
+    )
+    p.add_argument(
+        "op",
+        nargs="?",
+        default="show",
+        choices=("show", "start", "pause", "resume", "stop", "retry"),
+    )
+    p.add_argument("target", nargs="?", help="a list id; for start, the pipeline's name")
+    p.add_argument("file", nargs="?", help="start: an .xlsx or .csv file with one row per run")
+    p.add_argument("--title", default="", help="start: a name for the list")
+    p.add_argument(
+        "--leave-out", action="store_true", help="start: without the rows that can't run"
+    )
+    p.add_argument("--json", action="store_true")
+
     p = add(sub, "templates", c.cmd_templates, "list the pipeline templates for 'new'")
     p.add_argument("--json", action="store_true")
 

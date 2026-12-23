@@ -132,9 +132,10 @@ export function PipelinesHome({
                   </a>
                   <RowMenu
                     title={pipelineTitle(flow)}
-                    what="Rename or copy"
+                    what="Rename, copy or run a list"
                     items={[
                       { icon: "edit", label: "Rename", pick: () => setRenaming(p) },
+                      { icon: "menu", label: "Run a list", pick: () => go(`/lists/new?pipeline=${encodeURIComponent(flow)}`) },
                       { icon: "copy", label: "Make a copy", pick: () => setCopying(p) },
                     ]}
                   />

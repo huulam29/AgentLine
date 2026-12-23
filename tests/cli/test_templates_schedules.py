@@ -155,3 +155,16 @@ def test_worker_runs_the_schedule_loop(cli: Cli, monkeypatch: pytest.MonkeyPatch
     assert code == 0
     assert "nightly" in seen["names"]
     assert "schedule nightly: 0 2 * * * next" in err
+
+
+def test_lists_from_a_file(cli: Cli) -> None:
+    rows = cli.root / "tickets.csv"
+    rows.write_text("ticket,branch\nT-1,main\nT-2,dev\n")
+    assert "no lists yet" in cli.ok("lists")
+    list_id = cli.ok("lists", "start", "gated", str(rows)).split()[2]
+    assert "0 of 2 done, 2 not started" in cli.ok("lists") and "tickets" in cli.ok("lists")
+    cli.ok("lists", "pause", list_id)
+    assert cli.json("lists")[0]["state"] == "paused"
+    cli.ok("lists", "stop", list_id)
+    code, _, err = cli.run("lists", "start", "gated", str(cli.root / "none.csv"))
+    assert code != 0 and "none.csv" in err

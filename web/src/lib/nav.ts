@@ -6,6 +6,7 @@ export type View =
   | "pipelines"
   | "runs"
   | "compare"
+  | "lists"
   | "approvals"
   | "settings"
   | "problems"
@@ -38,6 +39,7 @@ export const PRIMARY_NAV: NavItem[] = [
 
 export const MORE_NAV: NavItem[] = [
   { view: "scheduled", title: "Scheduled", href: "#/scheduled", help: "Pipelines that run by themselves, and when" },
+  { view: "lists", title: "Lists", href: "#/lists", help: "One pipeline, run once for every row of a list" },
   { view: "problems", title: "Problems", href: "#/problems", help: "Things that need fixing in your pipelines", badge: "problems" },
   { view: "lessons", title: "Lessons", href: "#/lessons", help: "What run reviews learned about each pipeline" },
   { view: "insights", title: "Insights", href: "#/insights", help: "Trends of finished runs: time, cost, failures, ratings" },

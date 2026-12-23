@@ -9,6 +9,7 @@ import type { DocxBlock } from "./lib/exports";
 import type { FileText } from "./lib/files";
 import type { GithubLogin, GithubSetup, GithubTest } from "./lib/github";
 import type { Identity, Person } from "./lib/people";
+import type { ListBody, ListCheck, ListPage, ListSummary, RowsRead } from "./lib/lists";
 import type { TemplateInfo } from "./lib/templates";
 import type { GithubStatus, TriageRecord } from "./lib/triage";
 import type { Adoption, Lesson, LessonStatus, Probe, ReviewConfig, ReviewRecord } from "./lib/review";
@@ -20,6 +21,7 @@ import type {
   Issue,
   JournalEntry,
   KeyStatus,
+  ListRef,
   Model,
   NodeTypes,
   PipelineSummary,
@@ -292,6 +294,7 @@ export interface Approval {
   title?: string;
   number?: number | null;
   payload?: unknown;
+  list?: ListRef | null;
 }
 
 /** The pipeline as it is in the editor, saved or not. */
@@ -693,6 +696,22 @@ export const api = {
     });
     return (await res.json()) as FileText;
   },
+  // lists: a pipeline run once per row (agentline/lists.py)
+  readRows: async (from: File | string, how?: string): Promise<RowsRead> => {
+    const file = typeof from !== "string";
+    const res = await raw("POST", `/lists/read${how ? `?how=${how}` : ""}`, from, {
+      "Content-Type": "application/octet-stream",
+      ...(file ? { "X-File-Name": encodeURIComponent(from.name) } : {}),
+    });
+    return (await res.json()) as RowsRead;
+  },
+  checkList: (body: ListBody) => call<ListCheck>("POST", "/lists/check", body),
+  startList: (body: ListBody & { title: string; at_once: number; leave_out: boolean; request_key: string }) =>
+    call<{ id: string; created: boolean }>("POST", "/lists", body),
+  lists: () => call<{ lists: ListSummary[] }>("GET", "/lists"),
+  list: (id: string) => call<ListPage>("GET", `/lists/${enc(id)}`),
+  listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
+  listCsv: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/csv`)).blob(),
   docx: async (blocks: DocxBlock[]): Promise<Blob> =>
     (await raw("POST", "/files/docx", JSON.stringify({ blocks }), { "Content-Type": "application/json" })).blob(),
   startInfo: (pipeline: string) =>

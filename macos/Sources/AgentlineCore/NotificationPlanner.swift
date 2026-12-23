@@ -16,6 +16,7 @@ public enum EngineEvent: Sendable, Equatable {
     public var title: String {
         switch self {
         case .approvalNeeded(let a):
+            if let list = a.list?.title { return "Approval needed: \(list)" }
             return "Approval needed: \([a.pipeline, a.ticketKey].compactMap { $0 }.joined(separator: " "))"
         case .runFinished(let r):
             let what = r.status == "needs-review" ? "needs review" : r.status
@@ -51,6 +52,7 @@ public enum EngineEvent: Sendable, Equatable {
 public struct NotificationPlanner: Sendable {
     public private(set) var notified: Set<String> = []
     private var lastStatus: [String: String] = [:]
+    private var listsAsking: Set<String> = []
     private var hasBaseline = false
 
     public static let announcedRunStatuses: Set<String> = ["done", "dead", "needs-review"]
@@ -59,14 +61,24 @@ public struct NotificationPlanner: Sendable {
 
     public mutating func events(approvals: [Approval]?, runs: [RunSummary]?) -> [EngineEvent] {
         var out: [EngineEvent] = []
-        for a in approvals ?? [] {
-            let e = EngineEvent.approvalNeeded(a)
-            if notified.insert(e.dedupeKey).inserted { out.append(e) }
+        if let approvals {
+            var asking: Set<String> = []
+            for a in approvals {
+                // a list (one pipeline run once per row) asks once while any of its answers waits
+                if let list = a.list?.id {
+                    let first = asking.insert(list).inserted && !listsAsking.contains(list)
+                    if !first { continue }
+                }
+                let e = EngineEvent.approvalNeeded(a)
+                if notified.insert(e.dedupeKey).inserted { out.append(e) }
+            }
+            listsAsking = asking
         }
         if let runs {
             for r in runs {
                 let before = lastStatus[r.id]
                 lastStatus[r.id] = r.status
+                if r.dedupeKey?.hasPrefix("list:") == true { continue }  // not one per row
                 guard hasBaseline, before != r.status, Self.announcedRunStatuses.contains(r.status) else {
                     continue
                 }

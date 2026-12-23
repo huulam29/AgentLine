@@ -571,3 +571,47 @@ def test_a_form_pipeline_takes_plain_words(tmp_path: Path, monkeypatch: pytest.M
             assert run is not None and run.payload["message"] == message
             assert run.payload["subject"] == ""
             assert run.payload["tone"] == ("Formal" if message == "hi" else "Friendly")
+
+
+def test_a_list_sends_one_message_not_one_per_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import lists
+
+    gated = """
+version: 1
+name: gated-list
+start: { fields: { message: { label: Message, required: true } } }
+nodes:
+  hold: { type: gate, prompt: "OK? {{payload.message}}" }
+edges: []
+"""
+    with fake_telegram() as (base, tg):
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+        monkeypatch.setenv("AGENTLINE_TELEGRAM_API", base)
+        reg = default_registry()
+        app = App(SqliteLedger(tmp_path / "l.db"))
+        app.register_pipeline(build_pipeline(parse_spec(gated), reg))
+        link = ChatLink(app, registry=reg, poll_wait=0)
+        pair(link, tg)
+        with link.state.edit() as d:
+            d["notify"] = {"gates": True, "failures": True, "done": True}
+        want = lists.Wanted("gated-list", [["one"], ["two"]], False)
+        list_id, _ = lists.start(app, want, actor="sam", title="June")
+        lists.ListRunner(app).step()
+        drain(app)
+        n = len(tg.sent)
+        step(link)
+        step(link)
+        assert [m["text"].split(" for you")[0] for m in tg.sent[n:]] == [
+            "🔔 The list June (gated-list) has answers"
+        ]
+        for w in lists.view(app, list_id)["waiting"]:
+            asyncio.run(app.approve(w["run_id"], w["node_id"], actor="sam"))
+        drain(app)
+        lists.ListRunner(app).step()
+        step(link)
+        step(link)
+        assert [m["text"] for m in tg.sent[n + 1 :]] == [
+            "✅ The list June (gated-list) is finished: 2 of 2 done."
+        ]
