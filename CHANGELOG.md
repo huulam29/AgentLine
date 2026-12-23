@@ -14,6 +14,7 @@ All notable changes to agentline are listed here. The format follows
   models on your own computer get ten minutes to answer instead of one.
 - **A text too long for a model on your computer is noticed.** Ollama can drop part of a long text without
   saying so; the step now stops and says how to fix it.
+- **A schedule that keeps failing says so** on its card and under Scheduled ("The last 12 runs failed").
 - **Search your pipelines** by name or description, once you have more than nine.
 - **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
   key from another provider, and goes straight on once it works, without choosing among hundreds of models.

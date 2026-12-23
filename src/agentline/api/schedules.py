@@ -109,9 +109,18 @@ def create_schedules_router(app: App, files: PipelineFiles) -> APIRouter:
         with app.ledger.read() as tx:
             runs = tx.list_runs(None, RECENT_RUNS)
         out: dict[str, dict[str, Any]] = {}
+        ended_well: set[str] = set()
         for r in runs:  # newest first
-            if r.flow not in out and (r.dedupe_key or "").startswith(f"schedule:{r.flow}:"):
-                out[r.flow] = {"id": r.id, "status": r.status, "created_at": r.created_at}
+            if not (r.dedupe_key or "").startswith(f"schedule:{r.flow}:"):
+                continue
+            row = out.setdefault(
+                r.flow,
+                {"id": r.id, "status": r.status, "created_at": r.created_at, "failed_in_a_row": 0},
+            )
+            if r.status == "dead" and r.flow not in ended_well:
+                row["failed_in_a_row"] += 1
+            elif r.status in ("done", "rejected"):  # one still going says nothing yet
+                ended_well.add(r.flow)
         return out
 
     @router.get("/schedules")

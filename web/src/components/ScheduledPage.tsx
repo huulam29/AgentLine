@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { pipelineTitle } from "../lib/approvals";
 import { onRunsChanged, toast } from "../lib/live";
-import { blockedText, capitalize, schedulesApi, schedulesChanged, sentenceOf, whenText, type ScheduledRow } from "../lib/schedules";
+import { blockedText, capitalize, failingText, schedulesApi, schedulesChanged, sentenceOf, whenText, type ScheduledRow } from "../lib/schedules";
 import { formatTime, shownStatusOf } from "../lib/runs";
 import { watchBlocked, watchesApi, type WatchRow } from "../lib/watches";
 import { FolderDialog } from "./FolderDialog";
@@ -118,6 +118,7 @@ function Row({ row: r, onEdit }: { row: ScheduledRow; onEdit: () => void }) {
   const [busy, setBusy] = useState(false);
   const title = pipelineTitle(r.pipeline);
   const blocked = blockedText(r);
+  const failing = failingText(r);
   const toggle = async () => {
     setBusy(true);
     try {
@@ -145,7 +146,13 @@ function Row({ row: r, onEdit }: { row: ScheduledRow; onEdit: () => void }) {
           )}
           {r.last_run ? (
             <a className="home-last-run" href={`#/runs/${r.last_run.id}`} title={formatTime(r.last_run.created_at)}>
-              <span className="muted">Last scheduled run:</span> <Status s={shownStatusOf(r.last_run)} />
+              {failing ? (
+                <Status s="dead">{failing}</Status>
+              ) : (
+                <>
+                  <span className="muted">Last scheduled run:</span> <Status s={shownStatusOf(r.last_run)} />
+                </>
+              )}
             </a>
           ) : (
             <span className="muted">No scheduled run yet</span>

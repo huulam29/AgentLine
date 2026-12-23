@@ -3,6 +3,7 @@ import {
   blockedText,
   cardLine,
   changeKind,
+  failingText,
   nextLines,
   toCron,
   usesHour12,
@@ -88,6 +89,13 @@ describe("a scheduled pipeline in a few words", () => {
     expect(cardLine(row({ enabled: false }))).toBe("Schedule paused");
     expect(cardLine(row({ setup: { status: "needs_setup", issues: [] } }))).toBe("Scheduled, but it can't run yet");
     expect(cardLine(row({}), new Date("2026-12-24T13:00:00Z"))).toMatch(/^Next: /);
+  });
+
+  it("says when it goes on failing", () => {
+    const last_run = { id: "r1", status: "dead", created_at: 1, failed_in_a_row: 12 };
+    expect(cardLine(row({ last_run }))).toBe("The last 12 runs failed");
+    expect(failingText(row({ last_run: { ...last_run, failed_in_a_row: 1 } }))).toBeNull();
+    expect(failingText(row({ last_run, enabled: false }))).toBeNull();
   });
 
   it("says why it can't run", () => {

@@ -337,7 +337,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
   each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
 - **Studio for non-developers (branch `feature/studio-next`, 2026-12-23, built under the user's blanket
-  permission, for review)**: phases 81-109. `scripts/test_parallel.sh` runs the fast suite in shards
+  permission, for review)**: phases 81-110. `scripts/test_parallel.sh` runs the fast suite in shards
   (~40 s); `uv run python -m demo.studio` is a throwaway studio with stand-in AI (build `web/` first).
 - Phase 81 (run titles, search, tidy up, spec 013): ledger migration 3 `run_info` (`ledger/runinfo.py`:
   person's title / pin / archive, automatic title, search text; never writes `runs`, so `updated_at`

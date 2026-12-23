@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-109.md` (there is no 91); specs 013-030.
+Phase notes: `docs/phase-81.md` to `docs/phase-110.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
@@ -37,6 +37,7 @@ Phase notes: `docs/phase-81.md` to `docs/phase-109.md` (there is no 91); specs 0
 - **No real AI model ran.** The prompts of the new templates, and how well a model keeps the rest of a
   text when asked for changes, are tried only against stand-ins.
 - Ollama was tried with a stand-in only: its setup, the wait for a slow model, and the check for texts it cut.
+- **Should a schedule pause itself after several failed runs**, as a watched folder does? For now it only says so.
 - Email was tested against a test mail server only; no real account.
 - Exported Word files were opened with macOS `textutil`, not with Word or Google Docs.
 - The Mac app was built from this branch in a scratch folder: its engine serves the studio and reads a

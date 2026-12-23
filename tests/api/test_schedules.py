@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from agentline import App, SqliteLedger, history
 from agentline.api.server import create_server
+from agentline.ledger.base import Run
 from agentline.live import LivePipelines
 from agentline.schedules import ScheduleState, scheduled
 
@@ -194,3 +195,25 @@ def test_the_running_engine_follows_and_never_goes_back(tmp_path: Path) -> None:
     assert sp.since is not None and (datetime.now(UTC) - sp.since).total_seconds() < 5
     client.post("/api/schedules/digest/pause")
     assert not scheduled(live)[0].enabled
+
+
+def test_failures_in_a_row(c: tuple[TestClient, Path, App]) -> None:
+    client, _, app = c
+
+    n = 0
+
+    def runs(*statuses: str) -> dict[str, Any]:  # oldest first
+        nonlocal n
+        with app.ledger.tx() as tx:
+            for s in statuses:
+                n += 1
+                key = None if s == "by hand" else f"schedule:odd:{n}"
+                run = Run(f"r{n}", "odd", "h", {}, s if key else "done", key)
+                run.created_at = run.updated_at = n
+                tx.insert_run(run)
+        [row] = client.get("/api/schedules").json()["schedules"]
+        return row["last_run"]
+
+    assert runs("dead", "done", "dead")["failed_in_a_row"] == 1
+    assert runs("dead", "by hand", "dead", "running")["failed_in_a_row"] == 3
+    assert runs("done")["failed_in_a_row"] == 0
