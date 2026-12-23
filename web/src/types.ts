@@ -124,6 +124,8 @@ export interface Issue {
 
 export interface Model {
   name: string | null;
+  /** the name people see; absent: made from `name` */
+  title?: string | null;
   version: number | null;
   description: string | null;
   trigger: Record<string, unknown> | null;
@@ -143,6 +145,9 @@ export interface PipelineSummary {
   name: string;
   path: string;
   pipeline: string | null;
+  /** the names people see, when they were given one */
+  title?: string | null;
+  step_titles?: Record<string, string>;
   description?: string;
   nodes: number;
   issues: number;

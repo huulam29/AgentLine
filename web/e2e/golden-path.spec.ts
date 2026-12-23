@@ -75,3 +75,20 @@ test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
   const runs = (await api(page, "/api/runs")) as { runs: { status: string }[] };
   expect(runs.runs.map((r) => r.status).sort()).toEqual(["done", "rejected"]);
 });
+
+test("start from scratch: a pipeline that is ready to run", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("link", { name: "Today" })).toBeVisible();
+  await page.goto(`${url()}/#/pipelines?new`);
+  await page.getByRole("button", { name: "Start from scratch" }).click();
+  await page.getByLabel("What do you call it?").fill("Tóm tắt nhanh");
+  await page.getByLabel("What should the AI do?").fill("Say what this text is about in one sentence.");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  await expect(page.getByText("Asks for: Your text")).toBeVisible();
+  await expect(page.locator(".steps-view .step")).toHaveCount(2);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  await expect(dialog.getByLabel("Pipeline")).toContainText("Tóm tắt nhanh");
+  await expect(dialog.getByLabel("Your text")).toBeVisible();
+});

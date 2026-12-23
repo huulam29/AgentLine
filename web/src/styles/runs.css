@@ -247,3 +247,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.home-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

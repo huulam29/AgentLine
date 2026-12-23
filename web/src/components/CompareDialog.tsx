@@ -1,12 +1,12 @@
 // "Compare with…": the run worth comparing with first, then the other runs of the same pipeline,
 // and a search over all runs (phase 90).
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { api } from "../api";
 import { openCompare } from "../lib/compare";
 import { runTitle, runSubtitle, searchParams } from "../lib/runList";
 import { formatTime } from "../lib/runs";
 import type { RunRow } from "../types";
+import { Modal } from "./Modal";
 import "../styles/compare.css";
 
 const SHOWN = 20;
@@ -17,13 +17,6 @@ export function CompareDialog({ run, onClose }: { run: { id: string; flow: strin
   const [rows, setRows] = useState<RunRow[] | null>(null);
   const [first, setFirst] = useState<(RunRow & { why: keyof typeof WHY }) | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    search.current?.focus();
-    return () => opener?.focus?.();
-  }, []);
   useEffect(() => {
     let live = true;
     api
@@ -55,19 +48,6 @@ export function CompareDialog({ run, onClose }: { run: { id: string; flow: strin
       clearTimeout(t);
     };
   }, [q, run.id, run.flow]);
-  const keys = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onClose();
-    }
-    if (e.key !== "Tab" || !box.current) return;
-    const all = [...box.current.querySelectorAll<HTMLElement>("button, input")];
-    const [start, end] = [all[0], all[all.length - 1]];
-    if (document.activeElement === (e.shiftKey ? start : end)) {
-      e.preventDefault();
-      (e.shiftKey ? end : start)?.focus();
-    }
-  };
   const pick = (id: string) => {
     onClose();
     openCompare(run.id, id);
@@ -82,34 +62,30 @@ export function CompareDialog({ run, onClose }: { run: { id: string; flow: strin
       </button>
     </li>
   );
-  return createPortal(
-    <div className="modal-backdrop" onKeyDown={keys}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="compare-title" ref={box}>
-        <h2 id="compare-title">Compare with another run</h2>
-        <p className="muted">{runTitle({ ...run, title: run.title ?? "", number: run.number ?? 0 } as RunRow)}</p>
-        <label className="field">
-          <span className="field-name">Find a run</span>
-          <input ref={search} type="search" value={q} placeholder="A word from its name, input or result" onChange={(e) => setQ(e.target.value)} />
-        </label>
-        {error && (
-          <p className="issue" role="alert">
-            {error}
-          </p>
-        )}
-        <ul className="compare-choices">
-          {lead && choice(first, WHY[first.why])}
-          {list.map((r) => choice(r))}
-        </ul>
-        {rows && !list.length && !lead && (
-          <p className="muted">{q.trim() ? "No run matches that." : "This pipeline has no other run yet. Search to compare with a run of another one."}</p>
-        )}
-        <div className="modal-foot">
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
+  return (
+    <Modal title="Compare with another run" onClose={onClose}>
+      <p className="muted">{runTitle({ ...run, title: run.title ?? "", number: run.number ?? 0 } as RunRow)}</p>
+      <label className="field">
+        <span className="field-name">Find a run</span>
+        <input autoFocus type="search" value={q} placeholder="A word from its name, input or result" onChange={(e) => setQ(e.target.value)} />
+      </label>
+      {error && (
+        <p className="issue" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="compare-choices">
+        {lead && choice(first, WHY[first.why])}
+        {list.map((r) => choice(r))}
+      </ul>
+      {rows && !list.length && !lead && (
+        <p className="muted">{q.trim() ? "No run matches that." : "This pipeline has no other run yet. Search to compare with a run of another one."}</p>
+      )}
+      <div className="modal-foot">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

@@ -1,12 +1,9 @@
 // The Approvals page's words (phase 70): a pipeline's title, a one-line summary of what is asked,
 // and the decisions made, read by a person (run ids are secondary).
 
-import { templateTitle } from "./templates";
 
 /** A pipeline's name as a title: "summarize-and-approve" -> "Summarize and approve". */
-export function pipelineTitle(name: string | null | undefined): string {
-  return name ? templateTitle(name) : "A pipeline";
-}
+export { pipelineTitle } from "./titles";
 
 const MD = /[*_`#>[\]]|!\[|\]\([^)]*\)/g;
 

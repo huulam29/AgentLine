@@ -73,6 +73,8 @@ export type MoreAction = (
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
   | { type: "restore"; pipeline: string; commit: string }
   | { type: "delete_pipeline"; pipeline: string }
+  | { type: "duplicate_pipeline"; pipeline: string; title?: string }
+  | { type: "rename_pipeline"; pipeline: string; title: string }
   | {
       type: "schedule";
       op: "set" | "pause" | "resume" | "clear";
@@ -238,6 +240,10 @@ export function actionTitle(a: AssistantAction): string {
       return `Try the step ${a.node} of ${a.pipeline}`;
     case "restore":
       return `Restore ${a.pipeline} to ${a.commit.slice(0, 8)}`;
+    case "duplicate_pipeline":
+      return `Make a copy of ${a.pipeline}`;
+    case "rename_pipeline":
+      return `Rename ${a.pipeline} to ${a.title}`;
     case "delete_pipeline":
       return `Delete pipeline ${a.pipeline}`;
     case "schedule":
@@ -524,6 +530,8 @@ export interface ApplyDeps {
   tryStep(pipeline: string, node: string, inputs: Record<string, unknown>): Promise<StepTrial>;
   dryRun(body: { name: string; payload?: unknown; routes?: Record<string, string[]> }): Promise<{ status: string; error: string | null; nodes: { node: string; status: string }[] }>;
   historyRestore(name: string, commit: string): Promise<unknown>;
+  duplicatePipeline(name: string, title?: string): Promise<{ name: string; title: string; automatic: boolean }>;
+  renamePipeline(name: string, title: string): Promise<void>;
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
   /** phase 82 (default: lib/schedules.ts's client) */
   schedules?: Pick<typeof schedulesApi, "get" | "set" | "pause" | "resume" | "clear">;
@@ -750,6 +758,13 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       deps.tryWithExample(flow); // goes to Start a run, so the editor isn't opened too
       return { changed: "pipelines", result: `Created ${flow}. Start a run is open with an example in it.` };
     }
+    case "duplicate_pipeline": {
+      const r = await deps.duplicatePipeline(a.pipeline, a.title);
+      return { changed: "pipelines", pipeline: r.name, result: `Created ${r.title}${r.automatic ? ". It doesn't start by itself." : ""}` };
+    }
+    case "rename_pipeline":
+      await deps.renamePipeline(a.pipeline, a.title);
+      return { changed: "pipelines", pipeline: a.pipeline, result: `Renamed to ${a.title}` };
     case "delete_pipeline": {
       const r = await deps.deletePipeline(a.pipeline);
       return { changed: "pipelines", result: `Deleted ${r.removed}` };

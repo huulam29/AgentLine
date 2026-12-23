@@ -1,3 +1,4 @@
+import { rememberTitles } from "./lib/titles";
 import { useEffect, useMemo, useState } from "react";
 import { AUTH_NEEDED_EVENT, api, takeTokenFromUrl } from "./api";
 import { Assistant } from "./components/Assistant";
@@ -200,7 +201,9 @@ function Studio() {
     api
       .pipelines()
       .then((r) => {
-        setPipelines(r.pipelines);
+        rememberTitles(r.pipelines);
+        const by = (p: PipelineSummary) => pipelineTitle(p.pipeline ?? p.name);
+        setPipelines([...r.pipelines].sort((a, b) => by(a).localeCompare(by(b))));
         setPipelinesLoaded(true);
       })
       .catch((e: Error) => setError(e.message));

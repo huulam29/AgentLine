@@ -34,6 +34,7 @@ import type { RunRow } from "../types";
 import { CompareDialog } from "./CompareDialog";
 import { CollapseButton, SidePanel, panels } from "./Chrome";
 import { Icon, StatusIcon } from "./Icon";
+import { RowMenu } from "./RowMenu";
 import { RenameForm } from "./RunRename";
 import { StartRunButton } from "./StartRun";
 import "../styles/runs.css";
@@ -426,76 +427,17 @@ export function RunMenu({
   onPin: () => void;
   onArchive: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLSpanElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-    const down = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", down, true);
-    return () => document.removeEventListener("pointerdown", down, true);
-  }, [open]);
-  const close = () => {
-    setOpen(false);
-    toggle.current?.focus();
-  };
-  const keys = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      return close();
-    }
-    if (e.key === "Tab") return setOpen(false);
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
-  };
-  const pick = (fn: () => void) => () => {
-    close();
-    fn();
-  };
   return (
-    <span className="run-menu" ref={box} onKeyDown={open ? keys : undefined}>
-      <button
-        type="button"
-        ref={toggle}
-        className="icon-btn"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Rename, compare, pin or archive ${title}`}
-        title="Rename, compare, pin or archive"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <Icon name="more" />
-      </button>
-      {open && (
-        <span className="run-menu-list" role="menu" aria-label={title}>
-          <button type="button" role="menuitem" onClick={pick(onRename)}>
-            <Icon name="edit" /> Rename
-          </button>
-          <button type="button" role="menuitem" onClick={pick(onCompare)}>
-            <Icon name="compare" /> Compare with…
-          </button>
-          {!r.archived && (
-            <button type="button" role="menuitem" onClick={pick(onPin)}>
-              <Icon name="pin" /> {r.pinned ? "Unpin" : "Pin to the top"}
-            </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            aria-disabled={problem !== null}
-            onClick={problem ? undefined : pick(onArchive)}
-          >
-            <Icon name="archive" /> {r.archived ? "Bring back" : "Archive"}
-          </button>
-          {problem && <span className="run-menu-note small muted">{problem}</span>}
-        </span>
-      )}
-    </span>
+    <RowMenu
+      title={title}
+      what="Rename, compare, pin or archive"
+      note={problem}
+      items={[
+        { icon: "edit", label: "Rename", pick: onRename },
+        { icon: "compare", label: "Compare with…", pick: onCompare },
+        ...(r.archived ? [] : [{ icon: "pin" as const, label: r.pinned ? "Unpin" : "Pin to the top", pick: onPin }]),
+        { icon: "archive", label: r.archived ? "Bring back" : "Archive", pick: onArchive, off: problem !== null },
+      ]}
+    />
   );
 }
