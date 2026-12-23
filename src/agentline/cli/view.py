@@ -172,10 +172,10 @@ def run_view(app: App, run_id: str) -> dict[str, Any]:
 
 
 # -- text -------------------------------------------------------------------------------------
-def render_runs(runs: list[Run]) -> str:
+def render_runs(runs: list[Run], titles: dict[str, str] | None = None) -> str:
     if not runs:
         return "no runs"
-    rows = [("RUN", "PIPELINE", "STATUS", "COST", "CREATED", "DEDUPE")]
+    rows = [("RUN", "PIPELINE", "STATUS", "COST", "CREATED", "DEDUPE", "TITLE")]
     rows += [
         (
             r.id,
@@ -184,6 +184,7 @@ def render_runs(runs: list[Run]) -> str:
             money(r.cost_usd) + (f"/{money(r.budget_usd)}" if r.budget_usd is not None else ""),
             ts(r.created_at),
             r.dedupe_key or "",
+            (titles or {}).get(r.id, ""),
         )
         for r in runs
     ]

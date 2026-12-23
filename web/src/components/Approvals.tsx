@@ -1,14 +1,12 @@
 // Gates waiting for a person (GET /api/approvals): approve or reject with a reason, and the
 // recent decisions (GET /api/approvals/history): who approved or rejected what, and why.
 // `#/approvals?reject=<execution>` (Reject… on a notification) focuses that gate's reason box.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, api, type Approval, type ApprovalDecision } from "../api";
-import { ago, decisionDetail, pipelineTitle, promptHasMore, promptSummary } from "../lib/approvals";
+import { ago, decisionDetail, promptHasMore, promptSummary } from "../lib/approvals";
 import { decisionToast, onRunsChanged, runsChanged, statusAfter, toast } from "../lib/live";
-import { loadAllRuns } from "../lib/runNames";
+import { runLabel, runTitle } from "../lib/runList";
 import { formatTime } from "../lib/runs";
-import { runNumbers } from "../lib/words";
-import type { Run } from "../types";
 import { Icon, Status } from "./Icon";
 import { Markdown } from "./Markdown";
 
@@ -17,7 +15,6 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : String(e));
 export function Approvals({ onChanged }: { onChanged?: () => void }) {
   const [items, setItems] = useState<Approval[] | null>(null);
   const [history, setHistory] = useState<ApprovalDecision[]>([]);
-  const [runs, setRuns] = useState<Run[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [comments, setComments] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -28,11 +25,10 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
     focusRef.current?.focus();
   }, [items === null, rejecting]);
   const load = () =>
-    Promise.all([api.approvals(), api.approvalHistory(10).catch(() => [] as ApprovalDecision[]), loadAllRuns().catch(() => null)])
-      .then(([a, h, r]) => {
+    Promise.all([api.approvals(), api.approvalHistory(10).catch(() => [] as ApprovalDecision[])])
+      .then(([a, h]) => {
         setItems(a);
         setHistory(h);
-        if (r) setRuns(r);
         setGone(new Set());
       })
       .catch((e) => setError(errText(e)));
@@ -45,11 +41,7 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
       off();
     };
   }, []);
-  const numbers = useMemo(() => runNumbers(runs), [runs]);
-  const label = (pipeline: string | null, runId: string | null) => {
-    const n = runId ? numbers.get(runId) : undefined;
-    return `${pipelineTitle(pipeline)}${n ? ` #${n}` : ""}`;
-  };
+  const label = (x: Approval | ApprovalDecision) => runTitle({ flow: x.pipeline, title: x.title, number: x.number });
   const decide = async (a: Approval, approve: boolean) => {
     setBusy(a.execution_id);
     setError(null);
@@ -57,7 +49,7 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
       await (approve ? api.approve : api.reject)(a.run_id, a.node_id, (comments[a.execution_id] ?? "").trim());
       setGone((g) => new Set(g).add(a.execution_id));
       const after = approve ? await statusAfter(() => api.run(a.run_id)) : null;
-      toast(decisionToast(approve, label(a.pipeline, a.run_id), undefined, after), approve ? "done" : "neutral");
+      toast(decisionToast(approve, label(a), undefined, after), approve ? "done" : "neutral");
       onChanged?.();
       runsChanged();
     } catch (e) {
@@ -94,7 +86,8 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
             <ApprovalCard
               key={a.execution_id}
               a={a}
-              title={label(a.pipeline, a.run_id)}
+              title={label(a)}
+              sub={a.title ? runLabel({ flow: a.pipeline, number: a.number }) : ""}
               focus={a.execution_id === rejecting}
               focusRef={focusRef}
               comment={comments[a.execution_id] ?? ""}
@@ -114,9 +107,10 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
                     {d.decision === "approved" ? "Approved" : "Rejected"}
                   </Status>
                   <span className="grow">
-                    {d.run_id ? <a href={`#/runs/${d.run_id}`}>{label(d.pipeline, d.run_id)}</a> : label(d.pipeline, null)}
+                    {d.run_id ? <a href={`#/runs/${d.run_id}`}>{label(d)}</a> : label(d)}
                     <span className="muted small">
                       {" "}
+                      {d.title ? `${runLabel({ flow: d.pipeline, number: d.number })} · ` : ""}
                       {decisionDetail(d)}
                     </span>
                   </span>
@@ -136,6 +130,7 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
 function ApprovalCard({
   a,
   title,
+  sub,
   focus,
   focusRef,
   comment,
@@ -145,6 +140,8 @@ function ApprovalCard({
 }: {
   a: Approval;
   title: string;
+  /** the pipeline and number, when the title doesn't say them */
+  sub: string;
   focus: boolean;
   focusRef: React.RefObject<HTMLInputElement>;
   comment: string;
@@ -161,6 +158,7 @@ function ApprovalCard({
       <div className="approval-head">
         <Icon name="gate" />
         <h3 id={`${id}-title`}>{title}</h3>
+        {sub && <span className="muted small">{sub}</span>}
         <span className="spacer" />
         <span className="muted small" title={formatTime(a.waiting_since)}>
           waiting {ago(a.waiting_since)}
@@ -197,9 +195,7 @@ function ApprovalCard({
       </div>
       <p className="small muted approval-meta">
         At step {a.node_id} ·{" "}
-        <a href={`#/runs/${a.run_id}`}>
-          Open the run <span className="mono">{a.run_id}</span>
-        </a>
+        <a href={`#/runs/${a.run_id}`}>Open the run</a>
       </p>
     </section>
   );

@@ -25,6 +25,8 @@ import type {
   Run,
   RunCard,
   RunDetail,
+  RunPage,
+  RunRow,
   RunMessage,
   StartInfo,
   Settings,
@@ -281,6 +283,9 @@ export interface Approval {
   prompt: string;
   approvers: string[];
   waiting_since: number | null;
+  /** what the run is called (RunRow) */
+  title?: string;
+  number?: number | null;
   payload?: unknown;
 }
 
@@ -323,6 +328,8 @@ export interface ApprovalDecision {
   comment: string;
   at: number;
   via?: string | null;
+  title?: string;
+  number?: number | null;
 }
 
 export interface IncidentSummary {
@@ -422,6 +429,14 @@ export const api = {
   nodeTypes: () => call<NodeTypes>("GET", "/node-types"),
   runs: (status = "", limit = 50) =>
     call<{ runs: Run[] }>("GET", `/runs?status=${encodeURIComponent(status)}&limit=${limit}`),
+  /** A page of the run list; `query` from lib/runList.ts searchParams. */
+  searchRuns: (query: string) => call<RunPage>("GET", `/runs/search?${query}`),
+  /** The newest run of each pipeline. */
+  latestRuns: () => call<{ runs: RunRow[] }>("GET", "/runs/latest"),
+  editRun: (id: string, body: { title?: string; pinned?: boolean; archived?: boolean }) =>
+    call<{ run: RunRow }>("PATCH", `/runs/${encodeURIComponent(id)}`, body),
+  archiveRuns: (runs: string[], archived: boolean) =>
+    call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
   journal: (id: string, node?: string) =>
     call<{ journal: JournalEntry[] }>(

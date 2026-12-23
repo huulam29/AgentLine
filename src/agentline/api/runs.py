@@ -2,11 +2,21 @@
 
 Routes (under `/api`):
 - `GET /runs?status=&limit=`  newest first
-- `GET /runs/{id}`            run + executions + lineage + effects + costs + `pipeline` (the
+- `GET /runs/search?q=&status=a,b&pipeline=&archived=&cursor=&limit=`  a page of the run list
+                              (agentline.runtitles.search): slim rows with `title`, `number`,
+                              `pinned`, `archived`; `next_cursor`; the first page has the
+                              `pinned` group and `pipelines`
+- `GET /runs/latest`          the newest run of each pipeline, as such rows
+- `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
+                              archive; 409 for archiving a run that hasn't ended
+- `POST /runs/archive`        `{runs: [ids], archived}` -> `{changed, skipped: [{id, reason}]}`
+- `GET /runs/{id}`            run (+ its list row's fields) + executions + lineage + effects +
+                              costs + `pipeline` (the
                               graph model of the file whose `name:` is the run's flow) +
                               `next_commands` (CLI strings for waiting gates / needs-review)
 - `GET /approvals/history?limit=`  recent gate decisions, newest first: `{run_id, pipeline,
-                              node_id, decision (approved|rejected), by, comment, at, via}`
+                              node_id, decision (approved|rejected), by, comment, at, via, title,
+                              number}`; `GET /approvals` has `title` and `number` too
 - `GET /artifacts/{hash}`     metadata + value; text over 1 MiB is cut (`truncated: true`)
 - `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
@@ -32,7 +42,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, restart
+from agentline import __version__, restart, runtitles
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -231,6 +241,17 @@ class CardBody(BaseModel):
     dismiss: bool = False
 
 
+class RunEditBody(BaseModel):
+    title: str | None = Field(default=None, max_length=1000)
+    pinned: bool | None = None
+    archived: bool | None = None
+
+
+class ArchiveBody(BaseModel):
+    runs: list[str]
+    archived: bool = True
+
+
 def create_runs_router(
     app: App, files: PipelineFiles | None = None, runchat: Any = None
 ) -> APIRouter:
@@ -293,6 +314,50 @@ def create_runs_router(
             runs = tx.list_runs(status or None, limit)
         return {"runs": [run_dict(r) for r in runs]}
 
+    @router.get("/runs/search")
+    def search_runs(
+        q: str = "",
+        status: str = "",
+        pipeline: str = "",
+        archived: bool = False,
+        cursor: str = "",
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        try:
+            return runtitles.search(
+                app,
+                q,
+                statuses=[s for s in status.split(",") if s],
+                flow=pipeline or None,
+                archived=archived,
+                cursor=cursor or None,
+                limit=max(1, min(limit, 200)),
+            )
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @router.get("/runs/latest")
+    def latest_runs() -> dict[str, Any]:
+        with app.ledger.read() as tx:
+            return {"runs": [runtitles.row_dict(app, tx, r) for r in tx.latest_run_rows()]}
+
+    @router.post("/runs/archive")
+    def archive_runs(body: ArchiveBody, request: Request) -> dict[str, Any]:
+        try:
+            return runtitles.archive_runs(app, body.runs, body.archived, actor=actor_of(request))
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @router.patch("/runs/{run_id}")
+    def edit_run(run_id: str, body: RunEditBody, request: Request) -> dict[str, Any]:
+        given = body.model_dump(include=body.model_fields_set)
+        try:
+            row = runtitles.edit_run(app, run_id, actor=actor_of(request), **given)
+        except ValidationError as e:
+            raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+        with app.ledger.read() as tx:
+            return {"run": runtitles.row_dict(app, tx, row)}
+
     @router.get("/runs/{run_id}")
     def get_run(run_id: str) -> dict[str, Any]:
         with app.ledger.read() as tx:
@@ -303,11 +368,13 @@ def create_runs_router(
             effects = tx.list_effects(run_id)
             costs = tx.list_costs(run_id)
             tasks = tx.list_tasks(run_id)
+            row = tx.run_row(run_id)
+            shown = runtitles.row_dict(app, tx, row) if row else {}
         pipeline = None
         if files is not None and (found := files.find_by_pipeline_name(run.flow)):
             pipeline = {"name": found[0], "model": found[1]}
         return {
-            "run": run_dict(run),
+            "run": {**shown, **run_dict(run)},
             "executions": [execution_dict(x) for x in execs],
             "lineage": app.lineage(run_id),
             "effects": [asdict(e) for e in effects],
@@ -361,6 +428,13 @@ def create_runs_router(
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
 
+    def _label(tx: Any, run_id: str) -> dict[str, Any]:
+        """What a run is called: its pipeline, title and number."""
+        row = tx.run_row(run_id)
+        shown = runtitles.row_dict(app, tx, row) if row else {}
+        return {"pipeline": shown.get("flow"), "title": shown.get("title", ""),
+                "number": shown.get("number")}  # fmt: skip
+
     @router.get("/approvals")
     def approvals() -> list[dict[str, Any]]:
         """Every gate waiting for a human, across runs (what the Mac app notifies about)."""
@@ -372,7 +446,7 @@ def create_runs_router(
                         out.append(
                             {
                                 "run_id": run.id,
-                                "pipeline": run.flow,
+                                **_label(tx, run.id),
                                 "node_id": x.node_id,
                                 "execution_id": x.id,
                                 "prompt": x.detail.get("prompt", ""),
@@ -390,15 +464,14 @@ def create_runs_router(
         with app.ledger.read() as tx:
             rows = [a for a in tx.list_audit(None, 2000) if a.action in ("approve", "reject")]
             rows = rows[-limit:]
-            flows = {}
+            labels: dict[str, dict[str, Any]] = {}
             for a in rows:
-                if a.run_id and a.run_id not in flows:
-                    run = tx.get_run(a.run_id)
-                    flows[a.run_id] = run.flow if run else None
+                if a.run_id and a.run_id not in labels:
+                    labels[a.run_id] = _label(tx, a.run_id)
         return [
             {
                 "run_id": a.run_id,
-                "pipeline": flows.get(a.run_id or ""),
+                **labels.get(a.run_id or "", {"pipeline": None, "title": "", "number": None}),
                 "node_id": a.node_id,
                 "decision": "approved" if a.action == "approve" else "rejected",
                 "by": a.actor,

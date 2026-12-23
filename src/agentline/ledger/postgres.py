@@ -44,6 +44,7 @@ from agentline.ledger.base import (
     RunMessage,
     TaskRecord,
 )
+from agentline.ledger.runinfo import RunInfoOps
 
 log = logging.getLogger(__name__)
 
@@ -250,7 +251,25 @@ JOBS = (
     "CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at)",
     "CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at)",
 )
-MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS)
+# Version 3 (phase 81): names, pins, archive, titles and search text (ledger.runinfo).
+RUN_INFO: tuple[str, ...] = (
+    """CREATE TABLE IF NOT EXISTS run_info (
+    run_id TEXT PRIMARY KEY REFERENCES runs (id),
+    title TEXT,
+    title_search TEXT,
+    auto_title TEXT,
+    pinned_at DOUBLE PRECISION,
+    archived_at DOUBLE PRECISION,
+    source_at DOUBLE PRECISION,
+    search TEXT
+)""",
+    "CREATE INDEX IF NOT EXISTS run_info_pinned ON run_info (pinned_at)"
+    " WHERE pinned_at IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS runs_created ON runs (created_at, id)",
+    "CREATE INDEX IF NOT EXISTS runs_flow ON runs (flow, created_at, id)",
+    "CREATE INDEX IF NOT EXISTS runs_updated ON runs (updated_at)",
+)
+MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS, RUN_INFO)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
@@ -510,7 +529,7 @@ class _PgJobs:
         return int(cur.rowcount)
 
 
-class PostgresTx(_PgJournalTasks, _PgJobs):
+class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps):
     def __init__(self, conn: Any, lock_key: int, *, read_only: bool = False) -> None:
         self.conn = conn  # not `c`: callers probe `tx.c` for SQLite-only fast paths
         self._lock_key = lock_key
@@ -526,6 +545,9 @@ class PostgresTx(_PgJournalTasks, _PgJobs):
     def _q(self, sql: str, params: Any = ()) -> Any:
         self._serialize()
         return self.conn.execute(sql, params)
+
+    def _iq(self, sql: str, params: Sequence[Any] = ()) -> Any:
+        return self._q(sql.replace("?", "%s").replace("instr(", "strpos("), params)
 
     def _j(self, value: Any) -> Any:
         return self._jsonb(value)

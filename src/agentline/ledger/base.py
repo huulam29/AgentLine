@@ -3,6 +3,7 @@ the small set of row operations below, so a new backend (Postgres) only implemen
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -194,6 +195,39 @@ class Job:
     updated_at: float = 0.0
 
 
+@dataclass
+class RunInfo:
+    """What people set on a run and what is derived from it (`run_info`; agentline.runtitles).
+    Kept apart from `runs`, whose `updated_at` means that something happened in the run."""
+
+    run_id: str
+    title: str | None = None  # the name a person gave it
+    auto_title: str | None = None  # from its result or input; "" when they have none
+    pinned_at: float | None = None
+    archived_at: float | None = None  # see RunRow.archived for whether it still counts
+    source_at: float | None = None  # the run's updated_at when the derived part was filled
+
+
+@dataclass
+class RunRow:
+    """One line of the run list: the run without its payload, its info and its number."""
+
+    id: str
+    flow: str
+    status: str
+    error: str | None
+    cost_usd: float
+    budget_usd: float | None
+    created_at: float
+    updated_at: float
+    title: str | None
+    auto_title: str | None
+    pinned_at: float | None
+    archived: bool  # archived, and nothing has happened in the run since
+    indexed: bool  # title and search text were filled at least once
+    number: int  # 1 for the pipeline's oldest run
+
+
 class LedgerTx(Protocol):
     # runs
     def insert_run(self, run: Run) -> None: ...
@@ -219,6 +253,48 @@ class LedgerTx(Protocol):
         ...
 
     def list_costs(self, run_id: str) -> list[dict[str, Any]]: ...
+
+    # run names, pins, archive and the run list (agentline.runtitles; schema version 3). None
+    # of these changes a `runs` row.
+    def get_run_info(self, run_id: str) -> RunInfo | None: ...
+    def set_run_info(self, run_id: str, **fields: Any) -> None:
+        """Set `title` (+ `title_search`), `pinned_at` or `archived_at`; the rest stays."""
+        ...
+
+    def put_run_index(self, run_id: str, auto_title: str, search: str, source_at: float) -> None:
+        """Store the derived title and search text, read when `updated_at` was `source_at`."""
+        ...
+
+    def stale_run_ids(self, limit: int, since: float | None = None) -> list[str]:
+        """Runs without derived text, or that ended or stopped for a person after it was
+        filled; newest first. `since`: only runs updated at or after it."""
+        ...
+
+    def run_flows(self) -> list[str]:
+        """The names of the pipelines that have runs, sorted."""
+        ...
+
+    def run_row(self, run_id: str) -> RunRow | None: ...
+    def latest_run_rows(self) -> list[RunRow]:
+        """The newest run of each pipeline."""
+        ...
+
+    def search_runs(
+        self,
+        *,
+        words: Sequence[str] = (),
+        number: int | None = None,
+        statuses: Sequence[str] = (),
+        flow: str | None = None,
+        archived: bool | None = False,
+        pinned: bool | None = None,
+        before: tuple[float, str] | None = None,
+        limit: int = 50,
+    ) -> list[RunRow]:
+        """Newest first. `words` (folded, see runtitles.fold): each must be in the title or
+        search text; `number`: the pipeline's nth run; `archived` / `pinned`: None for both;
+        `before`: only runs older than this (created_at, id), for paging."""
+        ...
 
     # executions
     def insert_execution(self, ex: Execution) -> None: ...

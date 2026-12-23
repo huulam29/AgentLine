@@ -24,7 +24,7 @@ import {
   shownStatusOf,
   withRunState,
 } from "../lib/runs";
-import { Icon, Status, StatusIcon, groupIcon } from "./Icon";
+import { Icon, Status, groupIcon } from "./Icon";
 import { FeedbackBox, MetricsPanel } from "./RunFeedback";
 import type {
   AiSummary,
@@ -32,12 +32,10 @@ import type {
   Execution,
   JournalEntry,
   LineageItem,
-  Run,
   RunDetail,
   TaskInfo,
 } from "../types";
 import {
-  CollapseButton,
   GrowingMiniMap,
   KeepCenterOnResize,
   PanelHeader,
@@ -49,79 +47,19 @@ import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
 import { RunChat } from "./RunChat";
 import { GateDecision, RunResult, useGateOutput } from "./RunResult";
-import { StartRunButton } from "./StartRun";
+import { CopyPath } from "./CopyPath";
+import { RunMenu } from "./RunList";
+import { RenameForm } from "./RunRename";
 import { TryAgain } from "./TryAgain";
 import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { TriageChip, TriagePanel, useTriage } from "./Triage";
 import { latestReview } from "../lib/review";
 import { latestTriage } from "../lib/triage";
 import { canTryAgain, rejectionSentence, runFailure, runRejection, shownStatus, waitingGates } from "../lib/result";
-import { pipelineTitle } from "../lib/approvals";
-import { onRunsChanged, runStamp, runsChanged } from "../lib/live";
-import { loadAllRuns, useRunNumber } from "../lib/runNames";
-import { runName, runNumbers, statusWord } from "../lib/words";
+import { onRunsChanged, runStamp, runsChanged, toast } from "../lib/live";
+import { archiveProblem, archivedWords, runLabel, runTitle } from "../lib/runList";
 
 const TRIAGED = new Set(["dead", "needs-review"]);
-
-const STATUSES = ["", "running", "waiting", "needs-review", "failed", "done", "rejected", "dead", "cancelled"];
-
-export function RunList({ selected, onSelect }: { selected?: string; onSelect: (id: string) => void }) {
-  const [status, setStatus] = useState("");
-  const [all, setAll] = useState<Run[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    // all runs (numbered per pipeline in lib/runNames), filtered here
-    const tick = () =>
-      loadAllRuns()
-        .then((r) => live && (setAll(r), setError(null)))
-        .catch((e: Error) => live && setError(e.message));
-    void tick();
-    const t = setInterval(tick, 5000);
-    const off = onRunsChanged(() => void tick()); // an action or the open run moved on: now
-    return () => {
-      live = false;
-      clearInterval(t);
-      off();
-    };
-  }, []);
-  const numbers = useMemo(() => runNumbers(all), [all]);
-  const runs = all.filter((r) => !status || shownStatusOf(r) === status);
-  return (
-    <SidePanel name="runs" side="left" label="Runs" className="list">
-      <div className="list-head">
-        <h4>Runs</h4>
-        <StartRunButton onStarted={(id) => onSelect(id)} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Show runs that are">
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s ? statusWord(s) : "All runs"}
-            </option>
-          ))}
-        </select>
-        <CollapseButton name="runs" side="left" label="Runs" />
-      </div>
-      {error && <p className="error">{error}</p>}
-      {!runs.length && !error && <p className="muted pad">{all.length ? "No runs like that." : "No runs yet."}</p>}
-      {runs.map((r) => (
-        <button
-          key={r.id}
-          className={`list-item ${r.id === selected ? "on" : ""}`}
-          onClick={() => onSelect(r.id)}
-        >
-          <StatusIcon s={shownStatusOf(r)} />
-          <span className="grow">
-            <span className="run-name">{runName(pipelineTitle(r.flow), numbers.get(r.id))}</span>
-            <span className="muted small">
-              <span className="mono">{r.id}</span> · {formatTime(r.created_at)}
-            </span>
-          </span>
-          <span className="small muted">{statusWord(shownStatusOf(r))}</span>
-        </button>
-      ))}
-    </SidePanel>
-  );
-}
 
 export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   const [detail, setDetail] = useState<RunDetail | null>(null);
@@ -137,7 +75,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
       }),
     [],
   );
-  const runNumber = useRunNumber(id);
+  const [renaming, setRenaming] = useState(false);
   const triage = useTriage(id, detail?.run.status, detail?.run.updated_at);
   const reviews = useReviews(id, detail?.run.status, detail?.run.updated_at);
   const detailCollapsed = usePanelCollapsed("run-detail");
@@ -206,7 +144,16 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   if (error && !detail) return <div className="error pad">{error}</div>;
   if (!detail) return <div className="muted pad">Loading…</div>;
   const r = detail.run;
-  const name = runName(pipelineTitle(r.flow), runNumber);
+  const name = runTitle(r);
+  const tidy = async (body: { pinned?: boolean; archived?: boolean }) => {
+    try {
+      await api.editRun(r.id, body);
+      toast(body.archived !== undefined ? archivedWords(1, [], body.archived) : body.pinned ? "Pinned to the top." : "Unpinned.", "neutral");
+      runsChanged();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
   const gates = waitingGates(detail);
   const failure = runFailure(detail);
   const rejection = runRejection(detail);
@@ -215,10 +162,26 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
   return (
     <div className="run">
       <div className="toolbar">
-        <strong className="run-name">{name}</strong>
-        <span className="mono small muted run-id" title="run id">
-          {r.id}
-        </span>
+        {renaming ? (
+          <RenameForm id={r.id} title={name} onDone={() => setRenaming(false)} />
+        ) : (
+          <>
+            <span className="run-heading">
+              <strong className="run-name">{name}</strong>
+              {(r.title || r.archived) && (
+                <span className="small muted">{[r.title && runLabel(r), r.archived && "Archived"].filter(Boolean).join(" · ")}</span>
+              )}
+            </span>
+            <RunMenu
+              r={{ pinned: r.pinned === true, archived: r.archived === true }}
+              title={name}
+              problem={archiveProblem(r)}
+              onRename={() => setRenaming(true)}
+              onPin={() => void tidy({ pinned: !r.pinned })}
+              onArchive={() => void tidy({ archived: !r.archived })}
+            />
+          </>
+        )}
         <Status s={status} pill>
           {gates.length ? "Waiting for approval" : undefined}
         </Status>
@@ -351,6 +314,9 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
               </div>
               <details className="run-more">
                 <summary>Details: time, cost and each step</summary>
+                <p className="run-id-line small muted">
+                  Run id <CopyPath path={r.id} />
+                </p>
                 <MetricsPanel runId={r.id} version={r.updated_at} />
                 <ExecTable detail={detail} onPick={setNode} />
               </details>
