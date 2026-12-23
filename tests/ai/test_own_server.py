@@ -84,7 +84,7 @@ def test_the_chat_says_so_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
                 "messages": [{"role": "user", "content": "hello"}],
             },
         )
-    assert r.status_code >= 400 and "too long for the AI program" in r.json()["detail"], r.text
+    assert r.status_code >= 400 and "too little room for the Chat" in r.json()["detail"], r.text
 
 
 def test_only_models_that_write_text_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
