@@ -1,7 +1,7 @@
 // A run's outcome for people (phase 56): the result of a finished run, the step a failed run
 // stopped at, and the gates waiting for approval. Pure functions over GET /runs/{id}.
 
-import type { Execution, LineageItem, RunDetail } from "../types";
+import type { Changes, Execution, LineageItem, RunDetail } from "../types";
 import { latestByNode } from "./runs";
 import { asTable, tableMarkdown } from "./table";
 import { fieldLabel, plainError } from "./words";
@@ -273,6 +273,14 @@ export function orderFields(value: unknown, order: string[]): unknown {
  * that recorded the rejection as `dead` can't: the engine refuses it). */
 export function canTryAgain(status: string): boolean {
   return status === "rejected";
+}
+
+/** What asking for changes repeats, said before it happens; "" when nothing does. */
+export function againSentence(c: Changes): string {
+  if (!c.again.length) return "";
+  const last = c.again[c.again.length - 1];
+  const names = c.again.length > 1 ? `${c.again.slice(0, -1).join(", ")} and ${last}` : last;
+  return `The whole pipeline runs again, with ${names}.`;
 }
 
 /** The message when Try again is refused: the setup message for a 409 from preflight, else the

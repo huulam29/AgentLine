@@ -69,6 +69,7 @@ def test_try_again_starts_a_new_run_whose_ai_step_reads_the_reason(app: App) -> 
     out = try_again(app, first)
     assert out["previous_run"] == first and out["run_id"] != first
     new = app.get_run(out["run_id"])
+    assert set(new.payload.pop("last_result")) == {"write"}  # spec 027
     assert new.payload == {"text": "hello", "feedback": "Mention the dollar figures"}
     drain(app)
     assert "FEEDBACK=Mention the dollar figures" in str(prompt_seen(app, new.id))

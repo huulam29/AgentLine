@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from agentline import tryagain
 from agentline.agents import choose, resolve
 from agentline.config import Config
 from agentline.context import StepContext
@@ -318,9 +319,11 @@ def agent_handler(
     config: Config | None = None,
     defaults: DefaultsSpec | None = None,
     text_input: bool = False,
+    words_read: bool = True,
 ) -> Handler:
     """`text_input`: the start node of a text-input pipeline whose prompt doesn't read
-    `{{payload.text}}` gets the text as an `## Input` section."""
+    `{{payload.text}}` gets the text as an `## Input` section. `words_read`: some step of the
+    pipeline reads `payload.feedback` (agentline.tryagain.section)."""
     assert n.prompt is not None
     defaults = defaults or DefaultsSpec()
     try:
@@ -356,6 +359,9 @@ def agent_handler(
             from agentline.pipeline.start import TEXT_SECTION
 
             prompt += TEXT_SECTION.format(text=ctx.payload["text"])
+        prompt += tryagain.section(
+            n.id, n.prompt or "", ctx.payload, words_read=words_read, iteration=ctx.iteration
+        )
         params = {**base_params, **_render_value(n.params, context)}
         ctx.notes.update(choice_notes)
         if n.mcp:
@@ -607,12 +613,13 @@ def compile_pipeline(spec: PipelineSpec, registry: Registry, config: Config | No
     pipe = {"name": spec.name, "dir": str(Path(spec.base_dir).resolve())}
     from agentline.pipeline.start import input_kind, start_node
 
+    words_read = any("payload.feedback" in (n.prompt or "") for n in spec.nodes.values())
     text_start = start_node(spec) if input_kind(spec) == "text" else None
     for n in spec.nodes.values():
         if n.type == "agent":
             reads_text = "payload.text" in (n.prompt or "")
             text_input = n.id == text_start and not reads_text
-            handler = agent_handler(n, registry, config, spec.defaults, text_input)
+            handler = agent_handler(n, registry, config, spec.defaults, text_input, words_read)
             kind, timeout = "step", None  # the runner enforces the timeout
         elif n.type == "chat":
             handler, kind, timeout = chat_handler(n, spec, registry, config), "step", None

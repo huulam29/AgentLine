@@ -219,3 +219,24 @@
     break-inside: avoid;
   }
 }
+.ask-changes,
+.ask-changes-open {
+  margin-top: var(--space-3);
+}
+@media print {
+  .ask-changes,
+  .ask-changes-open {
+    display: none;
+  }
+}
+/* on a phone the box to write in gets its own line, above the three buttons */
+@media (max-width: 640px) {
+  .approval > .row,
+  .gate-decision > .row {
+    flex-wrap: wrap;
+  }
+  .approval > .row > input,
+  .gate-decision > .row > input {
+    flex: 1 0 100%;
+  }
+}

@@ -48,7 +48,7 @@ TICKET_KEYS = ("issue_key", "ticket_key", "ticket", "issue", "key")
 TEXT_KEYS = ("text", "topic", "question", "message", "request", "task", "description", "prompt")
 NESTED_KEYS = ("fields", "issue", "ticket", "pull_request")
 DELIVERIES = frozenset({"file.save", "email.send", "chat.send"})  # hand a result on, make none
-SKIPPED_KEYS = frozenset({"feedback"})  # Try again's note is about the earlier run
+SKIPPED_KEYS = frozenset({"feedback", "last_result"})  # Try again's are about the earlier run
 
 _TICKET = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
 _MARKUP = re.compile(r"^(#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)+")

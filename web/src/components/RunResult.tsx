@@ -1,6 +1,6 @@
 // What a run came to, for people (phase 56): the Result of a finished run (readable, with
 // Copy and Save), the step a failed run stopped at, and Approve / Reject for a waiting gate.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { loadArtifact } from "../lib/artifacts";
 import { copyText } from "../lib/clipboard";
@@ -8,6 +8,7 @@ import { plainText } from "../lib/exports";
 import { pipelineTitle } from "../lib/approvals";
 import { canPrint } from "../lib/print";
 import {
+  againSentence,
   canTryAgain,
   gateInputs,
   inDeclaredOrder,
@@ -25,7 +26,8 @@ import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
 import { asTable, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
 import { formatTime, lineageFor } from "../lib/runs";
-import type { ArtifactValue, Execution, RunDetail } from "../types";
+import type { ArtifactValue, Changes, Execution, RunDetail } from "../types";
+import { AskChanges, askForChanges } from "./AskChanges";
 import { Deliveries } from "./Deliveries";
 import { Icon } from "./Icon";
 import { Markdown, TableBox } from "./Markdown";
@@ -291,6 +293,7 @@ export function RunResult({ detail, name }: { detail: RunDetail; name: string })
           {l.truncated && <p className="muted small">Only the first 1 MiB is shown.</p>}
         </div>
       ))}
+      {loaded && detail.changes && <AskChanges key={r.id} runId={r.id} changes={detail.changes} />}
     </section>
   );
 }
@@ -305,6 +308,7 @@ export function GateDecision({
   output,
   onDone,
   lead,
+  changes,
 }: {
   runId: string;
   /** "summarize #2", for the confirmation */
@@ -314,9 +318,12 @@ export function GateDecision({
   onDone: () => void;
   /** the first thing on the run page */
   lead?: boolean;
+  /** set: "Ask for changes" is possible (the run's `changes`) */
+  changes?: Changes | null;
 }) {
   const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
+  const [busy, setBusy] = useState<"approve" | "reject" | "change" | null>(null);
+  const box = useRef<HTMLInputElement>(null);
   const [decided, setDecided] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const decide = async (approve: boolean) => {
@@ -336,6 +343,16 @@ export function GateDecision({
       setBusy(null);
     }
   };
+  const change = async () => {
+    if (!comment.trim()) {
+      setError("Write what should change first.");
+      box.current?.focus();
+      return;
+    }
+    setBusy("change");
+    setError(await askForChanges(runId, comment, gate.node));
+    setBusy(null);
+  };
   if (decided) return null;
   return (
     <div className={lead ? "run-card gate-decision" : "gate-decision"} role="group" aria-label={`Approval for ${gate.node}`}>
@@ -348,19 +365,26 @@ export function GateDecision({
       {output && output.length > 0 && <GateOutputView parts={output} />}
       <div className="row">
         <input
+          ref={box}
           className="gate-comment"
           value={comment}
-          placeholder="Reason or note (optional)"
-          aria-label="Reason or note (optional)"
+          placeholder={changes ? "What should change, or a note" : "Reason or note (optional)"}
+          aria-label={changes ? "What should change, or a note" : "Reason or note (optional)"}
           onChange={(e) => setComment(e.target.value)}
         />
         <button type="button" className="danger" disabled={busy !== null} onClick={() => void decide(false)}>
           {busy === "reject" ? "Rejecting…" : "Reject"}
         </button>
+        {changes && (
+          <button type="button" disabled={busy !== null} onClick={() => void change()} title="The AI changes this result in a new run, and asks you again">
+            {busy === "change" ? "Starting…" : "Ask for changes"}
+          </button>
+        )}
         <button type="button" className="primary" disabled={busy !== null} onClick={() => void decide(true)}>
           {busy === "approve" ? "Approving…" : "Approve"}
         </button>
       </div>
+      {changes && changes.again.length > 0 && <p className="small muted">If you ask for changes: {againSentence(changes)}</p>}
       {error && (
         <p className="issue" role="alert">
           {error}

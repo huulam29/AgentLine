@@ -63,7 +63,7 @@ test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
   await startRun(page);
   const approval = page.getByRole("group", { name: "Approval for approve" }).first();
   await expect(approval).toBeVisible();
-  await approval.getByRole("textbox", { name: "Reason or note (optional)" }).fill("Too vague");
+  await approval.getByRole("textbox", { name: "What should change, or a note" }).fill("Too vague");
   await approval.getByRole("button", { name: "Reject" }).click();
 
   const result = page.getByRole("region", { name: "Result" });
@@ -74,6 +74,25 @@ test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
   expect(issues.issues ?? []).toEqual([]);
   const runs = (await api(page, "/api/runs")) as { runs: { status: string }[] };
   expect(runs.runs.map((r) => r.status).sort()).toEqual(["done", "rejected"]);
+});
+
+test("asking for changes on an approval starts a run that knows the last result", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await expect(approval).toBeVisible();
+  const first = page.url();
+  await approval.getByRole("textbox", { name: "What should change, or a note" }).fill("Shorter, please");
+  await approval.getByRole("button", { name: "Ask for changes" }).click();
+  await expect(page).not.toHaveURL(first);
+  await expect(approval).toBeVisible(); // the new run asks again
+
+  const id = page.url().split("/runs/")[1];
+  const { run } = (await api(page, `/api/runs/${id}`)) as { run: { payload: { feedback: string; last_result: Record<string, string> } } };
+  expect(run.payload.feedback).toBe("Shorter, please");
+  expect(Object.values(run.payload.last_result)[0]).toContain("Quarterly budget review");
+  const old = (await api(page, `/api/runs/${first.split("/runs/")[1]}`)) as { run: { status: string } };
+  expect(old.run.status).toBe("rejected");
 });
 
 test("start from scratch: a pipeline that is ready to run", async ({ page }) => {

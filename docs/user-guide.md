@@ -170,22 +170,32 @@ you decide.
   page. The number next to Approvals is how many runs are waiting.
 - Each card shows the pipeline, the step it stopped at and what to check: here, the summary's
   title and text.
-- Optionally add a **Comment**, then choose **Approve** or **Reject**.
+- Optionally add a **Comment**, then choose **Approve**, **Ask for changes** or **Reject**.
+
+### Ask for changes
+
+When a result is nearly right, write what should be different ("shorter, and mention Friday") and
+choose **Ask for changes**. A new run starts with the same input, and the AI changes its last
+result as you asked. If your pipeline asks for approval, it asks you again. On a finished run, the
+same button is under the result.
+
+- The earlier run stays as it is, and **Compare** shows the two side by side.
+- The whole pipeline runs again. When it has steps that save or send, the page says which.
+- You can ask as often as you like; the AI also sees what you said before.
+- It works with every pipeline that has an AI step. It isn't offered on the runs of a list.
+
+### Reject
 
 Reject is a normal answer, not a failure: the run stops there and shows **Rejected**, with who
-rejected it and your comment. It doesn't open a Problem or start any AI work.
+rejected it and your comment. It doesn't open a Problem or start any AI work. If you change your
+mind, **Try again with this feedback** on the rejected run does the same as Ask for changes.
 
-To get a better result, choose **Try again with this feedback** on the rejected run. It starts a
-new run with the same input, and the AI step reads your reason (you can edit it first). The
-rejected run stays as it was. A plain retry from the Chat or the CLI asks the same step again
-without changes.
-
-In your own pipelines, a prompt can use the feedback with an optional block, so a first run
-shows nothing:
+You can decide where an instruction puts your words by naming them in an optional block, which a
+first run leaves out:
 
 ```text
 {{#payload.feedback?}}
-## Feedback on an earlier try
+## What to change this time
 {{payload.feedback}}
 {{/payload.feedback?}}
 ```
