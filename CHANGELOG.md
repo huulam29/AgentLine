@@ -19,7 +19,8 @@ All notable changes to agentline are listed here. The format follows
 - **Search your pipelines** by name or description, once you have more than nine.
 - **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
   key from another provider, and goes straight on once it works, without choosing among hundreds of models.
-- **AI provider errors in plain words**: no credit left, a refused key, too many requests. The run shows
+- **AI provider errors in plain words**: no credit left, a refused key, too many requests, a text too long for the
+  model. The run shows
   what to do, with a link to the right page.
 - **Space used.** Settings > General shows how much room your runs, files and backups take.
 - **Delete a run for good.** From a run's menu, or several at once: what you gave it, its results and

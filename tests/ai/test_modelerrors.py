@@ -55,3 +55,23 @@ def test_in_the_chat_the_provider_comes_from_its_address() -> None:
     gone = for_chat("model API 404: the model or URL wasn't found ()", ROUTER)
     assert gone and "the Chat uses" in gone and "at the top of the Chat" in gone
     assert for_chat("the plan has no steps", ROUTER) is None
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        AT.format(400, "This endpoint's maximum context length is 128000 tokens. However, you"),
+        AT.format(400, '{"code": "context_length_exceeded"}'),
+        "anthropic API 400: prompt is too long: 212000 tokens > 200000 maximum",
+        "anthropic API 413: request_too_large",
+        "claude-code runner: claude reported an error: Prompt is too long",
+    ],
+)
+def test_a_text_the_model_cannot_take(error: str) -> None:
+    got = explain(f"PermanentError: {error}")
+    assert got is not None and "too long for the AI model" in got["summary"]
+    assert "Start a new chat" in (for_chat(error) or "")
+
+
+def test_too_long_elsewhere_is_not_about_a_model() -> None:
+    assert explain("ValueError: input is too long for the form") is None

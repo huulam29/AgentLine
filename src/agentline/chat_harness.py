@@ -36,6 +36,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 from pydantic_ai import RunContext
 
+from agentline.modelerrors import too_long
 from agentline.modeltimeout import is_own_server, is_timeout, model_timeout, timeout_message
 from agentline.runners.llm import CUT, was_cut
 
@@ -317,6 +318,8 @@ def _user_side(e: Exception, timeout: float | None = None) -> str | None:
         return str(e)
     if is_timeout(e):
         return timeout_message(timeout or model_timeout())
+    if isinstance(e, ModelHTTPError) and too_long(str(e.body or "")):
+        return f"model API {e.status_code}: {str(e.body)[:300]}"
     if isinstance(e, ModelHTTPError) and e.status_code in USER_SIDE_STATUS:
         what = {
             401: "the key was refused",
