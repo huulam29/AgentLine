@@ -571,6 +571,8 @@ A window says what happens before anything changes; choose **Restore and restart
 
 You can also ask the Chat to restore a backup: it shows a card where you choose the file.
 
+**Settings > General > Space used** shows how much room your data takes and what takes it.
+
 To remove Agentline, quit it and drag it from Applications to the Trash. Your pipelines stay in
 Documents. To remove the run history, settings and keys as well, delete the folder
 `~/Library/Application Support/agentline`.

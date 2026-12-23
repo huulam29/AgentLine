@@ -17,6 +17,7 @@ import { NotificationsSetting } from "./NotificationsSetting";
 import { NewRow, RowItem, Rows, SettingsPage } from "./SettingsRows";
 import type { HarnessPreset } from "../types";
 import { BackupNow } from "./BackupNow";
+import { SpaceUsed } from "./SpaceUsed";
 import { GitHubSetup } from "./GitHubSetup";
 import { TelemetrySetting } from "./TelemetrySetting";
 import { BackgroundAI } from "./BackgroundAI";
@@ -828,6 +829,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
       </p>
       {web && <BrowserEngine info={web} onChanged={load} />}
       <BackupNow />
+      <SpaceUsed />
       <GitHubSetup />
       <TelemetrySetting />
       <BackgroundAI />
