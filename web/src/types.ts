@@ -337,8 +337,46 @@ export interface Run {
   created_at: number;
   updated_at: number;
   terminal: boolean;
+  /** on GET /runs/{id} (see RunRow) */
+  title?: string;
+  number?: number;
+  named?: boolean;
+  pinned?: boolean;
+  archived?: boolean;
   /** Only waiting for a provider's usage limit to reset; `error` says until when. */
   limit_wait?: boolean;
+}
+
+/** One line of the run list (GET /runs/search, /runs/latest): a run without its input. */
+export interface RunRow {
+  id: string;
+  flow: string;
+  /** its number within the pipeline, 1 for the oldest */
+  number: number;
+  /** the name a person gave it, else one from its result or input; "" when there is none */
+  title: string;
+  /** `title` is a person's */
+  named: boolean;
+  status: string;
+  error: string | null;
+  limit_wait?: boolean;
+  terminal: boolean;
+  cost_usd: number;
+  created_at: number;
+  updated_at: number;
+  pinned: boolean;
+  archived: boolean;
+}
+
+export interface RunPage {
+  runs: RunRow[];
+  /** the pinned group; only on the first page */
+  pinned: RunRow[];
+  next_cursor: string | null;
+  /** pipelines that have runs; only on the first page */
+  pipelines?: string[];
+  /** older runs are still being read: a search may miss some */
+  catching_up: boolean;
 }
 
 export interface Execution {

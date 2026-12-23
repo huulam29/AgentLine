@@ -5,7 +5,6 @@ import { ApiError, api } from "../api";
 import { pipelineTitle } from "../lib/approvals";
 import { formatTime, shownStatusOf } from "../lib/runs";
 import {
-  lastRuns,
   nameProblem,
   slugName,
   suggestName,
@@ -13,11 +12,13 @@ import {
   templateCards,
   type TemplateCard,
 } from "../lib/templates";
-import { runNumbers } from "../lib/words";
-import type { PipelineSummary, Run } from "../types";
+import { runTitle } from "../lib/runList";
+import { onRunsChanged } from "../lib/live";
+import type { PipelineSummary, RunRow } from "../types";
 import { Icon, Status } from "./Icon";
 import { ImportButton } from "./ImportExport";
 import { rememberStartPipeline } from "./StartRun";
+import "../styles/runs.css";
 
 const go = (path: string) => {
   window.location.hash = path;
@@ -28,8 +29,6 @@ export const startRun = (pipeline?: string) => {
   if (pipeline) rememberStartPipeline(pipeline);
   go("/runs/new");
 };
-
-const lastRunLabel = (n: number | undefined) => (n ? `Last run #${n}:` : "Last run:");
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 
@@ -45,7 +44,7 @@ export function PipelinesHome({
 }) {
   const [gallery, setGallery] = useState(() => /[?&]new\b/.test(window.location.hash));
   const [descriptions, setDescriptions] = useState<Record<string, string>>({});
-  const [runs, setRuns] = useState<Run[]>([]);
+  const [runs, setRuns] = useState<RunRow[]>([]);
   // #/pipelines?new (the command palette's New Pipeline…) opens the gallery
   useEffect(() => {
     const on = () => {
@@ -75,18 +74,21 @@ export function PipelinesHome({
     let live = true;
     const load = () =>
       api
-        .runs("", 500)
+        .latestRuns()
         .then((r) => live && setRuns(r.runs))
         .catch(() => {});
     void load();
-    const t = setInterval(load, 5000);
+    const t = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 5000);
+    const off = onRunsChanged(() => void load());
     return () => {
       live = false;
       clearInterval(t);
+      off();
     };
   }, []);
-  const last = lastRuns(runs);
-  const numbers = runNumbers(runs);
+  const last = new Map(runs.map((r) => [r.flow, r]));
   const created = (name: string) => {
     setGallery(false);
     onChanged();
@@ -135,9 +137,11 @@ export function PipelinesHome({
                 <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
                 <div className="home-card-foot">
                   {r ? (
-                    <a className="home-last-run small" href={`#/runs/${r.id}`} title={formatTime(r.created_at)}>
-                      <span className="muted">{lastRunLabel(numbers.get(r.id))}</span>{" "}
-                      <Status s={shownStatusOf(r)} />
+                    <a className="home-last-run small" href={`#/runs/${r.id}`} title={`${runTitle(r)}, ${formatTime(r.created_at)}`}>
+                      <span className="muted">Last run:</span> <Status s={shownStatusOf(r)} />
+                      <span className="home-last-title muted">
+                        {r.title || `#${r.number}`}
+                      </span>
                     </a>
                   ) : (
                     <span className="small muted">Not run yet</span>

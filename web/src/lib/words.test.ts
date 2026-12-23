@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fieldLabel, harnessTitle, plainError, runName, runNumbers, statusWord } from "./words";
+import { fieldLabel, harnessTitle, plainError, runName, statusWord } from "./words";
 
 describe("statusWord", () => {
   it("names a usage-limit wait", () => {
@@ -19,19 +19,8 @@ describe("statusWord", () => {
 });
 
 describe("run names", () => {
-  it("numbers runs per pipeline by creation order", () => {
-    const runs = [
-      { id: "c", flow: "a", created_at: 30 },
-      { id: "b", flow: "b", created_at: 20 },
-      { id: "a", flow: "a", created_at: 10 },
-      { id: "d", flow: "a", created_at: 30 },
-    ];
-    const n = runNumbers(runs);
-    expect(n.get("a")).toBe(1);
-    expect(n.get("c")).toBe(2);
-    expect(n.get("d")).toBe(3);
-    expect(n.get("b")).toBe(1);
-    expect(runName("a", n.get("d"))).toBe("a #3");
+  it("adds the number when it is known", () => {
+    expect(runName("a", 3)).toBe("a #3");
     expect(runName("a", undefined)).toBe("a");
   });
 });

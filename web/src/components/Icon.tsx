@@ -15,6 +15,9 @@ const PATHS: Record<string, ReactElement> = {
   ),
   x: <path d="m6 6 12 12M18 6 6 18" />,
   circleDashed: <circle cx="12" cy="12" r="8" strokeDasharray="3 3" />,
+  pin: <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />,
+  archive: <path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4" />,
+  edit: <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />,
   minus: <path d="M5 12h14" />,
   ban: (
     <>

@@ -1,0 +1,248 @@
+/* The Runs panel and run names (phase 81; components/RunList.tsx, RunRename.tsx). */
+.run-list {
+  width: var(--size-search);
+  flex: none;
+}
+.run-list-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-rail);
+  border-bottom: var(--border-width) solid var(--border-hairline);
+}
+.run-find {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2);
+}
+.run-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.run-search > .icon {
+  position: absolute;
+  left: var(--space-2);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.run-search input {
+  width: 100%;
+  padding-left: calc(var(--space-2) * 2 + var(--size-icon));
+  padding-right: var(--size-icon-btn);
+}
+.run-search .icon-btn {
+  position: absolute;
+  right: 0;
+}
+.run-filters,
+.run-picking {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.run-filters select {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+.run-filters .link,
+.run-picking .link {
+  flex: none;
+}
+.run-picking > :first-child {
+  flex: 1;
+}
+.run-day {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: var(--space-3) var(--space-3) var(--space-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.run-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  margin: 0 var(--space-1);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+}
+.run-row:hover {
+  background: var(--surface-panel);
+}
+.run-row.on,
+.run-row.on:hover {
+  background: var(--surface-raised);
+  border-color: var(--accent-focus);
+}
+.run-row.picking {
+  cursor: pointer;
+}
+/* the title and the status word share the first line; the second line has the full width */
+.run-open,
+.run-open:hover:not(:disabled) {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto 1fr auto;
+  gap: 0 var(--space-2);
+  align-items: start;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-2);
+  border-color: transparent;
+  background: none;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.run-open:active:not(:disabled) {
+  transform: none;
+}
+.run-open > .st,
+.run-open > input {
+  width: auto;
+  margin: var(--space-0-5) 0 0;
+}
+.run-open > .grow {
+  display: contents;
+}
+.run-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.run-sub {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  margin-top: var(--space-0-5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run-state {
+  grid-row: 1;
+  grid-column: 3;
+  max-width: var(--size-input-sm);
+  text-align: right;
+}
+.run-row:not(.picking) .run-state {
+  margin-right: var(--size-icon-btn);
+}
+.run-menu {
+  position: relative;
+  flex: none;
+}
+.run-row > .run-menu {
+  position: absolute;
+  top: var(--space-0-5);
+  right: var(--space-1);
+}
+.run-menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: var(--size-id-input);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+}
+.run-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: flex-start;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+}
+.run-menu-list button:hover:not(:disabled) {
+  background: var(--surface-panel);
+}
+.run-menu-list [aria-disabled="true"] {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+}
+.run-menu-note {
+  padding: var(--space-1) var(--space-2);
+}
+.run-rename {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  margin: 0 var(--space-1);
+  padding: var(--space-2);
+}
+.run-rename input {
+  width: 100%;
+}
+.toolbar .run-rename {
+  flex: 1 1 var(--size-search);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: var(--size-form);
+  margin: 0;
+  padding: 0;
+}
+.toolbar .run-rename input {
+  flex: 1 1 var(--size-secret);
+  width: auto;
+}
+.toolbar .run-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.toolbar .run-heading .run-name {
+  overflow-wrap: anywhere;
+}
+.run-more-btn {
+  display: block;
+  margin: var(--space-3) auto;
+}
+.run-id-line {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}
+@media (max-width: 767px) {
+  .run-list {
+    width: 100%;
+    max-height: 70vh;
+  }
+  /* the header's menu opens under the whole bar, so it can't run off the edge */
+  .toolbar:has(.run-menu) {
+    position: relative;
+  }
+  .toolbar .run-menu {
+    position: static;
+  }
+  .toolbar .run-menu-list {
+    right: auto;
+    left: var(--space-3);
+  }
+}
+/* a pipeline card's last run: its status, then what it was about */
+.home-card-foot .home-last-run {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.home-last-run .st {
+  flex: none;
+}
+.home-last-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

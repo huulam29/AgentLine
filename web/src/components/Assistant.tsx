@@ -45,6 +45,8 @@ import {
 } from "../lib/assistant";
 import { historyGroups, loadCurrent, newConversationId, saveCurrent } from "../lib/conversations";
 import { reviewReply } from "../lib/review";
+import { runsChanged } from "../lib/live";
+import { openRuns } from "../lib/runList";
 import { triageReply } from "../lib/triage";
 import type { NodeTypes } from "../types";
 import { ChatHistory } from "./ChatHistory";
@@ -107,6 +109,16 @@ export const deps: ApplyDeps = {
   importPipeline: api.importPipeline,
   dryRun: api.dryRun,
   historyRestore: api.historyRestore,
+  editRun: async (id, body) => {
+    await api.editRun(id, body);
+    runsChanged();
+  },
+  archiveRuns: async (ids, archived) => {
+    const r = await api.archiveRuns(ids, archived);
+    runsChanged();
+    return r;
+  },
+  openRuns,
   deletePipeline: api.deletePipeline,
   startRun: api.startRun,
   sendRunMessage: api.sendRunMessage,

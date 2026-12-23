@@ -7,6 +7,7 @@ import { feedbackApi, requestReport, type Rating, type ReportFormat, type Teleme
 import { isMacApp } from "./native";
 import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
+import type { RunFilter } from "./runList";
 
 
 type Why = { why?: string };
@@ -71,6 +72,8 @@ export type MoreAction = (
   | { type: "delete_pipeline"; pipeline: string }
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
   | { type: "run_message"; run: string; text: string }
+  | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
+  | { type: "find_runs"; search?: string; pipeline?: string; show?: string }
   | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string }
   | { type: "issue"; number: number; status?: string | null; note?: string }
   | { type: "incident"; op: "delete" | "seen" | "clear"; id?: string }
@@ -226,6 +229,14 @@ export function actionTitle(a: AssistantAction): string {
       return `Retry run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
     case "try_again":
       return `Try run ${a.run} again with feedback`;
+    case "run_edit": {
+      const what = a.runs.length === 1 ? "run" : `${a.runs.length} runs`;
+      if (a.title !== undefined) return a.title.trim() ? `Name a run "${a.title.trim()}"` : "Go back to a run's automatic title";
+      if (a.archived !== undefined) return a.archived ? `Archive ${what}` : `Bring back ${what} from the archive`;
+      return `${a.pinned ? "Pin" : "Unpin"} ${what}`;
+    }
+    case "find_runs":
+      return a.search ? `Show runs about "${a.search}"` : "Show these runs";
     case "gate":
       return `${a.decision === "approve" ? "Approve" : "Reject"} ${a.node} in run ${a.run}`;
     case "issue":
@@ -307,6 +318,12 @@ export function actionDetails(a: AssistantAction): string[] {
       return [`"${a.text}"`];
     case "dry_run":
       return a.payload !== undefined ? [`payload ${json(a.payload)}`] : [];
+    case "run_edit":
+      return [
+        ...a.runs.map((id) => `run ${id}`),
+        ...(a.title !== undefined && a.pinned !== undefined ? [a.pinned ? "also pinned" : "also unpinned"] : []),
+        ...(a.archived ? ["hidden from the Runs list; nothing is deleted"] : []),
+      ];
     case "gate":
       return a.comment ? [`comment: ${a.comment}`] : [];
     case "issue":
@@ -460,6 +477,9 @@ export interface ApplyDeps {
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
+  editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
+  archiveRuns(ids: string[], archived: boolean): Promise<{ changed: string[]; skipped: { id: string; reason: string }[] }>;
+  openRuns(filter: RunFilter): void;
   approve(run: string, node: string, comment: string): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
   updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
@@ -673,6 +693,21 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       const r = await deps.tryAgain(a.run, a.feedback);
       return { run: r.run_id, result: `Started a new run with the feedback: ${r.feedback}` };
     }
+    case "run_edit": {
+      const { runs, title, pinned, archived } = a;
+      let skipped: { reason: string }[] = [];
+      if (title !== undefined || pinned !== undefined)
+        for (const id of runs) await deps.editRun(id, { ...(title !== undefined ? { title } : {}), ...(pinned !== undefined ? { pinned } : {}) });
+      if (archived !== undefined) skipped = (await deps.archiveRuns(runs, archived)).skipped;
+      if (skipped.length === runs.length) throw new Error(skipped[0].reason);
+      return {
+        ...(runs.length === 1 ? { run: runs[0] } : {}),
+        result: skipped.length ? `Done, except ${skipped.length}: ${skipped[0].reason}` : "Done",
+      };
+    }
+    case "find_runs":
+      deps.openRuns({ q: a.search ?? "", show: a.show ?? "", pipeline: a.pipeline ?? "" });
+      return { result: "Opened the Runs list" };
     case "gate":
       await (a.decision === "approve" ? deps.approve : deps.reject)(a.run, a.node, a.comment ?? "");
       return { run: a.run };
