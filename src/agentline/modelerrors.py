@@ -24,6 +24,20 @@ _PROVIDERS = (  # (hint in the text, name, where to add credit)
 MODELS_PAGE = "#/settings?tab=models"
 
 
+# more text than the model can take: OpenAI, OpenRouter and compatible servers, Anthropic,
+# llama.cpp, Claude Code
+_TOO_LONG = re.compile(
+    r"context_length_exceeded|maximum context length|prompt is too long|request_too_large"
+    r"|exceeds? the (?:available )?context|input is too long",
+    re.I,
+)
+_MODEL_CALL = re.compile(r"\b(?:(?:model|anthropic) API|claude-code)\b")
+
+
+def too_long(error: str) -> bool:
+    return bool(_TOO_LONG.search(error))
+
+
 CUT_TEXT = "read only a part of the text"  # runners.llm.CUT
 
 
@@ -44,6 +58,11 @@ def for_chat(error: str, base_url: str = "") -> str | None:
     known = explain(f"{error} at {base_url}/" if base_url else error)
     if known is None:
         return None
+    if too_long(error):
+        return (
+            "This conversation is too long for the AI model the Chat uses. Start a new chat, or"
+            " choose a model that can read more at the top of the Chat."
+        )
     if CUT_TEXT in error:  # what didn't fit is mostly the Chat's own instructions
         return (
             "The AI program on this computer has too little room for the Chat: it read only a part"
@@ -59,6 +78,14 @@ def for_chat(error: str, base_url: str = "") -> str | None:
 def explain(error: str) -> dict[str, str] | None:
     """`{summary, fix, link?, link_label?}` for an error of the AI provider, else None."""
     text = " ".join((error or "").split())
+    if too_long(text) and _MODEL_CALL.search(text):
+        return {
+            "summary": "The text is too long for the AI model this step uses.",
+            "fix": "Start again with a shorter text or a part of it, or choose a model that can"
+            " read more for this step.",
+            "link": MODELS_PAGE,
+            "link_label": "Open Settings > Models",
+        }
     if CUT_TEXT in text:
         return {
             "summary": "The text is too long for the AI program on this computer: it read only a"
