@@ -9,6 +9,7 @@ Approach: Direct (a bug fix).
 - A plain text answer is kept, and the Result card and the approval card say that it is
   incomplete, until a person corrects it at the approval.
 
-Limits: a model whose own maximum is under twice the limit may refuse the second call; the step then fails with the
-provider's message. Coding tools (Claude Code, Codex) don't report a cut answer, so nothing changes for them. Tested with a stand-in AI server only. The Approvals list and the chat apps don't show the
+A model that refuses the second call because it can't write that much gets the same explanation (phase 119).
+
+Limits: coding tools (Claude Code, Codex) don't report a cut answer, so nothing changes for them. Tested with a stand-in AI server only. The Approvals list and the chat apps don't show the
 notice, only the run's page.

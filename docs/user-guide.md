@@ -88,11 +88,13 @@ the folder you downloaded it to:
 
 ```bash
 python3 -m pip install "agentline-1.0.0-py3-none-any.whl[server]"
-agentline serve --open
+agentline serve
 ```
 
-This opens the page in your browser, signed in. (Without `--open`, `serve` prints an address ending in
-`#token=…`: open that one. Each start makes a new one, so an older tab asks you to sign in.) Keep the Terminal window open while you use Agentline; press Ctrl+C there to stop it. A few
+`serve` prints an address ending in `#token=…`. Open that address in your browser; it signs you in. Each
+start makes a new one, so an older tab asks you to sign in. In versions after 1.0.0,
+`agentline serve --open` opens the page for you. If another program uses the port, choose another one:
+`agentline serve --port 8081`. Keep the Terminal window open while you use Agentline; press Ctrl+C there to stop it. A few
 things only the Mac app does: the menu bar icon, the Dock badge and Finder windows.
 
 ## 2. Connect an AI provider
@@ -516,7 +518,8 @@ against the daily budget.
   saves one `.zip` with the reports, basic system information (app version, macOS version) and
   the last part of the log, with keys and tokens removed. Attach that file to your message to
   whoever supports you. Nothing is sent anywhere unless you send it.
-- **Which version you have:** **agentline > About agentline** in the menu bar.
+- **Which version you have:** **Settings > General**, or **agentline > About agentline** in the
+  menu bar of the Mac app.
 
 If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
 
