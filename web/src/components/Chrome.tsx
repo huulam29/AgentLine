@@ -304,11 +304,11 @@ export function AddNodeButton({
         ref={button}
         type="button"
         className="fab"
-        aria-label="Add node"
+        aria-label="Add a step"
         aria-haspopup="menu"
         aria-expanded={s.open}
         aria-controls={s.open ? menuId : undefined}
-        title={disabled ? "Save or discard the YAML tab first" : "Add node (A)"}
+        title={disabled ? "Save or discard the YAML tab first" : "Add a step (A)"}
         disabled={disabled}
         onClick={() => dispatch({ type: "toggle" })}
         onKeyDown={(e) => {
@@ -327,7 +327,7 @@ export function AddNodeButton({
           className="add-menu"
           role="menu"
           id={menuId}
-          aria-label="Add node"
+          aria-label="Add a step"
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -350,7 +350,7 @@ export function AddNodeButton({
             }
           }}
         >
-          <div className="add-menu-head">Add node</div>
+          <div className="add-menu-head">Add a step</div>
           {NODE_TYPES.map((t, i) => (
             <div
               key={t}

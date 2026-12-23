@@ -69,8 +69,8 @@ export function McpSection({
         title="MCP servers"
         intro={
           <>
-            Tools for agents. An agent node lists the servers it may use (<code>mcp: [name]</code>); Claude Code and
-            Codex nodes only. A server that is off stays configured, and nodes that list it run without it.
+            Extra tools for your AI steps, such as a calendar or a database. Choose them on each step; they work with
+            Claude Code and Codex. A server that is off stays set up, and steps that use it run without it.
           </>
         }
         actions={
@@ -159,7 +159,7 @@ export function McpSection({
                       </div>
                       <div className="small">
                         <span className="muted">Used by </span>
-                        {used || <span className="muted">no pipeline nodes yet</span>}
+                        {used || <span className="muted">no steps yet</span>}
                       </div>
                       {missing.length > 0 && (
                         <Status s="needs-review">{`needs ${missing.join(", ")} (Edit to type it)`}</Status>
@@ -277,7 +277,7 @@ export function McpWizard({
         {step === 1 && (
           <>
             <label className="field">
-              <span className="field-name">Name (what nodes list in mcp: [...])</span>
+              <span className="field-name">Name (how steps refer to it)</span>
               <input value={d.name} disabled={editing} placeholder="github" autoFocus onChange={(e) => setD({ ...d, name: e.target.value })} />
             </label>
             {d.transport === "stdio" ? (
@@ -429,7 +429,7 @@ export function McpWizard({
         )}
         {err && <p className="issue">{err}</p>}
         <div className="modal-foot row">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             Cancel
           </button>
           <span className="spacer" />
@@ -537,7 +537,7 @@ export function McpDetect({ onClose, onApplied }: { onClose: () => void; onAppli
         {err && <p className="issue">{err}</p>}
         {done && <p className="small">{done}</p>}
         <div className="modal-foot row">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             {done ? "Close" : "Cancel"}
           </button>
           <button

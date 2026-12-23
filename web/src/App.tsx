@@ -46,6 +46,7 @@ import { pipelineTitle } from "./lib/approvals";
 import { grouped } from "./lib/lists";
 import { helpHref } from "./lib/help";
 import { Toasts } from "./components/Toasts";
+import { installWindowKeys } from "./lib/windowKeys";
 
 // Hash routes: #/pipelines/<name>, #/runs/<id>, #/compare/<id>/<id>, #/lessons, #/settings
 type Route =
@@ -180,6 +181,7 @@ function Studio() {
     window.addEventListener(SETTINGS_CHANGED_EVENT, bump);
     return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, bump);
   }, []);
+  useEffect(() => installWindowKeys(), []);
   const [pipelinesVersion, setPipelinesVersion] = useState(0);
   useEffect(() => {
     api

@@ -103,7 +103,7 @@ export function StartFromScratch({ onBack, onCreated }: { onBack: () => void; on
         </p>
       )}
       <div className="modal-foot">
-        <button type="button" onClick={onBack} disabled={busy}>
+        <button type="button" onClick={onBack} disabled={busy} data-esc>
           Back
         </button>
         <button type="submit" className="primary" disabled={busy}>

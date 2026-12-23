@@ -332,7 +332,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
               Run it for a whole list
             </a>
           )}
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             Cancel
           </button>
           <button type="submit" className="primary" disabled={busy || !pipeline || !info || !!setup}>

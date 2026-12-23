@@ -129,7 +129,7 @@ function ImportDialog({
             </label>
             {error && <p className="issue">{error}</p>}
             <div className="modal-foot">
-              <button type="button" onClick={onClose}>
+              <button type="button" onClick={onClose} data-esc>
                 Cancel
               </button>
               <button type="button" className="primary" disabled={busy} onClick={() => void run()}>

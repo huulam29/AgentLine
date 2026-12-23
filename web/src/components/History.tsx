@@ -88,7 +88,7 @@ function HistoryDialog({
           </div>
         </div>
         <div className="modal-foot row">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             Close
           </button>
           <button

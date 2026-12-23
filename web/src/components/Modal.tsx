@@ -1,8 +1,8 @@
 // A dialog over the page: Escape closes it, Tab stays inside, and focus goes back to what opened it.
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
+import { FOCUSABLE, mayClose } from "../lib/windowKeys";
 
-const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary";
 
 export function Modal({
   title,
@@ -26,7 +26,7 @@ export function Modal({
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
       e.stopPropagation();
-      onClose();
+      if (mayClose(box.current)) onClose();
       return;
     }
     if (e.key !== "Tab" || !box.current) return;
