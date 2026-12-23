@@ -188,8 +188,14 @@ def node_types(registry: Registry, config: Config | None = None) -> dict[str, An
     }
 
 
+def _changed(source: str) -> JSONResponse:
+    detail = "the file changed on disk since it was loaded; reload it"
+    return JSONResponse({"detail": detail, "source": source}, status_code=409)
+
+
 class SourceBody(BaseModel):
     source: str
+    base_source: str | None = None  # what the edit started from; 409 when the file is newer
 
 
 class ModelBody(BaseModel):
@@ -363,10 +369,13 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
             "setup": model.get("setup"),
         }
 
-    @router.put("/pipelines/{name:path}/source")
-    def put_source(name: str, body: SourceBody) -> dict[str, Any]:
+    @router.put("/pipelines/{name:path}/source", response_model=None)
+    def put_source(name: str, body: SourceBody) -> dict[str, Any] | JSONResponse:
         path = files.resolve(name)
         with files.lock:
+            current = _read(path) if path.is_file() else ""
+            if body.base_source is not None and current != body.base_source:
+                return _changed(current)
             history.record(files.root, "before edit")  # keeps the version before the first save
             _write(path, body.source)
             history.record(files.root, f"edit {files.name_of(path)} (YAML)")
@@ -384,13 +393,7 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
         with files.lock:
             current = _read(path) if path.is_file() else ""
             if current != body.base_source:
-                return JSONResponse(
-                    {
-                        "detail": "the file changed on disk since it was loaded; reload it",
-                        "source": current,
-                    },
-                    status_code=409,
-                )
+                return _changed(current)
             try:
                 steptext.check(path, body.files)
                 for rel in body.files:

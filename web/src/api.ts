@@ -425,11 +425,11 @@ export const api = {
       "GET",
       `/pipelines/${enc(name)}`,
     ),
-  saveSource: (name: string, source: string) =>
+  saveSource: (name: string, source: string, base_source?: string) =>
     call<{ source: string; model: Model; issues: Issue[] }>(
       "PUT",
       `/pipelines/${enc(name)}/source`,
-      { source },
+      { source, base_source },
     ),
   saveModel: (name: string, model: unknown, base_source: string, files: Record<string, string> = {}, base_files: Record<string, string | null> = {}) =>
     call<{ source: string; model: Model; warnings: string[]; issues: Issue[] }>(

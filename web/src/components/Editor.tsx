@@ -322,12 +322,13 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
     });
   }, [nodes, flow]);
 
-  const save = async () => {
+  const save = async (over?: { base: string; files: Record<string, string | null> }) => {
     if (!model || base === null) return;
     setSaving(true);
     setError(null);
     try {
-      const r = await api.saveModel(name, forSave(model), base, edited.files, edited.base);
+      const r = await api.saveModel(name, forSave(model), over?.base ?? base, edited.files, over?.files ?? edited.base);
+      setConflict(false);
       setBase(r.source);
       setPreview(r.source);
       setModel(r.model);
@@ -348,11 +349,13 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
     }
   };
 
-  const saveYaml = async () => {
+  const saveYaml = async (over?: string) => {
     if (yaml === null) return;
     setSaving(true);
+    setError(null);
     try {
-      const r = await api.saveSource(name, yaml);
+      const r = await api.saveSource(name, yaml, over ?? base ?? undefined);
+      setConflict(false);
       setBase(r.source);
       setPreview(r.source);
       setModel(r.model);
@@ -363,9 +366,24 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setModelDirty(false);
       setWarnings([]);
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.status === 409) setConflict(true);
+      else setError((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  /** Someone else saved meanwhile (another tab, the Chat, a text editor) and the person wants
+   * their own version: save it over the newer one (the history keeps that, where git is installed). */
+  const saveMine = async () => {
+    try {
+      const now = (await api.pipeline(name)).source;
+      if (yaml !== null) return void (await saveYaml(now));
+      const files: Record<string, string | null> = {};
+      for (const path of Object.keys(edited.files)) files[path] = (await api.stepText(name, path)).text;
+      await save({ base: now, files });
+    } catch (e) {
+      setError((e as Error).message);
     }
   };
 
@@ -480,8 +498,14 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       </div>
       {conflict && (
         <div className="banner banner-error">
-          The file changed on disk since it was loaded. Your graph edits were not saved.{" "}
-          <button onClick={() => void load()}>Reload from disk</button>
+          This pipeline was changed somewhere else while you had it open, so your changes aren&apos;t saved yet.{" "}
+          <button type="button" disabled={saving} onClick={() => void saveMine()}>
+            Save mine
+          </button>{" "}
+          <button type="button" disabled={saving} onClick={() => void load()}>
+            Drop mine, open the newer one
+          </button>{" "}
+          <span className="small">Saving yours replaces the newer one.</span>
         </div>
       )}
       {error && <div className="banner banner-error">{error}</div>}

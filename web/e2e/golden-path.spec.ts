@@ -172,3 +172,36 @@ test("Escape asks before it throws away what was typed", async ({ page }) => {
   await expect(dialog).toBeHidden();
   expect(asked).toHaveLength(2);
 });
+
+test("a pipeline changed in another tab: save mine, or open the newer one", async ({ page, context }) => {
+  const open = async (p: Page) => {
+    await p.goto(`${url()}/#token=${token()}`);
+    await expect(p.getByRole("link", { name: "Today" })).toBeVisible();
+    await p.goto(`${url()}/#/pipelines/summarize-and-approve/pipeline`);
+    await p.getByRole("button", { name: "YAML" }).click();
+    return p.locator("textarea, .cm-content").first();
+  };
+  const other = await context.newPage();
+  const mine = await open(page);
+  const theirs = await open(other);
+  const text = await mine.inputValue();
+  const save = (p: Page) => p.getByRole("button", { name: "Save YAML" });
+  const saved = async () => ((await api(page, "/api/pipelines/summarize-and-approve/pipeline")) as { source: string }).source;
+
+  await theirs.fill(`${text}# theirs\n`);
+  await save(other).click();
+  await expect.poll(saved).toContain("# theirs");
+  await mine.fill(`${text}# mine\n`);
+  await save(page).click();
+  await expect(page.getByText("changed somewhere else")).toBeVisible();
+  expect(await saved()).toContain("# theirs");
+  await page.getByRole("button", { name: "Save mine" }).click();
+  await expect(page.getByText("changed somewhere else")).toBeHidden();
+  await expect.poll(saved).toContain("# mine");
+
+  await theirs.fill(`${text}# theirs again\n`);
+  await save(other).click();
+  await other.getByRole("button", { name: "Drop mine" }).click();
+  await expect(other.getByText("changed somewhere else")).toBeHidden();
+  expect(await saved()).toContain("# mine");
+});
