@@ -110,6 +110,27 @@ def test_a_timeout_fails_the_job_with_a_reason(tmp_path: Path) -> None:
     assert w.fake.finished == [("slow", "failed", got.error)]  # written where the result goes
 
 
+def test_a_stop_right_after_a_job_ended_still_writes_the_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = World(tmp_path, {"job_timeout_s": 0.1})
+    w.fake.delay = 5.0
+    real, ended = w.runner._end, threading.Event()
+
+    def end(*a: Any, **kw: Any) -> bool:
+        out = real(*a, **kw)
+        ended.set()
+        time.sleep(0.3)  # the engine is told to stop here
+        return out
+
+    monkeypatch.setattr(w.runner, "_end", end)
+    job = w.runner.enqueue("triage", "slow", {}, None)
+    assert job is not None
+    w.drain(ended.is_set)
+    assert w.job(job.id).status == "failed"
+    assert [f[:2] for f in w.fake.finished] == [("slow", "failed")]
+
+
 def test_budget_reached_skips_with_a_plain_reason(tmp_path: Path) -> None:
     w = World(tmp_path, {"daily_budget_usd": 0.5})
     w.fake.cost = 0.3
