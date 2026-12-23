@@ -337,7 +337,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
   each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
 - **Studio for non-developers (branch `feature/studio-next`, 2026-12-23, built under the user's blanket
-  permission, for review)**: phases 81-92. `scripts/test_parallel.sh` runs the fast suite in shards
+  permission, for review)**: phases 81-98. `scripts/test_parallel.sh` runs the fast suite in shards
   (~40 s); `uv run python -m demo.studio` is a throwaway studio with stand-in AI (build `web/` first).
 - Phase 81 (run titles, search, tidy up, spec 013): ledger migration 3 `run_info` (`ledger/runinfo.py`:
   person's title / pin / archive, automatic title, search text; never writes `runs`, so `updated_at`
@@ -362,6 +362,18 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   (`<home>/files`), `email.send` (SMTP), forms in `actions/catalog.py`. Steps that only save or send
   are never a run's result (`runtitles.DELIVERIES` and web `lib/result.ts`: change both).
 - Phase 88 (Today, spec 020): `#/today` is the first page (`lib/today.ts`).
+- Phase 89 (run a list, spec 021): migration 4 (`ledger/batches.py`), `lists.py` (`ListRunner` in `serve`),
+  `tables.py`, `/api/lists`. Phase 90 (spec 022): result-first run page (`lib/runPage.ts`), compare
+  (`lib/compare.ts`), print. Phase 92 (spec 023): `title:` (display only; web `lib/titles.ts`), start from
+  scratch (`scratch.py`), questions editor, undo. Phase 93: security / accessibility review.
+- Phase 94 (spec 024): PDFs, `pdftext.py` (child process, `pypdf` in the `server` extra). Phase 95
+  (spec 025): `trigger: {type: folder}`, `folders.py`, `/api/watches`; `api/triggers.py` is shared with
+  schedules.
+- Phase 96 (spec 026): Recently deleted (`trash.py`, `api/deleted.py`). `words.shown_name` names pipelines
+  and steps for people. Phase 97: `pipeline/yamlcache.py`: parsed YAML by exact text, a copy per caller.
+- Phase 98 (spec 027): Ask for changes (`tryagain.ask` / `section` / `offer`, `AskChanges.tsx`): a new run with
+  `feedback` + `last_result`; `compile.py` appends both to the AI step that wrote the result.
+- Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.

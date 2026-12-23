@@ -619,6 +619,12 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 | 97 | A pipeline can describe its start form (`start.fields`). A file given to a run becomes visible, editable text in the form and is never stored; no PDF, because text taken from one without a real parser is silently wrong | same | Phase 83 |
 | 98 | `web.read` opens public addresses only (every address a name resolves to is checked, and the checked ones are used, on each redirect); `email.send` is not deploy-class but its form and the Chat say to put an approval before it | same | Phase 87 |
 | 99 | Steps that only hand a result on (`file.save`, `email.send`, `chat.send`) are never the run's result or its title; the page says where it went | same | Phase 87 |
+| 100 | A list (one run per row) lives in the ledger, migration 4; a row's run is created in the transaction that marks the row started. A list pauses itself for the month's budget, a setup problem or five failures in a row | same | Phase 89 |
+| 101 | `title:` on pipelines and steps is display only: names and ids never change, and it isn't in the structure hash | same | Phase 92 |
+| 102 | PDFs are read (replaces "no PDF" in row 97) with `pypdf` in a separate process with time, memory and page limits; a scanned PDF is refused with a reason | same | Phase 94 |
+| 103 | A folder start (`trigger: {type: folder}`) runs only for files that come after it was set; what it has seen is in a state file, a run's dedupe key holds the file's hash, and imported pipelines start paused | same | Phase 95 |
+| 104 | Deleting a pipeline keeps it in `<home>/deleted` until a person deletes it for good; a restored one counts its schedule and folder from the restore | same | Phase 96 |
+| 105 | Changing a result is a new run with `feedback` and `last_result` in its input, not an edit of the old run. The engine adds both to the AI step that wrote the result, so existing pipelines need no change | same | Phase 98 |
 
 ## 13. Open questions
 

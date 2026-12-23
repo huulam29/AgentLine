@@ -11,36 +11,44 @@ uv run python -m demo.studio        # prints a sign-in link
 ```
 
 Its answers are canned. For real ones, run `uv run agentline serve` with your own provider. Your
-ledger is upgraded to migration 3 the first time (a backup is made first), so try the demo before.
+ledger is upgraded to migration 4 the first time (a backup is made first) and the released 1.0.0 then
+refuses to open it, so try the demo before.
 
 ## What to look at, in order
 
 1. **Today** (first page), then **Runs**: names instead of numbers, search, pin, archive.
-2. **Pipelines > New pipeline**: eight everyday templates, "Try it with an example".
-3. **Start a run**: drop a Word, Excel or text file on the box.
-4. A finished run: tables, Save as Word / Excel-ready CSV, "Saved as ..." when it made a file.
-5. A pipeline's **Steps** tab: Add a step, Put in a value, Try this step.
-6. **Run on a schedule** on a pipeline card, and More > Scheduled.
-7. `?` in the top bar: the guide in the app.
+2. **Pipelines > New pipeline**: everyday templates with "Try it with an example", or start from scratch
+   by writing what the AI should do.
+3. **Start a run**: drop a Word, Excel, PDF or text file on the box.
+4. A finished run: the result first, tables, Save as Word or Excel-ready CSV, print, compare two runs.
+5. **Ask for changes** under a result, or instead of approving.
+6. A pipeline's **Steps** tab: Add a step, edit instructions and questions, Put in a value, Try this step.
+7. **Run a list** (the "..." of a pipeline card): one run per row of a spreadsheet.
+8. **Run on a schedule**, or for each new file in a folder: More > Scheduled.
+9. Delete a pipeline, then **Recently deleted** at the end of Pipelines.
+10. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-88.md`; specs 013-020.
+Phase notes: `docs/phase-81.md` to `docs/phase-98.md` (there is no 91); specs 013-027.
 
 ## Please decide or check
 
-- No prompt of the new templates has been run on a real model.
+- **No real AI model ran.** The prompts of the new templates, and how well a model keeps the rest of a
+  text when asked for changes, are tried only against stand-ins.
 - Email was tested against a test mail server only; no real account.
 - Exported Word files were opened with macOS `textutil`, not with Word or Google Docs.
-- Decisions made for you are in ARCHITECTURE.md §12, rows 95-99.
-- An independent security review was started but not finished (usage limit).
-  The code to read first: `integrations/webpage.py`, `textfiles.py`, `steptext.py`, `trystep.py`.
+- The Mac app was built from this branch in a scratch folder: its engine serves the studio and reads a
+  PDF, 59 Swift tests pass, the signature is valid. Nobody has opened it, so the macOS question about
+  reading a folder, and its notifications, are unseen.
+- Not run on Windows, on a network drive, or on Postgres.
+- New dependency: `pypdf` (pure Python, in the `server` extra).
+- Decisions made for you are in ARCHITECTURE.md §12, rows 95-105.
+- The security review of the new code was mine, not an independent one (`docs/phase-93.md`). To read
+  first: `integrations/webpage.py`, `textfiles.py`, `pdftext.py`, `folders.py`, `steptext.py`, `trystep.py`.
 - Until this branch, one test ran the real `claude` program installed on this computer, on its
   owner's login, on every full test run. `tests/conftest.py` now prevents that.
 
-## Unfinished, not merged
+## Known limits
 
-Work of helpers that stopped at the weekly usage limit, on local branches with worktrees under
-`.claude/worktrees/`:
-
-- `phase-89-batch-runs`: run a pipeline over a list or spreadsheet (ledger part only).
-- `phase-90-compare-runs`: a result-first run page, compare two runs (uncommitted, partly built).
-- `phase-92-form-builder`: make a pipeline from scratch, edit a form's questions (server part only).
+- Two pipelines whose folders feed each other aren't detected (one that feeds itself is refused).
+- A finished run's changes rerun the whole pipeline; the page names the steps that save or send.
+- The editor writes a new step into the YAML without a blank line before it.
