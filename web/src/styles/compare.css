@@ -89,6 +89,7 @@
 }
 .compare-choices button {
   display: grid;
+  justify-items: start;
   gap: var(--space-0-5);
   width: 100%;
   text-align: left;

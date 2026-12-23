@@ -154,7 +154,9 @@ function StepDetail({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [technical, setTechnical] = useState(false);
-  useEffect(() => box.current?.scrollIntoView?.({ block: "nearest" }), []);
+  useEffect(() => {
+    box.current?.scrollIntoView?.({ block: "nearest" }); // a Promise in new Chromium: not a cleanup
+  }, []);
   useEffect(() => setMsg(null), [step.status]);
   const state = latestByNode(detail.executions).get(step.id);
   if (!state)

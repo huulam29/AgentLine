@@ -67,7 +67,7 @@ test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
   await approval.getByRole("button", { name: "Reject" }).click();
 
   const result = page.getByRole("region", { name: "Result" });
-  await expect(result.getByRole("heading", { name: "Rejected" })).toBeVisible();
+  await expect(result.getByRole("heading", { name: "Rejected", exact: true })).toBeVisible();
   await expect(result).toContainText("Too vague");
 
   const issues = (await api(page, "/api/issues")) as { issues?: unknown[] };

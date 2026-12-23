@@ -118,12 +118,21 @@
 .step-open.up {
   transform: rotate(180deg);
 }
-.run-step-alone {
+.run-steps .run-step-alone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
   padding-top: var(--space-3);
 }
-.run-step-alone > .step-n,
+.run-step-alone > .step-n {
+  margin-left: var(--space-4);
+}
 .run-step-alone > .step-text {
-  margin: 0 var(--space-4);
+  margin-right: var(--space-4);
+  padding-bottom: var(--space-3);
+}
+.run-step-alone > .step-detail {
+  grid-column: 1 / -1;
 }
 .step-detail {
   display: grid;
@@ -191,8 +200,11 @@
     overflow: visible;
     background: none;
   }
-  html:has(.print-result) :is(.topbar, .toolbar, .side-panel, .run-steps, .run-rest, .run-after, .toasts, .assistant, .banner, .result-tools, .copy-field, .deliveries, .modal-backdrop) {
+  html:has(.print-result) :is(header, aside, .toolbar, .run-steps, .run-rest, .run-after, .toasts, .assistant, .banner, .result-tools, .copy-field, .deliveries, .modal-backdrop) {
     display: none;
+  }
+  @page {
+    margin: 18mm;
   }
   .print-result {
     border: 0;
