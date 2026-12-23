@@ -45,3 +45,20 @@ def test_the_wait_grows_and_other_errors_keep_the_short_one(tmp_path: Path) -> N
     assert 43 < first_wait(tmp_path, busy, attempt=2) <= 45
     assert first_wait(tmp_path, RuntimeError("no")) < 2
     assert first_wait(tmp_path, busy, backoff_base=0) <= 0
+
+
+def test_the_run_page_gets_the_reason(tmp_path: Path) -> None:
+    pytest.importorskip("fastapi")
+    from agentline.api.runs import retry_reason
+
+    a = App(SqliteLedger(tmp_path / "l.db"))
+    flow = a.flow("f")
+
+    @flow.step("work")
+    async def work(ctx: Any, inputs: Any) -> None:
+        raise RunnerError("model API 429 at https://openrouter.ai/api/v1: slow", retry_in=15)
+
+    sub = a.submit_sync("f", {})
+    assert retry_reason(a.executions(sub.run_id)) is None
+    asyncio.run(a.worker(concurrency=1).tick())
+    assert "too many requests" in (retry_reason(a.executions(sub.run_id)) or "")

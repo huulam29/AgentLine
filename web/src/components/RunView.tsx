@@ -213,7 +213,7 @@ function GateCard({ detail, gate, name, onDone }: { detail: RunDetail; gate: Wai
 
 /** Where a run that is going is, in one line. */
 function ProgressCard({ detail, limit }: { detail: RunDetail; limit: boolean }) {
-  const p = progress(runSteps(detail));
+  const p = progress(runSteps(detail), detail.retry_reason);
   return (
     <section className="run-card run-progress" aria-label="Progress">
       <h3 role="status">

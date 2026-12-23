@@ -4,6 +4,7 @@
 const WORDS: Record<string, string> = {
   dead: "Failed",
   failed: "Retrying",
+  retrying: "Retrying",
   "limit-wait": "Waiting for usage limit",
   "needs-review": "Needs you",
   done: "Done",

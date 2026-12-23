@@ -47,7 +47,7 @@ export interface RunStep {
   tasks: { total: number; done: number; failed: number } | null;
 }
 
-const ACTIVE = new Set(["running", "ready", "failed", "limit-wait"]);
+const ACTIVE = new Set(["running", "ready", "retrying", "limit-wait"]);
 
 export function runSteps(detail: RunDetail): RunStep[] {
   const state = latestByNode(detail.executions);
@@ -92,8 +92,8 @@ export interface Progress {
   waiting: boolean;
 }
 
-/** Where a run that hasn't ended is. */
-export function progress(steps: RunStep[]): Progress {
+/** Where a run that hasn't ended is. `why`: what went wrong in the last try, when it's plain. */
+export function progress(steps: RunStep[], why?: string | null): Progress {
   const of = (s: RunStep) => `Step ${s.n} of ${steps.length}: ${s.title}`;
   const working = steps.filter((s) => s.status === "running");
   const waiting = steps.filter((s) => s.status === "waiting");
@@ -101,8 +101,8 @@ export function progress(steps: RunStep[]): Progress {
   if (!now.length) return { title: "Getting ready", line: "The first step starts in a moment.", since: null, waiting: false };
   const since = now.map((s) => s.since).filter((t): t is number => t !== null);
   const tasks = now.length === 1 ? now[0].tasks : null;
-  if (now.every((s) => s.status === "failed")) {
-    return { title: of(now[0]), line: "The last try didn't work. It tries again by itself, up to a minute or two from now.", since: null, waiting: true };
+  if (now.every((s) => s.status === "retrying")) {
+    return { title: of(now[0]), line: `${why || "The last try didn't work."} It tries again by itself, up to a minute or two from now.`, since: null, waiting: true };
   }
   return {
     title: now.length === 1 ? of(now[0]) : `${now.length} of ${steps.length} steps at the same time: ${listWords(now.map((s) => s.title))}`,

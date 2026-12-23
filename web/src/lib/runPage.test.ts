@@ -54,6 +54,8 @@ describe("runSteps and progress", () => {
     const p = progress(runSteps(detail("failed", [ex("read", "failed")])));
     expect(p).toMatchObject({ title: "Step 1 of 3: Read", waiting: true });
     expect(p.line).toContain("tries again by itself");
+    const known = progress(runSteps(detail("failed", [ex("read", "failed")])), "OpenRouter is busy.");
+    expect(known.line).toMatch(/^OpenRouter is busy\. It tries again/);
   });
   it("adds up rounds of a loop and says when a step was never reached", () => {
     const s = runSteps(detail("dead", [ex("read", "done"), ex("read", "dead", { iteration: 2 })]));
