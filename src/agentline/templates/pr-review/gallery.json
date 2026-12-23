@@ -1,0 +1,6 @@
+{
+  "group": "software",
+  "order": 20,
+  "give": "A GitHub pull request",
+  "get": "A review, posted as a comment on it"
+}

@@ -1,0 +1,6 @@
+{
+  "group": "software",
+  "order": 30,
+  "give": "A list of tasks for one repository",
+  "get": "Built and checked changes, each on its own branch"
+}

@@ -796,16 +796,27 @@ def require_ready(app: Any, flow: str) -> None:
         raise SetupNeeded(flow, issues)
 
 
+def _payload(app: Any, flow: str, payload: Any) -> Any:
+    """The payload with the form fields nobody answered filled in (pipeline.start)."""
+    from agentline.pipeline.start import complete_payload
+
+    try:
+        spec = app.graph(flow).meta.get("spec")
+    except Exception:  # an unknown flow: submit says so
+        return payload
+    return payload if spec is None else complete_payload(spec, payload)
+
+
 def submit_sync(app: Any, flow: str, payload: Any, dedupe_key: str | None = None) -> Any:
     """An interactive start (API, CLI): raises SetupNeeded instead of creating the run."""
     require_ready(app, flow)
-    return app.submit_sync(flow, payload, dedupe_key)
+    return app.submit_sync(flow, _payload(app, flow, payload), dedupe_key)
 
 
 async def submit(app: Any, flow: str, payload: Any, dedupe_key: str | None = None) -> Any:
     """An interactive start from async code (chat apps)."""
     require_ready(app, flow)
-    return await app.submit(flow, payload, dedupe_key=dedupe_key)
+    return await app.submit(flow, _payload(app, flow, payload), dedupe_key=dedupe_key)
 
 
 def record_problem(
@@ -848,7 +859,7 @@ async def submit_automatic(
     """A start by a trigger: the submission, or None (no run; one Problem recorded)."""
     if not gate_automatic(app, flow, trigger):
         return None
-    return await app.submit(flow, payload, dedupe_key=dedupe_key)
+    return await app.submit(flow, _payload(app, flow, payload), dedupe_key=dedupe_key)
 
 
 def submit_automatic_sync(
@@ -856,4 +867,4 @@ def submit_automatic_sync(
 ) -> Any:
     if not gate_automatic(app, flow, trigger):
         return None
-    return app.submit_sync(flow, payload, dedupe_key)
+    return app.submit_sync(flow, _payload(app, flow, payload), dedupe_key)

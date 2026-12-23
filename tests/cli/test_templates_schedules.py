@@ -14,13 +14,19 @@ from agentline.templates import copy_template, list_templates, render_pipeline
 from tests.cli.helpers import Cli
 
 TEMPLATES = (
+    "compare-options",
+    "content-review",
     "feature-factory",
+    "feedback-themes",
     "helpdesk",
+    "meeting-notes",
     "nightly-tests",
     "pr-review",
+    "reply-drafter",
     "summarize-and-approve",
     "team",
     "ticket-to-eod",
+    "weekly-update",
 )
 # coding pipelines: they validate once Claude Code is set up (a clean install: test_clean_install)
 NEEDS_CLAUDE_CODE = {"feature-factory", "team", "ticket-to-eod"}

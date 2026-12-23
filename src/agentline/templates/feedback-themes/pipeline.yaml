@@ -1,0 +1,77 @@
+# Groups many comments into themes, with how many people said it and their own words.
+# One AI call reads all comments together: themes need the whole picture, so a step per comment
+# would cost more and give worse themes. Needs only an AI provider.
+version: 1
+name: feedback-themes
+description: Groups many comments into themes, with counts and quotes
+trigger: { type: manual }
+start:
+  fields:
+    comments:
+      label: The comments
+      help: One comment per line, or add a file such as a survey export (CSV or Excel).
+      kind: long
+      required: true
+      example: |-
+        Loved the workshop but the room was freezing
+        Too long without a break
+        The speaker was brilliant, really clear
+        couldn't hear anything at the back
+        Great content, would come again
+        Please have coffee ready at the start next time
+        Room was way too cold!!
+        Sound was bad from where I sat
+        2 hours with no break is too much
+        Speaker knew her stuff
+        Parking was a nightmare
+        Nice people, good atmosphere
+        The microphone kept cutting out
+        n/a
+        I wish we had got the slides afterwards
+    about:
+      label: What are the comments about?
+      example: A Saturday workshop with 40 visitors
+    question:
+      label: Is there something you want to find out?
+      help: Leave it empty to see everything.
+      example: What should we fix before the next workshop?
+budget_usd: 1
+
+nodes:
+  find-themes:
+    type: agent
+    description: Reads every comment and groups the ones that say the same thing
+    prompt: prompts/themes.md
+    out: feedback
+    with: { max_tokens: 8000 }
+    output_schema:
+      type: object
+      required: [headline, themes, do_first, one_offs, comments_read]
+      properties:
+        headline: { type: string }
+        themes:
+          type: array
+          items:
+            type: object
+            required: [theme, count, feeling, quotes]
+            properties:
+              theme: { type: string }
+              count: { type: integer }
+              feeling: { type: string, enum: [Positive, Negative, Mixed] }
+              quotes: { type: array, items: { type: string } }
+        do_first: { type: array, items: { type: string } }
+        one_offs: { type: array, items: { type: string } }
+        comments_read: { type: integer }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You check that the themes match what people said
+    in: [feedback]
+    prompt: |
+      {{feedback.headline}}
+
+      Do these themes match the comments? The AI does the counting ({{feedback.comments_read}} comments read), so treat the counts as close, not exact. Reject with a note to group them differently.
+
+edges:
+  - find-themes -> approve

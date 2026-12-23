@@ -1,7 +1,10 @@
 """Pipeline templates for the web's template gallery (agentline.templates).
 
-GET  /templates                    [{name, description, needs, starter, ready, missing}], the
-                                   starter first; `ready`: this computer can run it now
+GET  /templates                    [{name, description, needs, starter, ready, missing, group,
+                                   title, give, get, example}], everyday ones first, the starter
+                                   at the top; `group`: everyday | software; `give` / `get`: what
+                                   you put in and what comes out; `example`: the start form has a
+                                   sample to try it with; `ready`: this computer can run it now
                                    (preflight), `missing`: the `needs` labels not set up yet,
                                    plus "your own values" while it holds example values
 POST /templates/{template}/create  {name} -> {name, path}: the new pipeline's editor name
@@ -18,6 +21,7 @@ from pydantic import BaseModel
 from agentline import history
 from agentline.errors import ValidationError
 from agentline.templates import (
+    GROUPS,
     PIPELINE_FILE,
     STARTER_TEMPLATE,
     copy_template,
@@ -41,14 +45,11 @@ def needs_of(text: str) -> list[str]:
     return [label for label, rx in _NEEDS if rx.search(text)]
 
 
-def readiness(files: Any, text: str, path: Any, needs: list[str]) -> tuple[bool | None, list[str]]:
+def readiness(model: dict[str, Any] | None, needs: list[str]) -> tuple[bool | None, list[str]]:
     """(ready, missing) for a template on this computer, from the same preflight a run start
     uses. `missing` is the `needs` labels that the setup issues name (e.g. "Jira"), plus
     "an AI provider" when no model is ready. (None, needs) when it can't be checked."""
-    try:
-        setup = files.model(text, path).get("setup")
-    except Exception:
-        return None, list(needs)
+    setup = (model or {}).get("setup")
     if not setup:
         return None, list(needs)
     issues = setup.get("issues") or []
@@ -63,6 +64,11 @@ def readiness(files: Any, text: str, path: Any, needs: list[str]) -> tuple[bool 
     return False, missing
 
 
+def has_example(model: dict[str, Any] | None) -> bool:
+    fields = ((model or {}).get("start") or {}).get("fields") or {}
+    return any(isinstance(f, dict) and f.get("example") is not None for f in fields.values())
+
+
 def create_templates_router(files: Any) -> APIRouter:
     router = APIRouter()
 
@@ -73,7 +79,12 @@ def create_templates_router(files: Any) -> APIRouter:
             path = t.root / PIPELINE_FILE
             text = path.read_text(encoding="utf-8")
             needs = needs_of(text)
-            ready, missing = readiness(files, text, path, needs)
+            try:
+                model = files.model(text, path)
+            except Exception:  # the card still shows, without a live check
+                model = None
+            ready, missing = readiness(model, needs)
+            card = t.gallery()
             out.append(
                 {
                     "name": t.name,
@@ -82,9 +93,15 @@ def create_templates_router(files: Any) -> APIRouter:
                     "starter": t.name == STARTER_TEMPLATE,
                     "ready": ready,
                     "missing": missing,
+                    "group": card.get("group") if card.get("group") in GROUPS else "software",
+                    "title": card.get("title"),
+                    "give": card.get("give") or "",
+                    "get": card.get("get") or "",
+                    "example": has_example(model),
+                    "order": card.get("order", 1000),
                 }
             )
-        out.sort(key=lambda t: not t["starter"])  # stable: the rest keep their order
+        out.sort(key=lambda t: (not t["starter"], GROUPS.index(t["group"]), t.pop("order")))
         return out
 
     @router.post("/templates/{template}/create")

@@ -1,0 +1,61 @@
+# Turns rough notes from the week into a short update for the people you name.
+# Needs only an AI provider. It never sends anything.
+version: 1
+name: weekly-update
+description: Turns rough notes from your week into a short update people will read
+trigger: { type: manual }
+start:
+  fields:
+    notes:
+      label: What happened this week
+      help: Loose lines are fine. Paste messages, a to-do list, or add files.
+      kind: long
+      required: true
+      example: |-
+        - new booking page went live tues, 31 bookings so far (last wk 12 by phone)
+        - Sam off sick wed-fri so the price list is NOT done, moves to next week
+        - printer quote came in at 640, we'd planned 500. need an ok from Carla by weds
+        - 2 complaints about the phone line being busy, both called back
+        - next wk: price list, train Jo on bookings
+        - thursday dentist
+    audience:
+      label: Who is it for?
+      kind: choice
+      choices: [My manager, My team, A client, Everyone in the organization]
+      default: My manager
+      example: My manager
+    length:
+      label: How long?
+      kind: choice
+      choices: [A few lines, Half a page]
+      default: A few lines
+      example: A few lines
+budget_usd: 0.3
+
+nodes:
+  write-update:
+    type: agent
+    description: Picks what matters to your readers and writes the update
+    prompt: prompts/update.md
+    out: update
+    with: { max_tokens: 4000 }
+    output_schema:
+      type: object
+      required: [subject, update, left_out]
+      properties:
+        subject: { type: string }
+        update: { type: string }
+        left_out: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You read the update before you share it
+    in: [update]
+    prompt: |
+      **{{update.subject}}**: ready to share?
+
+      Nothing is sent. Check the numbers and what was left out; reject with a note to change it.
+
+edges:
+  - write-update -> approve

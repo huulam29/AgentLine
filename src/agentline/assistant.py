@@ -68,6 +68,7 @@ ACTION_TYPES = (
     "setup_fix",  # fill one value a pipeline needs (the "Needs setup" Fix form)
     # pipelines
     "pipeline",
+    "use_template",  # a pipeline from a packaged template (Pipelines > New pipeline)
     "export",
     "import",
     "dry_run",
@@ -259,6 +260,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "setup_fix", "pipeline": "<NEEDS SETUP pipeline>", "name": "<a fill: NAME listed
      for it>", "value": "<only for a value that isn't secret and that the user typed here, like
      a Jira site address; never a token or key: the user types those on the card>"},
+    {"type": "use_template", "template": "<name from TEMPLATES>", "name": "<optional new name>",
+     "example": false} (true: also opens Start a run with the template's example filled in),
     {"type": "export", "pipeline": "<pipeline file name>"},
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
@@ -336,6 +339,11 @@ RULES = """\
 - gate: prompt (shown to the approver). wait: for (one of WAITERS), poll_every.
 - router: switch: <artifact>.<field> with out-edges labelled `when: <value>` (or default);
   or mode: llm with a prompt and labelled edges.
+- start (optional): how a run is started by hand. `input: text` asks for one text
+  ({{payload.text}}). For anything more give `fields`, a form people fill in: name -> {label,
+  help, kind: text|long|choice|number|yes-no|list, choices: [...], required, default, example};
+  prompts read {{payload.<name>}}. People can add files (Word, Excel, email, text) to `long`
+  fields. Always give a form to a pipeline a person starts, with plain labels.
 - edges: "a -> b -> c" chains, or {from, to, when, max_loops, on_exhausted: needs-review|fail}.
   A cycle needs max_loops on its back edge.
 """
@@ -758,13 +766,14 @@ def gather_live(
         with contextlib.suppress(Exception):
             live.flows = list(app.flow_names())
         with contextlib.suppress(Exception):
-            from agentline.pipeline.start import start_info
+            from agentline.pipeline.start import form_words, start_info
 
             for name in live.flows or []:
                 spec = app.graph(name).meta.get("spec")
                 if spec is not None:
                     info = start_info(spec)
-                    fields = f": {', '.join(info['fields'])}" if info["fields"] else ""
+                    asked = form_words(spec) or ", ".join(info["fields"])
+                    fields = f": {asked}" if asked else ""
                     live.starts[name] = info["input"] + (fields if info["input"] == "json" else "")
         with contextlib.suppress(Exception):
             from agentline import preflight
@@ -896,6 +905,10 @@ def live_text(live: Live) -> str:
                 if fill := live.setup_fields.get(name):
                     listed = ", ".join(f"{f['name']} ({f['label']})" for f in fill)
                     lines.append(f"  {name} fill (setup_fix): {listed}")
+    from agentline.templates import list_templates
+
+    lines.append("TEMPLATES (use_template; prefer one that fits over writing a new pipeline):")
+    lines += [f"  {t.name}: {t.description}" for t in list_templates()]
     if live.runs is not None:
         lines.append("Recent runs:")
         lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
@@ -1180,6 +1193,18 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if folder and not _safe_rel(str(folder)):
             return [f"bad folder {folder!r}"]
         return []
+    if kind == "use_template":
+        from agentline.templates import list_templates, valid_name
+
+        known = [t.name for t in list_templates()]
+        if a.get("template") not in known:
+            return [f"no template {a.get('template')!r} (templates: {', '.join(known)})"]
+        name = a.get("name")
+        if name is not None and not (isinstance(name, str) and valid_name(name)):
+            return ["name must be letters, digits, '-', '_' or '.'"]
+        if not isinstance(a.get("example", False), bool):
+            return ["example must be true or false"]
+        return []
     if kind == "start_run":
         name = str(a.get("pipeline") or "")
         if live.flows is not None and name not in live.flows:
@@ -1452,6 +1477,7 @@ def title(a: dict[str, Any]) -> str:
         "restore_backup": "restore the data folder from a backup",
         "setup_fix": f"set {a.get('label') or a.get('name')} for {a.get('pipeline')}",
         "pipeline": f"{'update' if a.get('exists') else 'create'} pipeline {a.get('path')}",
+        "use_template": f"create {a.get('name') or a.get('template')} from a template",
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",
         "dry_run": f"dry run {a.get('pipeline')}",
