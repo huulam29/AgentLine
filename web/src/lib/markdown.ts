@@ -39,10 +39,12 @@ export function safeHref(href: string): string | null {
   }
 }
 
+// The lengths are bounded: an unclosed mark in a long text would otherwise be looked for to the end
+// of the text, once per mark.
 const CODE = /`([^`\n]+)`/y;
-const STRONG = [/\*\*(?=\S)([\s\S]*?\S)\*\*/y, /__(?=\S)([\s\S]*?\S)__(?!\w)/y];
+const STRONG = [/\*\*(?=\S)([\s\S]{0,2000}?\S)\*\*/y, /__(?=\S)([\s\S]{0,2000}?\S)__(?!\w)/y];
 const EM = [/\*(?=[^\s*])([^*]*?[^\s*])\*/y, /_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/y];
-const LINK = /\[([^\]\n]+)\]\(([^)\s]+)\)/y;
+const LINK = /\[([^\]\n]{1,1000})\]\(([^)\s]{1,4000})\)/y;
 const AUTO = /https:\/\/[^\s<>()]*[^\s<>().,;:!?'"*_]/y;
 
 function at(re: RegExp, s: string, i: number): RegExpExecArray | null {
@@ -104,7 +106,8 @@ export function parseInline(s: string): Inline[] {
 }
 
 const FENCE = /^\s*(```|~~~)\s*([\w+-]*)\s*$/;
-const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+const HEADING = /^(#{1,6})\s+(.*)$/;
+const headingText = (s: string) => s.trimEnd().replace(/(^|\s)#+$/, "").trim();
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
@@ -250,7 +253,7 @@ export function parseMarkdown(src: string): Block[] {
     const h = HEADING.exec(line);
     if (h) {
       endPara();
-      blocks.push({ t: "h", level: h[1].length, c: parseInline(h[2]) });
+      blocks.push({ t: "h", level: h[1].length, c: parseInline(headingText(h[2])) });
       i += 1;
       continue;
     }
@@ -310,5 +313,5 @@ export function inlineText(c: Inline[]): string {
 
 /** Does this text use Markdown worth rendering (or saving as .md)? */
 export function looksLikeMarkdown(s: string): boolean {
-  return /(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```)|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:|\n\s*\|?\s*:?-+:?\s*\|[\s:|-]*(\n|$)/.test(s);
+  return /(^|\n)[ \t]*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```)|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:|\n[ \t]*\|?[ \t]*:?-+:?[ \t]*\|[ \t:|-]*(\n|$)/.test(s);
 }

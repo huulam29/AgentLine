@@ -83,6 +83,25 @@ describe("parseMarkdown", () => {
   });
 });
 
+describe("odd text stays quick", () => {
+  // each took seconds to minutes when a pattern could look at the same characters again and again
+  it.each([
+    ["a heading with many spaces", "# a" + " ".repeat(20000) + "b"],
+    ["empty lines", "a" + "\n".repeat(20000) + "b"],
+    ["marks that never close", "**a [a __a ".repeat(4000)],
+    ["a table line with spaces", "a|b\n|-" + " ".repeat(20000) + "x"],
+  ])("%s", (_, text) => {
+    const start = performance.now();
+    parseMarkdown(text);
+    looksLikeMarkdown(text);
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+  it("headings lose their closing marks only", () => {
+    expect(parseMarkdown("## Plan ##  ")).toEqual([{ t: "h", level: 2, c: [{ t: "text", v: "Plan" }] }]);
+    expect(parseMarkdown("# Notes on C#")).toEqual([{ t: "h", level: 1, c: [{ t: "text", v: "Notes on C#" }] }]);
+  });
+});
+
 describe("nested lists", () => {
   it("keeps bullets under a numbered step, and the numbering after them", () => {
     expect(lists("1. a\n2. b\n   - x\n   - y\n3. c")).toEqual(["1.a 2.b(-x -y) 3.c"]);

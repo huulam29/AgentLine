@@ -105,6 +105,15 @@ def test_reads_a_feed(site: str) -> None:
 def test_a_feed_with_entities_is_not_expanded() -> None:
     bomb = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss><channel/></rss>'
     assert webpage.feed_items(bomb) is None
+    assert webpage.feed_items(bomb.decode().encode("utf-16")) is None
+    plain = "<rss><channel><title>Né</title><item><title>a</title></item></channel></rss>"
+    got = webpage.feed_items(plain.encode("utf-16"))
+    assert got is not None and got[0] == "Né" and got[1][0]["title"] == "a"
+
+
+@pytest.mark.parametrize("charset", ["idna", "zip", "utf-8"])
+def test_an_odd_charset_never_fails_the_page(charset: str) -> None:
+    assert webpage._decode(b"hello", f"text/html; charset={charset}") == "hello"
 
 
 @pytest.mark.parametrize("path", ["/", "/moved"])
@@ -118,7 +127,8 @@ def test_this_computer_and_its_network_are_not_opened(site: str, path: str) -> N
     [("127.0.0.1", False), ("10.1.2.3", False), ("169.254.169.254", False), ("::1", False),
      ("::ffff:127.0.0.1", False), ("2002:7f00:1::", False), ("fd00::1", False),
      ("0.0.0.0", False), ("100.64.0.1", False), ("224.0.0.1", False), ("93.184.216.34", True),
-     ("2606:2800:220:1::1", True)],
+     ("2606:2800:220:1::1", True), ("::127.0.0.1", False), ("fec0::1", False),
+     ("64:ff9b::10.1.2.3", False), ("64:ff9b::93.184.216.34", True)],
 )  # fmt: skip
 def test_public_addresses(ip: str, public: bool) -> None:
     assert webpage._public(ip) is public

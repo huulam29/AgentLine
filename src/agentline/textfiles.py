@@ -472,6 +472,8 @@ class _Sheet:
         self.rows: list[list[str]] = []
         self.size = 0
         self.row: dict[int, str] = {}
+        self.row_size = 0
+        self.full = False  # stopped at max_chars: there may be more
         self.col = -1
         self.type, self.style = "", 0
         self.value: list[str] = []
@@ -480,7 +482,7 @@ class _Sheet:
 
     def start(self, tag: str, a: dict[str, str]) -> None:
         if tag == "row":
-            self.row, self.col = {}, -1
+            self.row, self.col, self.row_size = {}, -1, 0
         elif tag == "c":
             letters = re.match(r"[A-Za-z]{1,3}", a.get("r", ""))
             n = 0
@@ -506,6 +508,10 @@ class _Sheet:
                 self.cut = True
             elif v:
                 self.row[self.col] = v
+                self.row_size += len(v)
+                # one shared text can fill many cells: stop inside the row, not after it
+                if self.size + self.row_size > self.max_chars:
+                    self.end("row")
         elif tag == "row" and self.row:
             if len(self.rows) >= self.max_rows:
                 self.cut = True
@@ -514,6 +520,7 @@ class _Sheet:
             self.rows.append(cells)
             self.size += sum(map(len, cells)) + 3 * (len(cells) - 1)
             if self.size > self.max_chars:
+                self.full = True
                 raise _Enough
 
     def shown(self, raw: str) -> str:
@@ -639,6 +646,10 @@ def sheet_rows(data: bytes, max_rows: int, max_chars: int) -> tuple[list[list[st
         if sheet.rows:
             others = len(book.shown) - 1
             notes = [f"Only the sheet {name} was read."] if others else []
+            if sheet.full:
+                if len(sheet.rows) > 1:
+                    sheet.rows.pop()  # it may be half a row
+                notes.append(f"This is long: only its first {len(sheet.rows):,} rows were read.")
             return sheet.rows, notes
     return [], []
 

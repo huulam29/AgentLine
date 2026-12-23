@@ -52,7 +52,7 @@ SKIPPED_KEYS = frozenset({"feedback"})  # Try again's note is about the earlier 
 
 _TICKET = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
 _MARKUP = re.compile(r"^(#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)+")
-_HEADING = re.compile(r"^#{1,3}\s+(.+?)\s*#*$", re.MULTILINE)
+_HEADING = re.compile(r"^#{1,3}\s+(\S.*)$", re.MULTILINE)
 _SENTENCE = re.compile(r"^(.{12,}?[.!?])\s+\S")
 _GREETING = re.compile(
     r"^(hi|hello|hey|dear|good (morning|afternoon|evening))\b[^,.!?:]{0,40}[,.!:]?$", re.IGNORECASE
@@ -110,7 +110,7 @@ def result_title(value: Any) -> str:
         texts = [v for v in value.values() if isinstance(v, str)]
         return result_title(texts[0]) if len(texts) == 1 else ""
     if isinstance(value, str) and (m := _HEADING.match(value.lstrip())):
-        return first_line(m[1])
+        return first_line(re.sub(r"\s#+$", "", m[1].rstrip()))
     return ""
 
 
