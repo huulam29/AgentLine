@@ -162,3 +162,21 @@ def test_an_old_dead_title_is_renamed_on_sync(tmp_path: Path) -> None:
     s.sync([], [run])
     rec = s.list()[0]
     assert rec["title"] == "My flow failed at step a" and rec["summary"] == "Boom."
+
+
+def test_a_refresh_reads_the_issues_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hundreds of failed runs: each refresh read every issue again for every run (minutes)."""
+    s = IssueStore(tmp_path)
+    runs = [
+        {"id": f"r{i}", "flow": "x", "status": "dead", "error": "boom", "updated_at": i + 1}
+        for i in range(60)
+    ]
+    assert s.sync([], runs)["created"] == 60
+    assert sorted(i["number"] for i in s.list()) == list(range(1, 61))
+    reads: list[Path] = []
+    read = IssueStore._read
+    monkeypatch.setattr(
+        IssueStore, "_read", staticmethod(lambda p: reads.append(p) or read(p))  # type: ignore[func-returns-value]
+    )  # fmt: skip
+    assert s.sync([], runs) == {"created": 0, "reopened": 0}
+    assert len(reads) == 60

@@ -37,7 +37,7 @@ def create_issues_router(
 
     def failed_runs() -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        with app.ledger.tx() as tx:
+        with app.ledger.read() as tx:
             for s in FAILED_RUN_STATUSES:
                 out += [asdict(r) for r in tx.list_runs(s, 500)]
         return out
