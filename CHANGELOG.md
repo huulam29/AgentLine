@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Today, a first page that says what needs you**: approvals, stopped runs and problems on top, then
+  what is in progress, what finished lately, what is planned next, and your pipelines to run.
 - **Edit a pipeline as a list of steps.** The editor opens simple pipelines on a new **Steps** tab:
   a numbered list in plain words, where you add a step between two others, move or remove one.
   A new AI step already reads what the step before it made. The graph is one click away.

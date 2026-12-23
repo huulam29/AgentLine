@@ -2,6 +2,7 @@
 // page keeps its #/ route and its command palette entry; only where its link sits changes.
 
 export type View =
+  | "today"
   | "pipelines"
   | "runs"
   | "approvals"
@@ -27,6 +28,7 @@ export interface NavItem {
 }
 
 export const PRIMARY_NAV: NavItem[] = [
+  { view: "today", title: "Today", href: "#/today" },
   { view: "pipelines", title: "Pipelines", href: "#/pipelines" },
   { view: "runs", title: "Runs", href: "#/runs" },
   { view: "approvals", title: "Approvals", href: "#/approvals", badge: "approvals" },

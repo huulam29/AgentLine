@@ -32,6 +32,7 @@ export function buildCommands(d: CommandDeps): Command[] {
   });
   return [
     { id: "start-run", title: "Start Run…", section: "Run", shortcut: "n", keywords: ["new", "run"], run: () => d.go("/runs/new") },
+    page("today", "Today", "/today", "g t", ["home"]),
     page("pipelines", "Pipelines", "/pipelines", "g p", ["editor"]),
     page("runs", "Runs", "/runs", "g r"),
     page("approvals", "Approvals", "/approvals", "g a", ["gates", "approve"]),

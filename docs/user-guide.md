@@ -12,16 +12,17 @@ without one.
 - [1. Install](#1-install)
 - [2. Connect an AI provider](#2-connect-an-ai-provider)
 - [3. Run the starter pipeline](#3-run-the-starter-pipeline)
-- [4. Approve](#4-approve)
-- [5. Read the result](#5-read-the-result)
-- [6. "Needs setup": what it means and how to fix it](#6-needs-setup-what-it-means-and-how-to-fix-it)
-- [7. Make more pipelines](#7-make-more-pipelines)
-- [8. Read pages, save files, send email](#8-read-pages-save-files-send-email)
-- [9. Run a pipeline on a schedule](#9-run-a-pipeline-on-a-schedule)
-- [10. Problems, Logs and the rest of More](#10-problems-logs-and-the-rest-of-more)
-- [11. Costs and the background AI budget](#11-costs-and-the-background-ai-budget)
-- [12. Get help and send a report](#12-get-help-and-send-a-report)
-- [13. Your data](#13-your-data)
+- [4. See what needs you](#4-see-what-needs-you)
+- [5. Approve](#5-approve)
+- [6. Read the result](#6-read-the-result)
+- [7. "Needs setup": what it means and how to fix it](#7-needs-setup-what-it-means-and-how-to-fix-it)
+- [8. Make more pipelines](#8-make-more-pipelines)
+- [9. Read pages, save files, send email](#9-read-pages-save-files-send-email)
+- [10. Run a pipeline on a schedule](#10-run-a-pipeline-on-a-schedule)
+- [11. Problems, Logs and the rest of More](#11-problems-logs-and-the-rest-of-more)
+- [12. Costs and the background AI budget](#12-costs-and-the-background-ai-budget)
+- [13. Get help and send a report](#13-get-help-and-send-a-report)
+- [14. Your data](#14-your-data)
 
 ## 1. Install
 
@@ -117,7 +118,7 @@ go to **Settings > Models > Add models**.
 
 > Tip: the starter pipeline runs on Agentline's built-in AI tool, which needs an API key
 > (OpenRouter, Anthropic, OpenAI) or a local server. A Claude subscription on its own works for
-> the Chat, but may leave the starter showing **Needs setup**. See section 6.
+> the Chat, but may leave the starter showing **Needs setup**. See section 7.
 
 ## 3. Run the starter pipeline
 
@@ -133,7 +134,17 @@ short summary, and you approve it.
 The app goes to **Runs** and shows the run. Each step shows its status as it goes: the
 summarize step runs, then the run stops at the approval step.
 
-## 4. Approve
+## 4. See what needs you
+
+**Today** is the first page once something has run. From the top:
+
+- what is waiting for you: approvals, runs that stopped with a question, problems to fix;
+- runs in progress, and the ones that finished lately;
+- your pipelines, with a **Run** button for each, and the next scheduled runs.
+
+It keeps itself up to date. Choose a run to open it.
+
+## 5. Approve
 
 A run that reaches an **approval step** waits for you. Nothing after that step happens until
 you decide.
@@ -164,7 +175,7 @@ shows nothing:
 You can also approve from the run itself (**Waiting for your approval** on the run page) or
 from the notification.
 
-## 5. Read the result
+## 6. Read the result
 
 Open **Runs** and pick the run. Runs are named after what they are about; if there are many,
 search for a word from the name, the input or the result. The **...** button on a run renames
@@ -179,7 +190,7 @@ More on the run page:
   removed from it.
 - If a run failed, **Fix with Chat** asks the Chat to find the cause and suggest a fix.
 
-## 6. "Needs setup": what it means and how to fix it
+## 7. "Needs setup": what it means and how to fix it
 
 A pipeline marked **Needs setup** is fine in itself, but this Mac is missing something it needs
 to run, for example:
@@ -218,7 +229,7 @@ When something that starts runs by itself (a schedule or a Jira ticket) hits a p
 needs setup, no run starts. Instead one entry appears under **More > Problems**, and its
 **Fix this** button takes you to the pipeline.
 
-## 7. Make more pipelines
+## 8. Make more pipelines
 
 On **Pipelines**, choose **New pipeline**. Each template card says what it needs: "Works with
 any AI provider", or for example "Needs Claude Code, GitHub and Jira". Pick one, give it a name,
@@ -258,7 +269,7 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
-## 8. Read pages, save files, send email
+## 9. Read pages, save files, send email
 
 **Add a step** in the editor offers three everyday steps besides asking the AI:
 
@@ -278,7 +289,7 @@ into French". The Chat shows the change as a card for you to accept.
 A web page can contain text written to mislead an AI. Before a step that acts on what a page said
 (an email, a comment), keep an approval step.
 
-## 9. Run a pipeline on a schedule
+## 10. Run a pipeline on a schedule
 
 1. On **Pipelines**, choose **Run on a schedule** on the pipeline's card.
 2. Pick how often and at what time. The sentence and the next three dates show what you picked.
@@ -294,9 +305,9 @@ meanwhile don't run later. **Turn off** removes it.
 A pipeline has one way to start by itself: if yours starts from GitHub or Jira, a schedule
 replaces that, and Agentline asks first.
 
-## 10. Problems, Logs and the rest of More
+## 11. Problems, Logs and the rest of More
 
-The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under
+The top bar has **Today**, **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under
 **More**. A number on More means something under it needs you.
 
 | Page | What it is for |
@@ -310,7 +321,7 @@ The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everyth
 
 You can also press ⌘K to jump to any page by name.
 
-## 11. Costs and the background AI budget
+## 12. Costs and the background AI budget
 
 AI providers charge per use (a local server is free). Agentline records what each run cost.
 
@@ -336,7 +347,7 @@ You control both in **Settings > General > Background AI**:
 Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
 against the daily budget.
 
-## 12. Get help and send a report
+## 13. Get help and send a report
 
 - **Ask the Chat.** It knows your pipelines and settings, and it can explain an error or make a
   change for you.
@@ -350,7 +361,7 @@ against the daily budget.
 
 If the app quit unexpectedly, the next time you open it a banner says so, with **View report**.
 
-## 13. Your data
+## 14. Your data
 
 Everything stays on your Mac:
 

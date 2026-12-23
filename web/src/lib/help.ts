@@ -103,6 +103,7 @@ function snippet(text: string, words: string[]): string {
 
 // Which section answers "what is this page?" for each page of the app.
 const FOR_VIEW: Record<string, string> = {
+  today: "see-what-needs-you",
   pipelines: "make-more-pipelines",
   runs: "read-the-result",
   approvals: "approve",
@@ -143,6 +144,7 @@ export function shortcutGroups(mod: string): { title: string; items: Shortcut[] 
     {
       title: "Go to a page (one key, then the other)",
       items: [
+        { keys: ["G", "T"], does: "Today" },
         { keys: ["G", "P"], does: "Pipelines" },
         { keys: ["G", "R"], does: "Runs" },
         { keys: ["G", "A"], does: "Approvals" },

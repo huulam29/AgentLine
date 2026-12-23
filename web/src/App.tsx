@@ -28,6 +28,7 @@ import { setBadge } from "./lib/badge";
 import { PRIMARY_NAV, badgeCount } from "./lib/nav";
 import { MoreMenu } from "./components/MoreMenu";
 import { PipelinesHome } from "./components/Home";
+import { TodayPage } from "./components/TodayPage";
 import { ScheduledPage } from "./components/ScheduledPage";
 import { RunsHome } from "./components/RunsHome";
 import { buildCommands, dialogOpen, isTypingTarget, SequenceKeys } from "./lib/commands";
@@ -43,6 +44,7 @@ import { Toasts } from "./components/Toasts";
 
 // Hash routes: #/pipelines/<name>, #/runs/<id>, #/lessons, #/settings
 type Route =
+  | { view: "today" }
   | { view: "pipelines"; name?: string }
   | { view: "runs"; id?: string }
   | { view: "settings" }
@@ -72,7 +74,8 @@ function parse(hash: string): Route {
   if (view === "app-reports") return { view: "app-reports" };
   if (view === "help") return { view: "help", section: arg };
   if (view === "fix") return { view: "fix", kind: rest[0] ?? "", id: decodeURIComponent(rest.slice(1).join("/")) };
-  return { view: "pipelines", name: arg };
+  if (view === "pipelines") return { view: "pipelines", name: arg };
+  return { view: "today" };
 }
 
 function useRoute(): Route {
@@ -87,6 +90,7 @@ function useRoute(): Route {
 
 const ROUTE_PANELS: Record<Route["view"], PanelName[]> = {
   fix: [],
+  today: [],
   costs: [],
   insights: [],
   approvals: [],
@@ -187,7 +191,7 @@ function Studio() {
     return () => window.removeEventListener(REFRESH_EVENT, on);
   }, []);
   useEffect(() => {
-    if (route.view !== "pipelines") return;
+    if (route.view !== "pipelines" && route.view !== "today") return;
     api
       .pipelines()
       .then((r) => {
@@ -297,6 +301,9 @@ function Studio() {
     return () => window.removeEventListener("keydown", on);
   }, [route.view]);
 
+  const home = (
+    <PipelinesHome pipelines={pipelines} loaded={pipelinesLoaded} onChanged={() => setPipelinesVersion((v) => v + 1)} />
+  );
   return (
     <div className="app">
       <header className="top">
@@ -345,7 +352,11 @@ function Studio() {
       {shortcuts && <Shortcuts mod={isMac ? "⌘" : "Ctrl"} onClose={() => setShortcuts(false)} />}
       <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
       <main className="main">
-        {route.view === "settings" ? (
+        {route.view === "today" ? (
+          <section className="content">
+            <TodayPage pipelines={pipelines} loaded={pipelinesLoaded} problems={counts.problems} fallback={home} />
+          </section>
+        ) : route.view === "settings" ? (
           <section className="content">
             <Settings onChanged={() => setTypesVersion((v) => v + 1)} />
           </section>
@@ -389,11 +400,7 @@ function Studio() {
           <p className="muted pad">Preparing the fix request…</p>
         ) : route.view === "pipelines" && !route.name ? (
           <section className="content">
-            <PipelinesHome
-              pipelines={pipelines}
-              loaded={pipelinesLoaded}
-              onChanged={() => setPipelinesVersion((v) => v + 1)}
-            />
+            {home}
           </section>
         ) : route.view === "pipelines" ? (
           <>

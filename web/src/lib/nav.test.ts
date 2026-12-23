@@ -3,8 +3,8 @@ import { buildCommands } from "./commands";
 import { MORE_NAV, PRIMARY_NAV, badgeCount, inMore, menuCount, moreCount } from "./nav";
 
 describe("navigation for 1.0", () => {
-  it("shows four pages in the top bar", () => {
-    expect(PRIMARY_NAV.map((i) => i.title)).toEqual(["Pipelines", "Runs", "Approvals", "Settings"]);
+  it("shows five pages in the top bar", () => {
+    expect(PRIMARY_NAV.map((i) => i.title)).toEqual(["Today", "Pipelines", "Runs", "Approvals", "Settings"]);
   });
   it("keeps every other page under More, each with a route and a sentence", () => {
     expect(MORE_NAV.map((i) => i.view).sort()).toEqual(["app-reports", "costs", "help", "insights", "lessons", "logs", "problems", "scheduled"]);
@@ -17,7 +17,7 @@ describe("navigation for 1.0", () => {
   });
   it("badges approvals in the bar and problems on More", () => {
     const counts = { approvals: 2, problems: 3 };
-    expect(badgeCount(PRIMARY_NAV[2], counts)).toBe(2);
+    expect(badgeCount(PRIMARY_NAV[3], counts)).toBe(2);
     expect(badgeCount(PRIMARY_NAV[0], counts)).toBe(0);
     expect(moreCount(counts)).toBe(3);
     expect(menuCount(counts)).toBe(5); // the narrow-window Menu holds every page
