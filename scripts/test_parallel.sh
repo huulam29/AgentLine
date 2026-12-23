@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fast Python suite in seven parts at the same time (the tests mostly wait, so this takes about
+# The fast Python suite in nine parts at the same time (the tests mostly wait, so this takes about
 # a third of the time of `uv run pytest -m "not slow"`). Same tests, same marks; extra arguments
 # go to every pytest. Exit code 1 if any part fails.
 set -uo pipefail
@@ -17,15 +17,19 @@ for p in tests/*/ tests/test_*.py; do
   [[ $skip ]] || rest+=("$p")
 done
 
-ai=(tests/ai/test_*.py)
-ai1=() ai2=() ai3=()
-for i in "${!ai[@]}"; do
-  case $((i % 3)) in
-    0) ai1+=("${ai[i]}") ;;
-    1) ai2+=("${ai[i]}") ;;
-    2) ai3+=("${ai[i]}") ;;
-  esac
-done
+# split PREFIX N FILES...: PREFIX1 .. PREFIXN, every Nth file each
+split() {
+  local prefix=$1 n=$2 i=0 f
+  shift 2
+  for f in "$@"; do
+    eval "$prefix$((i % n + 1))+=(\"\$f\")"
+    i=$((i + 1))
+  done
+}
+ai1=() ai2=() ai3=() api1=() api2=() rest1=() rest2=()
+split ai 3 tests/ai/test_*.py
+split api 2 tests/api/test_*.py
+split rest 2 "${rest[@]}"
 
 run() {
   local name=$1
@@ -37,13 +41,15 @@ run ai-1 "${ai1[@]}" "$@" &
 run ai-2 "${ai2[@]}" "$@" &
 run ai-3 "${ai3[@]}" "$@" &
 run pipeline tests/pipeline tests/runners tests/ledger "$@" &
-run api tests/api "$@" &
+run api-1 "${api1[@]}" "$@" &
+run api-2 "${api2[@]}" "$@" &
 run cli tests/cli tests/core "$@" &
-run rest "${rest[@]}" "$@" &
+run rest-1 "${rest1[@]}" "$@" &
+run rest-2 "${rest2[@]}" "$@" &
 wait
 
 code=0
-for name in ai-1 ai-2 ai-3 pipeline api cli rest; do
+for name in ai-1 ai-2 ai-3 pipeline api-1 api-2 cli rest-1 rest-2; do
   if [[ $(cat "$out/$name.code") == 0 ]]; then
     echo "$name: $(tail -1 "$out/$name")"
   else
