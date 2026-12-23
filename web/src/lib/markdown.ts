@@ -188,7 +188,8 @@ export function listTree(b: Extract<Block, { t: "list" }>): ListTree {
   return root;
 }
 
-const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+/** One cell of the line under a table's head. */
+const MARK = /^:?-+:?$/;
 
 /** A table line's cells. `\\|` is a pipe inside a cell. */
 export function splitRow(line: string): string[] {
@@ -216,9 +217,10 @@ function cellInline(cell: string): Inline[] {
 
 /** The header of a table when `line` and the divider under it make one. */
 function tableHead(line: string, under: string | undefined): { cells: string[]; align: Align[] } | null {
-  if (!under || !under.includes("|") || !DIVIDER.test(under)) return null;
-  const cells = splitRow(line);
+  if (!under?.includes("|")) return null;
   const marks = splitRow(under);
+  if (!marks.length || !marks.every((m) => MARK.test(m))) return null;
+  const cells = splitRow(line);
   if (cells.length !== marks.length) return null;
   const align = marks.map((m): Align => (/^:-+:$/.test(m) ? "center" : /-:$/.test(m) ? "right" : null));
   return { cells, align };

@@ -143,10 +143,11 @@ files on the box. Their text appears in the box, so you can check it and remove 
 shouldn't see. Below the box you see each file's name and how many words were read. Several
 files go in one after the other, each under its name.
 
-- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), text, Markdown, CSV, JSON, web pages
+- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), PDF, text, Markdown, CSV, JSON, web pages
   (`.html`) and saved emails (`.eml`), up to 10 MB each.
-- It can't read PDF, pictures or older Office files (`.doc`, `.xls`). For a PDF, open it, copy
-  the text and paste it in the box.
+- It can't read pictures or older Office files (`.doc`, `.xls`). A scanned PDF is made of pictures
+  too: if you can't select its text, type or paste what you need. Check tables from a PDF, since
+  their columns can run together.
 - The file is read on your own computer (or your server) and isn't stored. The text in the box
   is saved with the run and goes to your AI provider, like text you type.
 
@@ -359,7 +360,7 @@ step.
 
 **Add a step** in the editor offers three everyday steps besides asking the AI:
 
-- **Read a web page** gets the text of a public page or news feed (RSS) for the next step. Put one
+- **Read a web page** gets the text of a public page, PDF or news feed (RSS) for the next step. Put one
   address per line to read several. Pages that need a sign-in, or that build their text with
   JavaScript, can't be read this way.
 - **Save a file** keeps a result on this computer. The name's ending picks the kind: `.md` or

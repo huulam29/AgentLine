@@ -6,8 +6,8 @@ name's ending and the bytes. Files are untrusted: everything stays in memory (no
 opened), unpacking a .docx / .xlsx is bounded (`MAX_UNPACKED`, `MAX_ENTRIES`), and XML with a
 DTD is refused, so there are no entities to expand.
 
-Tables (Word, Excel, HTML) come out as `a | b | c` lines. PDFs are refused on purpose: getting
-their text right needs a real PDF library, and scrambled text is worse than a clear sentence.
+Tables (Word, Excel, HTML) come out as `a | b | c` lines. PDFs are read by `pdftext` in a process
+of their own (the `server` extra; without it, a sentence says what to do instead).
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ from email.message import EmailMessage
 from html.parser import HTMLParser
 from xml.parsers import expat
 
+from agentline import pdftext
+
 MAX_BYTES = 10 * 1024 * 1024
 MAX_CHARS = 200_000
 MAX_UNPACKED = 40 * 1024 * 1024  # all parts read from one .docx / .xlsx
@@ -32,11 +34,10 @@ MAX_SHEETS = 5
 MAX_ROWS = 2_000
 MAX_COLS = 50
 
-KINDS = ("txt", "md", "csv", "tsv", "json", "html", "htm", "docx", "xlsx", "eml")
+KINDS = ("txt", "md", "csv", "tsv", "json", "html", "htm", "docx", "xlsx", "eml", "pdf")
 
 _COPY = "Open it, copy the text and paste it in the box"
 _NOT_YET = {
-    "pdf": f"PDF files can't be read here yet. {_COPY}, or save it as a Word or text file.",
     "doc": "This is an old Word file (.doc). Open it, save it as .docx and add that one.",
     "xls": "This is an old Excel file (.xls). Open it, save it as .xlsx and add that one.",
     "pages": "Pages files can't be read here."
@@ -98,6 +99,13 @@ def read_file(name: str, data: bytes) -> FileText:
         text = _docx(data, notes)
     elif kind == "xlsx":
         text = _xlsx(data, notes)
+    elif kind == "pdf":
+        try:
+            pdf = pdftext.read_pdf(data)
+        except pdftext.PdfProblem as e:
+            raise FileProblem(str(e)) from None
+        text = pdf.text
+        notes += [pdf.note] if pdf.note else []
     elif kind == "eml":
         text = _eml(data, notes)
     elif kind in ("html", "htm"):
@@ -107,7 +115,7 @@ def read_file(name: str, data: bytes) -> FileText:
     else:
         raise FileProblem(
             "This kind of file can't be read here. Use a text, Word (.docx), Excel (.xlsx),"
-            " CSV, web page or email file, or paste the text in the box."
+            " PDF, CSV, web page or email file, or paste the text in the box."
         )
     text = _tidy(text)
     if not text:

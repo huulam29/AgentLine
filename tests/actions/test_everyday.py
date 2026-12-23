@@ -20,6 +20,7 @@ from agentline.integrations import webpage
 from agentline.integrations.email import MailAccount, MailError
 from agentline.pipeline import parse_spec, validate_spec
 from agentline.preflight import _integration_issues
+from tests.test_pdftext import pdf
 
 from .conftest import Harness
 
@@ -58,6 +59,10 @@ class Site(BaseHTTPRequestHandler):
             code = 503
         elif self.path == "/photo":
             kind, body = "image/png", b"\x89PNG"
+        elif self.path == "/the%20offer.pdf":
+            kind, body = "application/pdf", pdf(["We can deliver on Friday."])
+        elif self.path == "/scan.pdf":
+            kind, body = "application/pdf", pdf([""])
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.end_headers()
@@ -100,6 +105,13 @@ def test_reads_a_feed(site: str) -> None:
         "title": "One", "link": "https://x.test/1", "date": "Mon", "text": "First story",
     }  # fmt: skip
     assert "## Two" in got["text"]
+
+
+def test_reads_a_pdf(site: str) -> None:
+    got = webpage.read_page(f"{site}/the%20offer.pdf", allow_local=True)
+    assert got["title"] == "the offer.pdf" and got["text"] == "We can deliver on Friday."
+    with pytest.raises(webpage.PageError, match="can't be read as text"):
+        webpage.read_page(f"{site}/scan.pdf", allow_local=True)
 
 
 def test_a_feed_with_entities_is_not_expanded() -> None:
