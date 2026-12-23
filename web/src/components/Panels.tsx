@@ -28,6 +28,8 @@ import {
 import { AnswerFields } from "./AnswerFields";
 import { Instructions } from "./Instructions";
 import { TryStepDialog, type TryStepProps } from "./TryStep";
+import { ActionOptions, ActionPicker } from "./ActionOptions";
+import { withForAction } from "../lib/actions";
 import { outName, valuesFor, withInput, type ValueGroup } from "../lib/values";
 
 function FieldEditor({
@@ -111,12 +113,13 @@ export function NodePanel({
   const [id, setId] = useState(node.id);
   useEffect(() => setId(node.id), [node.id]);
   const [trying, setTrying] = useState(false);
-  const values = valuesFor(model, node.id);
+  const values = valuesFor(model, node.id, types.action_info);
   const schema = types.types[node.type ?? ""];
   const custom = new Set(CUSTOM_FIELDS[node.type ?? ""] ?? []);
   const allSpecs = schema?.fields ?? [];
   const specs = allSpecs.filter((s) => !custom.has(s.name));
-  const shown = specs.filter((s) => s.required || node.fields[s.name] !== undefined);
+  const hasForm = node.type === "action" && !!types.action_info?.[String(node.fields.uses ?? "")]?.params;
+  const shown = specs.filter((s) => s.required || node.fields[s.name] !== undefined || (hasForm && s.name === "with"));
   const addable = specs.filter((s) => !shown.includes(s));
   const known = new Set(["type", ...allSpecs.map((s) => s.name)]);
   const unknown = Object.keys(node.fields).filter((k) => !known.has(k));
@@ -125,6 +128,14 @@ export function NodePanel({
     if (v === undefined) delete next[name];
     else next[name] = v;
     onFields(uses ? withInput(next, uses) : next);
+  };
+  const params = (node.type === "action" && types.action_info?.[String(node.fields.uses ?? "")]?.params) || null;
+  const pickAction = (uses: string) => {
+    const reads = Array.isArray(node.fields.in) ? node.fields.in[0] : undefined;
+    const options = withForAction(types.action_info, String(node.fields.uses ?? ""), uses, node.fields.with, typeof reads === "string" ? reads : undefined);
+    const next: Record<string, unknown> = { ...node.fields, uses, with: options };
+    if (!options) delete next.with;
+    onFields(next);
   };
   const advancedSet = (sp: FieldSpec) => isAdvancedField(sp.name, sp.required);
   const basic = shown.filter((sp) => !advancedSet(sp));
@@ -146,14 +157,14 @@ export function NodePanel({
   const fieldRow = (sp: FieldSpec) => {
     const w = fieldWord(sp.name, node.type ?? undefined);
     // these two have their own controls, so the file format's hint would mislead
-    const help = sp.name === "prompt" || sp.name === "output_schema" ? w.help : (sp.help ?? w.help);
+    const help = params && (sp.name === "with" || sp.name === "uses") ? undefined : sp.name === "prompt" || sp.name === "output_schema" ? w.help : (sp.help ?? w.help);
     return (
       <div className="field" role="group" aria-label={w.label} key={sp.name}>
         <span className="field-name">
           {w.label}
           {sp.required && <span className="req">*</span>}
           {advancedSet(sp) && <code className="field-key">{sp.name}</code>}
-          {!sp.required && (
+          {!sp.required && !(params && sp.name === "with") && (
             <button
               type="button"
               className="link"
@@ -167,7 +178,13 @@ export function NodePanel({
             </button>
           )}
         </span>
+        {node.type === "action" && sp.name === "uses" ? (
+          <ActionPicker value={node.fields.uses} types={types} onPick={pickAction} />
+        ) : params && sp.name === "with" ? (
+          <ActionOptions params={params} value={node.fields.with} values={values} onChange={(v, uses) => set("with", v, uses)} />
+        ) : (
         <FieldEditor spec={sp} value={node.fields[sp.name]} types={types} stepId={node.id} values={values} onChange={(v, uses) => set(sp.name, v, uses)} />
+        )}
         {sp.name === "prompt" && node.type === "agent" && (
           <button type="button" className="try-open" onClick={() => setTrying(true)}>
             Try this step

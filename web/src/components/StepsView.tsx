@@ -9,10 +9,13 @@ import type { AiSummary, Issue, Model } from "../types";
 import { Icon, type IconName } from "./Icon";
 import "../styles/steps.css";
 
-const NEW_STEPS: { type: NewStep; icon: IconName; title: string; help: string }[] = [
+const NEW_STEPS: { type: NewStep; uses?: string; icon: IconName; title: string; help: string }[] = [
   { type: "agent", icon: "agent", title: "Ask AI to do something", help: "Write, summarize, check or sort what came before" },
   { type: "gate", icon: "gate", title: "Wait for approval", help: "Nothing after it happens until a person says yes" },
-  { type: "action", icon: "action", title: "Do something in another app", help: "Post to GitHub or Jira, send a chat message, run a command" },
+  { type: "action", uses: "web.read", icon: "action", title: "Read a web page", help: "Get the text of a page or news feed for the next step" },
+  { type: "action", uses: "file.save", icon: "action", title: "Save a file", help: "Keep a result as a document or table on this computer" },
+  { type: "action", uses: "email.send", icon: "action", title: "Send an email", help: "From your own mail account" },
+  { type: "action", icon: "action", title: "Something else", help: "Send a chat message, use Jira or GitHub, run a command" },
 ];
 
 export function StepsView({
@@ -35,7 +38,7 @@ export function StepsView({
   /** the YAML tab has unsaved edits */
   disabled: boolean;
   onSelect: (id: string) => void;
-  onInsert: (type: NewStep, after: string | null) => void;
+  onInsert: (type: NewStep, after: string | null, uses?: string) => void;
   onRemove: (id: string) => void;
   onChange: (m: Model) => void;
   onPipeline: () => void;
@@ -43,7 +46,7 @@ export function StepsView({
 }) {
   const steps = stepList(model);
   const slot = (after: string | null) =>
-    !disabled && canInsertAfter(model, after) ? <InsertHere onPick={(t) => onInsert(t, after)} last={after === steps.at(-1)?.id || !steps.length} /> : <span className="step-gap" />;
+    !disabled && canInsertAfter(model, after) ? <InsertHere onPick={(t, uses) => onInsert(t, after, uses)} last={after === steps.at(-1)?.id || !steps.length} /> : <span className="step-gap" />;
   return (
     <div className="steps-view" aria-label="pipeline steps">
       <div className="steps-inner">
@@ -132,7 +135,7 @@ function Tool({ label, icon, flip, why, onClick }: { label: string; icon: IconNa
   );
 }
 
-function InsertHere({ onPick, last }: { onPick: (t: NewStep) => void; last: boolean }) {
+function InsertHere({ onPick, last }: { onPick: (t: NewStep, uses?: string) => void; last: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
@@ -166,12 +169,12 @@ function InsertHere({ onPick, last }: { onPick: (t: NewStep) => void; last: bool
         <div className="step-kinds" role="group" aria-label="What should the new step do?">
           {NEW_STEPS.map((k, i) => (
             <button
-              key={k.type}
+              key={k.uses ?? k.type}
               ref={i === 0 ? first : undefined}
               type="button"
               onClick={() => {
                 setOpen(false);
-                onPick(k.type);
+                onPick(k.type, k.uses);
               }}
             >
               <Icon name={k.icon} />

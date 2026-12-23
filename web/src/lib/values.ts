@@ -1,6 +1,6 @@
 // What a step's instructions can use (spec 018): the run's input and what earlier steps made, as
 // `{{step.field}}` values a person picks from a list instead of typing.
-import type { Model, ModelNode } from "../types";
+import type { ActionInfo, Model, ModelNode } from "../types";
 import { layout } from "./layout";
 import { startInput } from "./start";
 import { fieldLabel } from "./words";
@@ -53,13 +53,14 @@ function before(model: Model, id: string): string[] {
 }
 
 /** The values step `id` can use, grouped by where they come from; the nearest step first. */
-export function valuesFor(model: Model, id: string): ValueGroup[] {
+export function valuesFor(model: Model, id: string, infos?: Record<string, ActionInfo>): ValueGroup[] {
   const groups: ValueGroup[] = [];
   for (const src of before(model, id).reverse()) {
     const n = model.nodes.find((x) => x.id === src)!;
     if (n.type === "gate" || n.type === "wait" || n.type === "router") continue;
     const name = outName(n);
-    const fields = n.fields.for_each ? [] : schemaFields(n.fields.output_schema);
+    const gives = n.type === "action" ? (infos?.[str(n.fields.uses)]?.gives ?? []) : schemaFields(n.fields.output_schema);
+    const fields = n.fields.for_each ? [] : gives;
     groups.push({
       title: fieldLabel(src),
       items: fields.length

@@ -12,7 +12,7 @@ interface FieldWord {
 const FIELDS: Record<string, FieldWord> = {
   prompt: { label: "Instructions", help: "What the AI should do with what it gets." },
   description: { label: "Description", help: "One line on what this step does; the graph shows it." },
-  uses: { label: "Action", help: "What this step does: post to GitHub, run a command, and so on." },
+  uses: { label: "Action", help: "What this step does: read a page, save a file, send an email, run a command." },
   with: { label: "Options", help: "The action's settings." },
   for: { label: "Waits for", help: "The event this step waits for." },
   approvers: { label: "Who can approve", help: "People allowed to decide. Empty: anyone signed in." },
@@ -89,6 +89,9 @@ const ACTION_WORDS: Record<string, string> = {
   "jira.transition": "Moves the Jira issue",
   "env.deploy": "Deploys",
   "env.test": "Runs the tests",
+  "web.read": "Reads a web page",
+  "file.save": "Saves a file",
+  "email.send": "Sends an email",
   "chat.send": "Sends a chat message",
   "chat.ask": "Asks in a chat app",
 };

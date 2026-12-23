@@ -436,8 +436,8 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                   setSelection({ kind: "node", id });
                   panels.set("inspector", false);
                 }}
-                onInsert={(type, after) => {
-                  const r = insertStep(model, type, after);
+                onInsert={(type, after, uses) => {
+                  const r = insertStep(model, type, after, uses, types?.action_info);
                   edit(r.model);
                   setSelection({ kind: "node", id: r.id });
                   panels.set("inspector", false);

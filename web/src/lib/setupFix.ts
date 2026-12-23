@@ -21,7 +21,7 @@ export function fieldProblems(fields: SetupField[], values: Record<string, strin
     const v = (values[f.name] ?? "").trim();
     if (!v) continue;
     if (looksLikeAddress(f) && !/^https?:\/\/\S+$/.test(v)) out[f.name] = `Start the address with https://, like ${f.placeholder ?? "https://example.com"}.`;
-    else if (/EMAIL$/.test(f.name) && !/^\S+@\S+\.\S+$/.test(v)) out[f.name] = "Enter the whole email address, like you@example.com.";
+    else if (/EMAIL$|^SMTP_USER$/.test(f.name) && !/^\S+@\S+\.\S+$/.test(v)) out[f.name] = "Enter the whole email address, like you@example.com.";
   }
   return out;
 }

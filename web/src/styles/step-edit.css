@@ -115,3 +115,11 @@
 .kept .link {
   padding: 0;
 }
+.action-options,
+.action-option {
+  display: grid;
+  gap: var(--space-1-5);
+}
+.action-options {
+  gap: var(--space-4);
+}

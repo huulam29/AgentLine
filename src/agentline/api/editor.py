@@ -35,6 +35,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from agentline import history, restart, steptext
+from agentline.actions.catalog import describe as action_info
 from agentline.agents import summary as ai_summary
 from agentline.config import Config
 from agentline.errors import ValidationError
@@ -170,6 +171,7 @@ def node_types(registry: Registry, config: Config | None = None) -> dict[str, An
         "types": types,
         "runners": sorted(registry.runners),
         "actions": sorted(registry.actions),
+        "action_info": action_info(sorted(registry.actions)),
         "deploy_class_actions": sorted(
             n for n, a in registry.actions.items() if getattr(a, "deploy_class", False)
         ),

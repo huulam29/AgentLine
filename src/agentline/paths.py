@@ -26,6 +26,7 @@ in the data folder has a name here; `LAYOUT` lists it for people and for `agentl
     skills/                       fetched skill sources
     state/                        jira_poll.json, harnesses-v44.done
     mirrors/, worktrees/, probes/ git mirrors, run checkouts, probe clones (rebuildable)
+    files/                        what pipelines save with file.save (not backed up)
     restore-pending/              a backup staged by the GUI, restored at the next engine start
     restore-result.json           how the last staged restore went (shown once in the GUI)
 """
@@ -66,12 +67,14 @@ MIRRORS = "mirrors"
 WORKTREES = "worktrees"
 PROBES = "probes"
 PIPELINES = "pipelines"
+FILES = "files"
 
 # What is in the data folder, and whether a backup takes it. Rebuildable or per-process
 # entries (git mirrors, checkouts, locks, the run marker) are left out of backups.
 LAYOUT: dict[str, tuple[str, bool]] = {
     LEDGER: ("SQLite ledger (copied with the sqlite backup API)", True),
     CONFIG: ("settings, when kept in the data folder (Mac app, `serve` by default)", True),
+    FILES: ("files that pipelines saved (file.save without a folder)", False),
     PIPELINES: ("pipelines, when kept in the data folder (`serve` by default)", True),
     SECRETS: ("API keys and tokens (only with --include-secrets)", False),
     PEOPLE: ("named people and token hashes", True),
@@ -225,6 +228,10 @@ def mirrors_dir() -> Path:
 
 def worktrees_dir() -> Path:
     return home() / WORKTREES
+
+
+def files_dir() -> Path:
+    return home() / FILES
 
 
 def probes_dir() -> Path:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Model, ModelEdge, ModelNode } from "../types";
+import type { ActionInfo, Model, ModelEdge, ModelNode } from "../types";
 import { canInsertAfter, insertStep, isChain, moveProblem, moveStep, removeStep, stepList } from "./steps";
 
 const node = (id: string, type: string, fields: Record<string, unknown> = {}): ModelNode => ({ id, type, fields: { type, ...fields } });
@@ -16,6 +16,32 @@ const line = () =>
     { start: { input: "text" } },
   );
 const path = (m: Model) => m.edges.map((e) => `${e.src}>${e.dst}`).sort();
+
+describe("everyday actions", () => {
+  const infos: Record<string, ActionInfo> = {
+    "web.read": { title: "Read a web page", group: "Everyday", gives: ["title", "text"], params: [] },
+    "file.save": {
+      title: "Save a file",
+      group: "Everyday",
+      params: [{ name: "content", label: "What to save", kind: "long", required: true, takes: "result" }],
+    },
+  };
+  it("saves what the step before the approval made", () => {
+    const { model: m, id } = insertStep(line(), "action", "approve", "file.save", infos);
+    expect(id).toBe("save_file");
+    const saved = m.nodes.find((n) => n.id === id)!;
+    expect(saved.fields).toEqual({ type: "action", uses: "file.save", with: { content: "{{summary}}" }, in: ["summary"] });
+    // a step after it reads the summary too: a saved file has nothing to say
+    const next = insertStep(m, "agent", id, "", infos).model.nodes.at(-1)!;
+    expect(next.fields.in).toEqual(["summary"]);
+  });
+  it("reads a page's text, not all that is known about it", () => {
+    const read = insertStep(model([], []), "action", null, "web.read", infos).model;
+    const next = insertStep(read, "agent", "read_page", "", infos).model.nodes.at(-1)!;
+    expect(next.fields.prompt).toContain("{{read_page.text}}");
+    expect(next.fields.in).toEqual(["read_page"]);
+  });
+});
 
 describe("stepList", () => {
   it("numbers a simple line and says nothing about the way on", () => {

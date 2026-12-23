@@ -16,7 +16,14 @@ from agentline.errors import NeedsReview, PermanentError, RateLimited, Validatio
 from agentline.graph import DEFAULT_WHEN, EdgeDef, Graph, Handler, NodeDef
 from agentline.pipeline import schema as jsonschema
 from agentline.pipeline.spec import DefaultsSpec, NodeSpec, PipelineSpec
-from agentline.pipeline.template import MISSING, TemplateError, lookup, render, render_value
+from agentline.pipeline.template import (
+    MISSING,
+    TemplateError,
+    lookup,
+    render,
+    render_value,
+    whole_value,
+)
 from agentline.registry import (
     ActionCall,
     EffectPolicy,
@@ -440,6 +447,9 @@ def action_handler(
     async def one(ctx: StepContext, inputs: dict[str, Any], context: dict[str, Any]) -> Any:
         action = registry.get_action(n.uses or "")
         params = _render_value(n.params, context)
+        for name in getattr(action, "value_params", ()):
+            if (value := whole_value(n.params.get(name), context)) is not MISSING:
+                params[name] = value
         key = _render(n.effect.key, context) if n.effect.key else None
         call = ActionCall(
             params=params,

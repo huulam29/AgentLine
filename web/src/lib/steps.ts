@@ -1,6 +1,7 @@
 // The editor's Steps tab (spec 017): a pipeline as a numbered list in plain words, and the edits
 // that keep it a working line of steps. Pure functions on the same Model as the graph.
-import type { Model, ModelNode, NodeType } from "../types";
+import type { ActionInfo, Model, ModelNode, NodeType } from "../types";
+import { withForAction } from "./actions";
 import { addNode, clone, removeNode, setFields } from "./graph";
 import { nodeLine, withoutTemplates } from "./fieldWords";
 import { routerMode } from "./ai";
@@ -99,11 +100,14 @@ export type NewStep = Extract<NodeType, "agent" | "gate" | "action">;
 
 const BASE_ID: Record<NewStep, string> = { agent: "new_step", gate: "approval", action: "action" };
 
+const ACTION_ID: Record<string, string> = { "web.read": "read_page", "file.save": "save_file", "email.send": "send_email" };
+
 /** Put a new step after `after` (null: first), wired to read what the step before it made. */
-export function insertStep(model: Model, type: NewStep, after: string | null): { model: Model; id: string } {
+export function insertStep(model: Model, type: NewStep, after: string | null, uses = "", infos?: Record<string, ActionInfo>): { model: Model; id: string } {
   const taken = new Set(model.nodes.map((n) => n.id));
-  let id = BASE_ID[type];
-  for (let i = 2; taken.has(id); i++) id = `${BASE_ID[type]}_${i}`;
+  const base = ACTION_ID[uses] ?? BASE_ID[type];
+  let id = base;
+  for (let i = 2; taken.has(id); i++) id = `${base}_${i}`;
   const first = reading(model).ids[0];
   const prev = after === null ? undefined : model.nodes.find((n) => n.id === after);
   let m = addNode(model, type, id);
@@ -113,23 +117,34 @@ export function insertStep(model: Model, type: NewStep, after: string | null): {
     delete out.chain_index;
   } else if (after === null && first) m.edges.push({ src: id, dst: first });
   if (after !== null) m.edges.push({ src: after, dst: id });
-  const from = prev && outName(readable(model, prev));
+  const source = prev && readable(model, prev);
+  const from = source && outName(source);
   const takesText = !prev && startInput(model) === "text";
-  const shown = from ? `{{${from}}}` : takesText ? "{{payload.text}}" : "";
+  // a page's text, not everything known about the page
+  const main = source?.type === "action" && infos?.[String(source.fields.uses)]?.gives?.includes("text") ? `${from}.text` : from;
+  const reads = main ?? (takesText ? "payload.text" : undefined);
+  const shown = reads ? `{{${reads}}}` : "";
   const fields: Record<string, unknown> = { type };
   if (type === "agent") fields.prompt = `Say here what the AI should do${shown ? ` with this:\n\n${shown}` : "."}`;
   else if (type === "gate") fields.prompt = "Is this OK to go on?";
-  else fields.uses = "";
+  else {
+    fields.uses = uses;
+    const options = withForAction(infos, "", uses, undefined, reads);
+    if (options) fields.with = options;
+  }
   if (from) fields.in = [from];
   m = setFields(m, id, fields);
   if (after === null && m.start?.node === first) m.start = { ...m.start, node: id };
   return { model: m, id };
 }
 
+const ONLY_ACTS = new Set(["file.save", "email.send", "chat.send"]);
+const saysLittle = (n: ModelNode) => n.type === "gate" || n.type === "wait" || (n.type === "action" && ONLY_ACTS.has(String(n.fields.uses)));
+
 /** The step whose output is worth reading: an approval only says yes, so look before it. */
 function readable(model: Model, node: ModelNode): ModelNode {
   let at = node;
-  for (let i = 0; i < model.nodes.length && (at.type === "gate" || at.type === "wait"); i++) {
+  for (let i = 0; i < model.nodes.length && saysLittle(at); i++) {
     const into = model.edges.filter((e) => e.dst === at.id && e.max_loops == null);
     const before = into.length === 1 ? model.nodes.find((n) => n.id === into[0].src) : undefined;
     if (!before) break;

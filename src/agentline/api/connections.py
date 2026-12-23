@@ -1,4 +1,4 @@
-"""POST /connections/{jira|github}/test  {values?: {NAME: value}}: does this connection work?
+"""POST /connections/{jira|github|email}/test  {values?: {NAME: value}}: does this connection work?
 (agentline.connections; typed values are used for the test only, never saved)."""
 
 from __future__ import annotations

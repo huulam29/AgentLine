@@ -144,10 +144,36 @@ export interface FieldSpec {
   min?: number;
 }
 
+/** One option of an action, as a form field (src/agentline/actions/catalog.py). */
+export interface ActionParam {
+  name: string;
+  label: string;
+  kind: "text" | "long" | "choice";
+  required: boolean;
+  help?: string;
+  placeholder?: string;
+  /** starts with the output of the step before */
+  takes?: "result";
+  /** no values from earlier steps */
+  plain?: boolean;
+  options?: [string, string][];
+}
+
+export interface ActionInfo {
+  title: string;
+  group: string;
+  help?: string;
+  gives?: string[];
+  /** null: shown as names and values */
+  params: ActionParam[] | null;
+}
+
 export interface NodeTypes {
   types: Record<string, { required: string[]; fields: FieldSpec[] }>;
   runners: string[];
   actions: string[];
+  /** what each action is called and asks for (absent from older engines) */
+  action_info?: Record<string, ActionInfo>;
   deploy_class_actions: string[];
   waiters: string[];
   workspaces: string[];

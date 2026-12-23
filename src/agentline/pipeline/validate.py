@@ -468,6 +468,10 @@ class _Validator:
                     n.line,
                     "use halt (default) or retry",
                 )
+            # what an action can already tell is wrong from the options as written
+            check = getattr(reg.actions.get(n.uses), "check_params", None)
+            for name, message in check(n.params) if check else ():
+                self.add(f"{p}.with.{name}", message, n.line)
         if n.type == "wait" and n.wait_for and n.wait_for not in reg.waiters:
             self.add(
                 f"{p}.for",

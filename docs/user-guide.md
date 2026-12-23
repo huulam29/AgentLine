@@ -254,6 +254,26 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
+### Read pages, save files, send email
+
+**Add a step** in the editor offers three everyday steps besides asking the AI:
+
+- **Read a web page** gets the text of a public page or news feed (RSS) for the next step. Put one
+  address per line to read several. Pages that need a sign-in, or that build their text with
+  JavaScript, can't be read this way.
+- **Save a file** keeps a result on this computer. The name's ending picks the kind: `.md` or
+  `.txt` for a document, `.csv` for a table that opens in Excel or Numbers. With no folder, files go
+  to the `files` folder in Agentline's data folder. A file that's already there is kept: the new one
+  gets `-2` in its name, unless you choose otherwise.
+- **Send an email** sends from your own account. The first time, **Needs setup** asks for your
+  address and an *app password*, which your mail provider gives you in its security settings (it
+  isn't the password you sign in with). Put a **Wait for approval** step before it to read every
+  email before it goes out. If Agentline is stopped at the very moment it sends, it asks you
+  instead of risking a second copy.
+
+A web page can contain text written to mislead an AI. Before a step that acts on what a page said
+(an email, a comment), keep an approval step.
+
 ## 8. Problems, Logs and the rest of More
 
 The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under

@@ -16,6 +16,12 @@ All notable changes to agentline are listed here. The format follows
   "Summarize: Key points" instead of typing `{{summary.key_points}}`.
 - **Try one step.** **Try this step** runs a single AI step on the values of an earlier run (or
   your own) and shows the answer beside its instructions, before you save anything.
+- **Everyday steps: Read a web page, Save a file, Send an email.** Add them from **Add a step**.
+  Pages and news feeds become text for the next step; results are saved as documents or as a
+  table that opens in Excel; email goes out from your own account (Gmail, iCloud, Yahoo and
+  others need only your address and an app password).
+- **Actions as forms.** An action step asks for "To", "Subject" and "Message" instead of names and
+  values.
 - **Output fields as a list**: a name, a kind and what goes there. JSON is still one click away.
 - **History includes a step's instructions**, and restoring a version brings them back too.
 - **Run from the editor.** A **Run** button starts the pipeline you're looking at.

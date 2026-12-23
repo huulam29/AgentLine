@@ -22,6 +22,7 @@ export function Instructions({
   rows = 8,
   label = "Instructions",
   placeholder = "Say what the AI should do, in your own words.",
+  plain = false,
 }: {
   value: unknown;
   /** `uses`: the value just put in, so the step also reads the output it comes from */
@@ -31,9 +32,11 @@ export function Instructions({
   rows?: number;
   label?: string;
   placeholder?: string;
+  /** never the name of a file that holds the text */
+  plain?: boolean;
 }) {
   const texts = useStepTexts();
-  const path = promptFile(value);
+  const path = plain ? null : promptFile(value);
   const file = path !== null ? texts?.files[path] : undefined;
   const outside = path !== null ? (file?.text ?? "") : typeof value === "string" ? value : "";
   const [text, setText] = useState(outside);

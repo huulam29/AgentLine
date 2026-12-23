@@ -22,6 +22,7 @@ sentences for someone who isn't a developer). `action` is the machine-readable f
 
 - `{kind: "secret", title, fields: [{name, label, secret, placeholder?, help?, link?}], test?}`:
   values saved to the secrets file (`PUT /api/secrets/{name}`); `test` is `jira` | `github`
+  | `email`
   (`POST /api/connections/{test}/test`). Only the fields still unset are listed.
 - `{kind: "ai_tool", harness, label}`: the Add an AI tool dialog, on that preset.
 - `{kind: "sign_in", provider, label, command}`: the Claude login (a Terminal command), then
@@ -77,6 +78,7 @@ SOURCE_LABELS = {
 # Integration settings an action / waiter reads when it uses the real client (`from_env`).
 JIRA_ENV = ("JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN")
 GITHUB_ENV = ("GITHUB_TOKEN",)
+MAIL_ENV = ("SMTP_USER", "SMTP_PASSWORD")
 
 # What the Fix form shows for a value it asks for: a plain label first, the variable's name only
 # as secondary text. `secret` values are typed into a password field and never shown again.
@@ -104,6 +106,25 @@ FIELDS: dict[str, dict[str, Any]] = {
         "secret": True,
         "help": "A personal access token that can read and write the repositories you use.",
         "link": "https://github.com/settings/tokens",
+    },
+    "SMTP_USER": {
+        "label": "Your email address",
+        "secret": False,
+        "placeholder": "you@example.com",
+        "help": "The account the emails are sent from.",
+    },
+    "SMTP_PASSWORD": {
+        "label": "App password",
+        "secret": True,
+        "help": "Gmail, iCloud, Yahoo and others give you one in the account's security settings. "
+        "It isn't the password you sign in with.",
+        "link": "https://support.google.com/accounts/answer/185833",
+    },
+    "SMTP_HOST": {
+        "label": "Mail server",
+        "secret": False,
+        "placeholder": "smtp.example.com",
+        "help": "Your mail provider lists it as the outgoing or SMTP server.",
     },
     "ANTHROPIC_API_KEY": {
         "label": "Anthropic API key",
@@ -181,6 +202,12 @@ def _key_set(name: str) -> bool:
     from agentline.secrets import read_secrets
 
     return bool(os.environ.get(name) or read_secrets().get(name))
+
+
+def _value(name: str) -> str:
+    from agentline.secrets import read_secrets
+
+    return os.environ.get(name) or read_secrets().get(name) or ""
 
 
 def _source_label(name: str) -> str:
@@ -423,6 +450,7 @@ def _uses_real_client(obj: Any, factory: Any) -> bool:
 
 
 def _integration_issues(n: Any, registry: Any) -> list[SetupIssue]:
+    from agentline.integrations.email import MailAccount, host_for
     from agentline.integrations.github import GitHubClient
     from agentline.integrations.jira import JiraClient
 
@@ -448,6 +476,24 @@ def _integration_issues(n: Any, registry: Any) -> list[SetupIssue]:
                     f"Connect Jira: give the {missing}.",
                     f"{', '.join(unset)} not set",
                     secret_action("Connect Jira", fields, test="jira"),
+                )
+            ]
+    if getattr(obj, "account", None) == MailAccount.from_env:
+        unset = [] if _key_set("SMTP_HOST") else [k for k in MAIL_ENV if not _key_set(k)]
+        user = _value("SMTP_USER")
+        if user and not host_for(user) and not _key_set("SMTP_HOST"):
+            unset.append("SMTP_HOST")  # not a provider whose server is known
+        if unset:
+            fields = [field(k) for k in unset]
+            missing = _plain_list([f["label"].lower() for f in fields])
+            return [
+                SetupIssue(
+                    n.id,
+                    "integration",
+                    f"{who} sends an email, and no mail account is connected on this computer.",
+                    f"Connect your email: give {missing}.",
+                    f"{', '.join(unset)} not set",
+                    secret_action("Connect your email", fields, test="email"),
                 )
             ]
     if _uses_real_client(obj, GitHubClient.from_env) and not _key_set("GITHUB_TOKEN"):
@@ -477,6 +523,10 @@ REQUIRED_WITH = {
     "jira.get_ticket": ("key",),
     "env.deploy": ("env",),
     "env.test": ("env",),
+    "web.read": ("url",),
+    "file.save": ("content", "name"),
+    "email.send": ("to", "subject", "text"),
+    "chat.send": ("text",),
 }
 SHELL_BUILTINS = frozenset(
     [

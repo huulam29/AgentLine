@@ -162,6 +162,11 @@ CHOOSING NODE TYPES (most steps should NOT be AI):
 - wait, for: chat.ask: ask the user a question in their linked chat and continue with the
   reply (`with: { question, choices? }`, out: {text, by}). action, uses: chat.send: report
   to the user (`with: { text }`), e.g. a result summary at the end.
+- everyday actions, no script or MCP server needed: uses: web.read (`with: { url }`, one
+  address or one per line, RSS too; out: {title, text, items}); uses: file.save (`with:
+  { content: "{{step}}", name: "Report.md", folder?, if_exists?: new|replace|append }`, .md .txt
+  .csv .json .html; out: {path, name}); uses: email.send (`with: { to, subject, text }`, from
+  the user's mail account; put a gate before it unless they say otherwise).
 - wait: waiting for an outside event (a PR review).
 Skills belong to agent nodes only; a script step that does what a skill describes is a script.
 When the user's team has conventions no library skill covers (their review checklist, their
