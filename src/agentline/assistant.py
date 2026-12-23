@@ -73,6 +73,7 @@ ACTION_TYPES = (
     "export",
     "import",
     "dry_run",
+    "try_step",  # run one AI step once and show its answer (Pipelines > Try this step)
     "restore",
     "delete_pipeline",
     "duplicate_pipeline",  # a copy with its own files, started by hand (Pipelines, card menu)
@@ -84,6 +85,7 @@ ACTION_TYPES = (
     "retry",
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
     "run_edit",  # name, pin or archive runs (Runs list)
+    "compare_runs",  # two runs side by side (Runs > Compare)
     "find_runs",  # open the Runs list with a search and filters
     "gate",
     # problems and costs
@@ -282,6 +284,9 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
      "routes": {"<router>": ["<label per pass>"]}},
+    {"type": "try_step", "pipeline": "<pipeline file name>", "node": "<AI step>", "inputs":
+     {"<what it reads, like payload.text or summary.points>": <value>}} (one real AI call with
+     the saved instructions; left out inputs come from the newest run that has them),
     {"type": "restore", "pipeline": "<pipeline file name>", "commit": "<HISTORY commit>"},
     {"type": "delete_pipeline", "pipeline": "<pipeline file name>"},
     {"type": "duplicate_pipeline", "pipeline": "<pipeline file name>", "title": "<optional>"} (a
@@ -304,6 +309,7 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "find_runs", "search": "<words in the title, input or result>", "pipeline":
      "<LOADED pipeline name, optional>", "show": "going" | "waiting" | "done" | "failed" |
      "rejected" | "cancelled" | "archived" (optional)},
+    {"type": "compare_runs", "runs": ["<run id>", "<run id>"]} (opens them side by side),
     {"type": "gate", "run": "<run id>", "node": "<gate node>", "decision": "approve" | "reject",
      "comment": "..."},
     {"type": "issue", "number": 3, "status": "open" | "in_progress" | "fixed" | "wont_fix",
@@ -1300,7 +1306,7 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if "path" in a and not (isinstance(a["path"], str) and a["path"].strip()):
             return ["path must be a full folder path"]
         return []
-    if kind in ("export", "dry_run", "restore", "delete_pipeline", "schedule",
+    if kind in ("export", "dry_run", "try_step", "restore", "delete_pipeline", "schedule",
                 "duplicate_pipeline", "rename_pipeline"):  # fmt: skip
         issues = _pipeline_known(a.get("pipeline"), root)
         if issues:
@@ -1313,6 +1319,12 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if kind == "dry_run":
             if "routes" in a and not isinstance(a["routes"], dict):
                 return ["routes must map a router to a list of labels"]
+            return []
+        if kind == "try_step":
+            if not isinstance(a.get("node"), str) or not a["node"].strip():
+                return ["node must be the name of an AI step"]
+            if not isinstance(a.get("inputs", {}), dict):
+                return ["inputs must map what the step reads to values"]
             return []
         if kind == "restore":
             commit = str(a.get("commit") or "")
@@ -1380,6 +1392,12 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if a.get("archived") and going:
             return [f"only ended runs can be archived; still open: {', '.join(going)}"]
         return []
+    if kind == "compare_runs":
+        runs = a.get("runs")
+        if not isinstance(runs, list) or len(runs) != 2 or runs[0] == runs[1]:
+            return ["runs must be the ids of two runs"]
+        bad = [r for r in runs if not (isinstance(r, str) and _RUN.match(r))]
+        return [f"bad run id {bad[0]!r}"] if bad else []
     if kind == "find_runs":
         if a.get("show") and a["show"] not in FIND_SHOW:
             return [f"show must be one of {', '.join(FIND_SHOW)}"]
@@ -1636,6 +1654,7 @@ def title(a: dict[str, Any]) -> str:
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",
         "dry_run": f"dry run {a.get('pipeline')}",
+        "try_step": f"try the step {a.get('node')} of {a.get('pipeline')}",
         "restore": f"restore {a.get('pipeline')} to {str(a.get('commit'))[:8]}",
         "delete_pipeline": f"delete pipeline {a.get('pipeline')}",
         "duplicate_pipeline": f"copy pipeline {a.get('pipeline')}",
@@ -1649,6 +1668,7 @@ def title(a: dict[str, Any]) -> str:
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
         "try_again": f"try run {a.get('run')} again with feedback",
         "run_edit": f"name, pin or archive {len(a.get('runs') or [])} run(s)",
+        "compare_runs": "compare two runs",
         "find_runs": f"show runs matching {a.get('search') or a.get('show') or 'a filter'}",
         "gate": f"{a.get('decision')} {a.get('node')} in run {a.get('run')}",
         "issue": f"update issue #{a.get('number')}",
@@ -1703,7 +1723,7 @@ def json_text(reply: dict[str, Any]) -> str:
 # run / gate / issue / commit / server that isn't there): one repair round, like pipelines
 REPAIRABLE = ("pipeline", "start_run", "gate", "issue", "restore", "mcp_import", "delete_skill",
               "install_skills",
-              "delete_setting", "incident", "dry_run", "export", "report_issue",
+              "delete_setting", "incident", "dry_run", "try_step", "export", "report_issue",
               "delete_pipeline", "duplicate_pipeline", "rename_pipeline",
               "conversation", "schedule")  # fmt: skip
 

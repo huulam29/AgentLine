@@ -97,6 +97,8 @@ const PATHS: Record<string, ReactElement> = {
       <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
     </>
   ),
+  print: <path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z" />,
+  compare: <path d="M4 5h6v14H4zM14 5h6v14h-6zM12 3v18" />,
   download: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
 };
 

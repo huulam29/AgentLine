@@ -322,6 +322,7 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                     "step_titles": {
                         n["id"]: t for n in m["nodes"] if (t := n["fields"].get("title"))
                     },
+                    "description": m.get("description") or "",
                     "nodes": len(m["nodes"]),
                     "issues": len(m["issues"]),
                     "setup": m.get("setup"),  # this computer's preflight (phase 64)

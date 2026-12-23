@@ -96,7 +96,7 @@ EVERYDAY = [t.name for t in list_templates() if t.gallery().get("group") == "eve
 
 
 def test_every_template_has_a_gallery_card() -> None:
-    assert len(EVERYDAY) == 7 and STARTER_TEMPLATE in EVERYDAY
+    assert len(EVERYDAY) == 8 and STARTER_TEMPLATE in EVERYDAY
     for t in list_templates():
         card = t.gallery()
         assert card["group"] in GROUPS and card["give"] and card["get"], t.name
@@ -107,13 +107,14 @@ def test_every_template_has_a_gallery_card() -> None:
 def test_everyday_templates_run_with_only_an_ai_provider(name: str) -> None:
     """No AI tool named, a labelled form with a whole example, feedback for Try again, a gate,
     a budget, and prompts that render with the example, with only the required answers, and
-    with feedback (phase 83)."""
+    with feedback (phase 83). The one without a gate only saves a file on this computer."""
     spec = load_spec(_template_path(name))
     agent_steps = [n for n in spec.nodes.values() if n.type == "agent"]
     assert all(n.harness is None and n.model is None for n in spec.nodes.values())
     assert 0 < (spec.budget_usd or 0) <= 1
     assert all(n.description for n in spec.nodes.values())
-    assert [n.type for n in spec.nodes.values()][-1] == "gate"
+    last = list(spec.nodes.values())[-1]
+    assert last.type == "gate" or (name, last.uses) == ("news-digest", "file.save")
     assert all(n.output_schema and n.output_schema.get("required") for n in agent_steps)
     fields = spec.start.fields
     assert fields and all(f.label and f.example is not None for f in fields.values())
@@ -124,7 +125,7 @@ def test_everyday_templates_run_with_only_an_ai_provider(name: str) -> None:
         payload = complete_payload(spec, given) if spec.start.input != "text" else example
         for n in agent_steps:
             inputs = {a: {} for a in n.inputs}
-            inputs.update(review={"problems": []}) if n.inputs else None
+            inputs.update(review={"problems": []}, pages={"text": "A page"}) if n.inputs else None
             text = render(n.prompt or "", {"payload": {**payload, **given}, **inputs})
             assert "{{" not in text and "single JSON object" in text
             assert ("Shorter, please" in text) == ("feedback" in given)

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
 import {
   canTryAgain,
+  deliveries,
+  deliveryLine,
   tryAgainError,
   gateInputs,
   inDeclaredOrder,
@@ -113,6 +115,27 @@ describe("resultSources", () => {
       { plan: ["plan"], approve: ["approve"], write: ["doc"], notify: ["sent"] },
     );
     expect(resultSources(d).map((s) => s.node)).toEqual(["notify"]);
+  });
+
+  it("shows what was saved, not the record of saving it", () => {
+    const d = detail([ex("digest", "done", 1), ex("approve", "done", 2), ex("save", "done", 3)], {
+      digest: ["digest"],
+      approve: ["approve"],
+      save: ["save"],
+    });
+    d.pipeline!.model!.nodes = [
+      { id: "digest", type: "agent", fields: {} },
+      { id: "approve", type: "gate", fields: {} },
+      { id: "save", type: "action", fields: { uses: "file.save" } },
+    ];
+    d.pipeline!.model!.edges = [
+      { src: "digest", dst: "approve" },
+      { src: "approve", dst: "save" },
+    ];
+    expect(resultSources(d).map((s) => s.node)).toEqual(["digest"]);
+    expect(deliveries(d)).toEqual([{ node: "save", uses: "file.save", hash: "h-save" }]);
+    expect(deliveryLine("file.save", { name: "News.md", path: "/f/News.md" })).toEqual({ text: "Saved as News.md", path: "/f/News.md" });
+    expect(deliveryLine("email.send", { sent: true, to: ["a@x.org", "b@x.org"] }).text).toBe("Emailed to a@x.org, b@x.org");
   });
 
   it("is empty with no outputs", () => {

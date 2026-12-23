@@ -3,7 +3,7 @@
 
 /* ------------------------------------------------------------------ panels */
 
-export type PanelName = "pipelines" | "inspector" | "runs" | "run-detail" | "assistant";
+export type PanelName = "pipelines" | "inspector" | "runs" | "assistant";
 
 /** Panels that start collapsed even on wide viewports (opened on demand). */
 const START_COLLAPSED: ReadonlySet<PanelName> = new Set<PanelName>(["assistant"]);

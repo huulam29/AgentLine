@@ -5,6 +5,7 @@ export type View =
   | "today"
   | "pipelines"
   | "runs"
+  | "compare"
   | "approvals"
   | "settings"
   | "problems"

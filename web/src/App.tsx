@@ -4,6 +4,7 @@ import { Assistant } from "./components/Assistant";
 import { CollapseButton, SidePanel, panels, usePanelBreakpoint, usePanelCollapsed } from "./components/Chrome";
 import { Icon } from "./components/Icon";
 import { Approvals } from "./components/Approvals";
+import { ComparePage } from "./components/ComparePage";
 import { Costs } from "./components/Costs";
 import { Insights } from "./components/Insights";
 import { Logs } from "./components/Logs";
@@ -43,11 +44,12 @@ import { pipelineTitle } from "./lib/approvals";
 import { helpHref } from "./lib/help";
 import { Toasts } from "./components/Toasts";
 
-// Hash routes: #/pipelines/<name>, #/runs/<id>, #/lessons, #/settings
+// Hash routes: #/pipelines/<name>, #/runs/<id>, #/compare/<id>/<id>, #/lessons, #/settings
 type Route =
   | { view: "today" }
   | { view: "pipelines"; name?: string }
   | { view: "runs"; id?: string }
+  | { view: "compare"; a: string; b: string }
   | { view: "settings" }
   | { view: "costs" }
   | { view: "insights" }
@@ -64,6 +66,7 @@ function parse(hash: string): Route {
   const [, view, ...rest] = hash.replace(/^#/, "").split("?")[0].split("/");
   const arg = rest.length ? decodeURIComponent(rest.join("/")) : undefined;
   if (view === "runs") return { view: "runs", id: arg };
+  if (view === "compare" && rest.length === 2) return { view: "compare", a: decodeURIComponent(rest[0]), b: decodeURIComponent(rest[1]) };
   if (view === "settings") return { view: "settings" };
   if (view === "costs") return { view: "costs" };
   if (view === "insights") return { view: "insights" };
@@ -102,7 +105,8 @@ const ROUTE_PANELS: Record<Route["view"], PanelName[]> = {
   "app-reports": [],
   help: [],
   pipelines: ["pipelines", "inspector"],
-  runs: ["runs", "run-detail"],
+  runs: ["runs"],
+  compare: [],
   settings: [],
 };
 
@@ -313,7 +317,7 @@ function Studio() {
           {PRIMARY_NAV.map((i) => {
             const count = badgeCount(i, counts);
             return (
-              <a key={i.view} className={route.view === i.view ? "on" : ""} href={i.href}>
+              <a key={i.view} className={route.view === i.view || (route.view === "compare" && i.view === "runs") ? "on" : ""} href={i.href}>
                 {i.title}
                 {count > 0 && <span className="nav-badge">{count}</span>}
               </a>
@@ -356,6 +360,10 @@ function Studio() {
         {route.view === "today" ? (
           <section className="content">
             <TodayPage pipelines={pipelines} loaded={pipelinesLoaded} problems={counts.problems} fallback={home} />
+          </section>
+        ) : route.view === "compare" ? (
+          <section className="content">
+            <ComparePage key={`${route.a}/${route.b}`} a={route.a} b={route.b} />
           </section>
         ) : route.view === "settings" ? (
           <section className="content">
