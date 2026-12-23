@@ -4,6 +4,7 @@ daily budget, cancelling, restarts, inline calls and the API. Handlers are fakes
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -455,3 +456,30 @@ def test_assistant_calls_are_metered(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert got["a1"].cost_usd == pytest.approx(0.03) and not got["a1"].result
     assert got["a2"].cost_usd == pytest.approx(jobs.FALLBACK_CALL_USD)  # no price known
     assert got["a2"].result == {"cost_estimated": True}
+
+
+def test_a_job_picked_up_as_the_engine_stops_is_queued_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = World(tmp_path)
+    job = w.runner.enqueue("triage", "a", {}, None)
+    checking = threading.Event()
+
+    def slow_check(*_: Any) -> None:
+        checking.set()
+        time.sleep(0.2)
+
+    async def stop_while_checking() -> None:
+        stop = asyncio.Event()
+        task = asyncio.create_task(w.runner.run(stop))
+        assert await asyncio.to_thread(checking.wait, 10)
+        stop.set()
+        await task
+
+    with monkeypatch.context() as mp:
+        mp.setattr(jobs, "skip_reason", slow_check)
+        asyncio.run(stop_while_checking())
+    got = w.job(job.id)  # type: ignore[union-attr]
+    assert (got.status, got.attempts, got.owner) == ("queued", 0, None) and w.fake.ran == []
+    w.drain(lambda: w.all_final(job.id))  # type: ignore[union-attr]
+    assert w.job(job.id).status == "done" and w.fake.ran == ["a"]  # type: ignore[union-attr]

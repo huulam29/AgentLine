@@ -716,14 +716,33 @@ class JobRunner:
             if mine:
                 await asyncio.gather(*mine, return_exceptions=True)
 
+    def _put_back(self, job: Job, cost: float = 0.0) -> None:
+        """The engine is stopping: queued again for its next start, this attempt not counted."""
+        self._tx(
+            lambda tx: tx.update_job(
+                job.id,
+                expect_status="running",
+                status="queued",
+                owner=None,
+                lease_expires=None,
+                attempts=max(0, job.attempts - 1),
+                cost_usd=cost,
+            )
+        )
+
     async def _execute(self, job: Job) -> None:
         """One queued job, in a slot taken by `run`."""
         ctx = JobCtx(job, self.deps, self)
         handler = self.handlers[job.kind]
         try:
-            reason = await asyncio.to_thread(
-                skip_reason, self.app, self.deps.config, self.in_flight()
-            )
+            try:
+                reason = await asyncio.to_thread(
+                    skip_reason, self.app, self.deps.config, self.in_flight()
+                )
+            except asyncio.CancelledError:
+                if job.id not in self._cancelled:
+                    await asyncio.to_thread(self._put_back, job)
+                raise
             if reason is not None:
                 if await asyncio.to_thread(self._end, job.id, "skipped", error=reason):
                     await asyncio.to_thread(self._finish, job, "skipped", reason)
@@ -744,18 +763,7 @@ class JobRunner:
             except asyncio.CancelledError:
                 if job.id in self._cancelled:  # cancel() recorded it already
                     return
-                await asyncio.to_thread(  # the engine is stopping: run it again next start
-                    self._tx,
-                    lambda tx: tx.update_job(
-                        job.id,
-                        expect_status="running",
-                        status="queued",
-                        owner=None,
-                        lease_expires=None,
-                        attempts=max(0, job.attempts - 1),
-                        cost_usd=spent(ctx)[0],
-                    ),
-                )
+                await asyncio.to_thread(self._put_back, job, spent(ctx)[0])
                 raise
             except JobError as e:
                 if await asyncio.to_thread(self._end, job.id, e.status, ctx=ctx, error=e.reason):
