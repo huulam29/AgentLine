@@ -279,6 +279,8 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "issue", "number": 3, "note": "just a note"}, ""),
     ({"type": "issue", "number": 3, "status": "done"}, "status must"),
     ({"type": "issue", "number": 9, "status": "fixed"}, "no issue #9"),
+    ({"type": "issue", "number": 3, "status": "fixed", "same": True}, ""),
+    ({"type": "issue", "number": 3, "note": "x", "same": True}, "same goes with a status"),
     ({"type": "issue", "number": 3}, "status, add a note"),
     ({"type": "incident", "op": "delete", "id": "inc-1"}, ""),
     ({"type": "incident", "op": "delete", "id": "inc-9"}, "no crash report"),

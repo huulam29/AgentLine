@@ -375,6 +375,10 @@ export interface IssueRecord {
   created_at: number;
   updated_at: number;
   occurrences?: number;
+  /** when it last happened */
+  last_seen?: number;
+  /** the same for the same problem that happened again (spec 030) */
+  group?: string;
   notes: { at: number; text: string }[];
   history: { at: number; from: string | null; to: string; note: string | null }[];
   /** the failure triage's verdict (agentline.triage) */
@@ -804,7 +808,7 @@ export const api = {
   clearIncidents: () => call<unknown>("DELETE", "/incidents"),
   issues: () =>
     call<{ issues: IssueRecord[]; counts: Record<string, number> }>("GET", "/issues"),
-  updateIssue: (n: number, body: { status?: string; note?: string }) =>
+  updateIssue: (n: number, body: { status?: string; note?: string; same?: boolean }) =>
     call<IssueRecord>("PATCH", `/issues/${n}`, body),
   setup: () => call<SetupStatus>("GET", "/setup"),
   setupChoice: (harness: string, model?: string) =>

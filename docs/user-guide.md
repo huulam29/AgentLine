@@ -471,7 +471,7 @@ The top bar has **Today**, **Pipelines**, **Runs**, **Approvals** and **Settings
 
 | Page | What it is for |
 |---|---|
-| **Problems** | Things to fix in your pipelines: missing setup, failed runs. **Fix this** helps with each one. |
+| **Problems** | Things to fix in your pipelines: missing setup, failed runs. A failure that repeats is one row; setting it to Fixed closes every repeat. **Fix this** helps with each one. |
 | **Lessons** | What reviews of finished runs learned about each pipeline. |
 | **Insights** | Trends of finished runs: time, cost, failures, ratings. |
 | **Costs** | What the AI cost, and a monthly budget. |

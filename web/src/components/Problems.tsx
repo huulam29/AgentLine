@@ -4,6 +4,7 @@
 // infrastructure verdicts) are on App reports instead (components/AppReports.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api, type IncidentSummary, type IssueRecord } from "../api";
+import { problemRows, timesOf, type ProblemRow } from "../lib/problems";
 import { formatTime } from "../lib/runs";
 import { plainError } from "../lib/words";
 import { triageStatus, type Verdict } from "../lib/triage";
@@ -65,9 +66,10 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
   useEffect(() => {
     void load();
   }, []);
-  const shown = issues.filter((i) => issueShown(filter, i));
-  const count = (f: Filter) => issues.filter((i) => issueShown(f, i)).length;
-  const current = issues.find((i) => i.number === picked) ?? null;
+  const rows = useMemo(() => problemRows(issues), [issues]);
+  const shown = rows.filter((r) => issueShown(filter, r.latest));
+  const count = (f: Filter) => rows.filter((r) => issueShown(f, r.latest)).length;
+  const current = rows.find((r) => r.all.some((i) => i.number === picked)) ?? null;
   return (
     <div className="page">
       <div className="toolbar">
@@ -94,16 +96,16 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
       <div className="problems">
         <ul className="problem-list">
           {shown.length === 0 && <li className="muted pad">No problems with this status.</li>}
-          {shown.map((i) => (
+          {shown.map((r) => ({ i: r.latest, r })).map(({ i, r }) => (
             <li key={i.number}>
-              <button type="button" className={picked === i.number ? "on" : ""} onClick={() => setPicked(i.number)}>
+              <button type="button" className={current === r ? "on" : ""} onClick={() => setPicked(i.number)}>
                 <span className={`badge issue-${i.status}`}>
                   #{i.number} {LABEL[i.status]}
                 </span>{" "}
                 <span className="problem-title">{issueTitle(i.title)}</span>
                 <span className="small muted">
-                  {i.source.kind === "run" ? "failed run" : "crash / error"} · {formatTime(i.updated_at)}
-                  {i.occurrences && i.occurrences > 1 ? ` · ×${i.occurrences}` : ""}
+                  {timesOf(r) > 1 ? `${timesOf(r)} times, last ` : ""}
+                  {formatTime(i.last_seen ?? i.updated_at)}
                 </span>
                 {i.triage && (
                   <Status s={triageStatus({ status: "done", verdict: i.triage.verdict as Verdict }).s}>
@@ -116,7 +118,7 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
         </ul>
         <div className="problem-detail">
           {current ? (
-            <IssueDetail key={current.number} issue={current} onChanged={load} />
+            <IssueDetail key={current.latest.number} row={current} onChanged={load} />
           ) : (
             <p className="muted pad">Pick a problem on the left.</p>
           )}
@@ -126,12 +128,16 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
   );
 }
 
-function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () => Promise<void> }) {
+const RUNS_SHOWN = 100;
+
+function IssueDetail({ row, onChanged }: { row: ProblemRow; onChanged: () => Promise<void> }) {
+  const issue = row.latest;
+  const many = row.all.length > 1;
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const update = async (body: { status?: string; note?: string }) => {
     try {
-      await api.updateIssue(issue.number, body);
+      await api.updateIssue(issue.number, { ...body, ...(many && body.status ? { same: true } : {}) });
       setNote("");
       setError(null);
       await onChanged();
@@ -157,7 +163,7 @@ function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () =
       {issue.source.kind === "run" && issueSummary(issue) && <p className="problem-summary">{issueSummary(issue)}</p>}
       <div className="row">
         <label className="small">
-          Status{" "}
+          {many ? `Status of all ${row.all.length}` : "Status"}{" "}
           <select value={issue.status} onChange={(e) => void update({ status: e.target.value, note: note || undefined })}>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -171,7 +177,7 @@ function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () =
         </a>
         {issue.source.kind === "run" && (
           <a href={`#/runs/${issue.source.ref}`} className="small" title={`Run ${issue.source.ref}`}>
-            Open the run
+            {many ? "Open the last run" : "Open the run"}
           </a>
         )}
       </div>
@@ -182,6 +188,20 @@ function IssueDetail({ issue, onChanged }: { issue: IssueRecord; onChanged: () =
         </button>
       </form>
       {error && <p className="issue">{error}</p>}
+      {many && (
+        <details>
+          <summary className="small">It happened in {row.all.length} runs</summary>
+          <ul className="result-list small">
+            {row.all.slice(0, RUNS_SHOWN).map((i) => (
+              <li key={i.number}>
+                <a href={`#/runs/${i.source.ref}`}>{formatTime(i.last_seen ?? i.updated_at)}</a>{" "}
+                <span className="muted">#{i.number}</span>
+              </li>
+            ))}
+            {row.all.length > RUNS_SHOWN && <li className="muted">and {row.all.length - RUNS_SHOWN} earlier ones</li>}
+          </ul>
+        </details>
+      )}
       <details open>
         <summary className="small">History ({timeline.length})</summary>
         <ol className="journal">

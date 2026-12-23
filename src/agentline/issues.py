@@ -17,6 +17,7 @@ Statuses: open -> in_progress -> fixed | wont_fix (any status can move to any ot
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -52,6 +53,19 @@ def issues_dir() -> Path:
 
 def source_key(kind: str, ref: str) -> str:
     return f"{kind}:{ref}"
+
+
+def group_of(rec: dict[str, Any]) -> str:
+    """The same key for the same problem that happened again: one title and one plain summary,
+    both still to do or closed the same way (spec 030)."""
+    status = str(rec.get("status") or "")
+    parts = [
+        str((rec.get("source") or {}).get("kind") or ""),
+        str(rec.get("title") or ""),
+        str(rec.get("summary") or rec.get("detail") or ""),
+        status if status in CLOSED else "active",
+    ]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:16]
 
 
 class IssueStore:
@@ -199,7 +213,10 @@ class IssueStore:
         status: str | None = None,
         note: str | None = None,
         title: str | None = None,
+        same: bool = False,
     ) -> dict[str, Any]:
+        """Change one issue; with `same`, set the status of every issue of its group (a note
+        goes with each change of status)."""
         if status is not None and status not in STATUSES:
             raise ValidationError(f"unknown status {status!r} ({', '.join(STATUSES)})")
         note = (note or "").strip()[:MAX_NOTE]
@@ -208,18 +225,32 @@ class IssueStore:
             if rec is None:
                 raise KeyError(number)
             now = time.time()
-            if status is not None and status != rec.get("status"):
-                rec["history"].append(
-                    {"at": now, "from": rec.get("status"), "to": status, "note": note or None}
-                )
-                rec["status"] = status
-            elif note:
+            if same and status is not None:
+                group = group_of(rec)
+                for other in self._all():
+                    if other["number"] == number or group_of(other) != group:
+                        continue
+                    if self._set_status(other, status, note, now):
+                        other["updated_at"] = now
+                        self._write(other)
+            changed = status is not None and self._set_status(rec, status, note, now)
+            if note and not changed:
                 rec["notes"].append({"at": now, "text": note})
             if title is not None and title.strip():
                 rec["title"] = title.strip()[:300]
             rec["updated_at"] = now
             self._write(rec)
             return rec
+
+    @staticmethod
+    def _set_status(rec: dict[str, Any], status: str, note: str, now: float) -> bool:
+        if status == rec.get("status"):
+            return False
+        rec["history"].append(
+            {"at": now, "from": rec.get("status"), "to": status, "note": note or None}
+        )
+        rec["status"] = status
+        return True
 
     def set_triage(self, number: int, triage: dict[str, Any], note: str = "") -> dict[str, Any]:
         """Attach a failure triage's verdict (agentline.triage) and add its note."""

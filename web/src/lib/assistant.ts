@@ -112,7 +112,7 @@ export type MoreAction = (
   | { type: "compare_runs"; runs: [string, string] }
   | { type: "find_runs"; search?: string; pipeline?: string; show?: string }
   | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string; edits?: Record<string, unknown> }
-  | { type: "issue"; number: number; status?: string | null; note?: string }
+  | { type: "issue"; number: number; status?: string | null; note?: string; same?: boolean }
   | { type: "incident"; op: "delete" | "seen" | "clear"; id?: string }
   | { type: "budget"; monthly_usd: number | null }
   | { type: "triage"; run: string; node?: string }
@@ -310,7 +310,7 @@ export function actionTitle(a: AssistantAction): string {
     case "gate":
       return `${a.decision === "approve" ? "Approve" : "Reject"} ${a.node} in run ${a.run}`;
     case "issue":
-      return `Update issue #${a.number}`;
+      return `Update problem #${a.number}${a.same ? " and its repeats" : ""}`;
     case "incident":
       return a.op === "clear" ? "Delete all crash reports" : a.op === "seen" ? `Mark crash report ${a.id} seen` : `Delete crash report ${a.id}`;
     case "budget":
@@ -634,7 +634,7 @@ export interface ApplyDeps {
   openCompare(a: string, b: string): void;
   approve(run: string, node: string, comment: string, edits?: Record<string, { value: unknown }>): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
-  updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
+  updateIssue(n: number, body: { status?: string; note?: string; same?: boolean }): Promise<unknown>;
   deleteIncident(id: string): Promise<unknown>;
   clearIncidents(): Promise<unknown>;
   setBudget(usd: number | null): Promise<unknown>;
@@ -952,7 +952,7 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       else await deps.approve(a.run, a.node, a.comment ?? "");
       return { run: a.run };
     case "issue":
-      await deps.updateIssue(a.number, { ...(a.status ? { status: a.status } : {}), ...(a.note ? { note: a.note } : {}) });
+      await deps.updateIssue(a.number, { ...(a.status ? { status: a.status } : {}), ...(a.note ? { note: a.note } : {}), ...(a.same ? { same: true } : {}) });
       return {};
     case "incident":
       if (a.op === "clear") await deps.clearIncidents();

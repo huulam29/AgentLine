@@ -184,6 +184,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "gate", run: "r1", node: "ok", decision: "approve", edits: { write: "Hi" } }, `approve r1 ok  ${JSON.stringify({ write: { value: "Hi" } })}`, { run: "r1" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "reject" }, "reject r1 ok "],
   [{ type: "issue", number: 3, status: "fixed", note: "done" }, 'updateIssue 3 {"status":"fixed","note":"done"}'],
+  [{ type: "issue", number: 3, status: "fixed", same: true }, 'updateIssue 3 {"status":"fixed","same":true}'],
   [{ type: "incident", op: "delete", id: "i1" }, "deleteIncident i1"],
   [{ type: "incident", op: "clear" }, "clearIncidents"],
   [{ type: "budget", monthly_usd: 25 }, "setBudget 25"],

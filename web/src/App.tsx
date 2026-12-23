@@ -240,8 +240,7 @@ function Studio() {
       Promise.all([api.approvals(), api.issues()])
         .then(([a, i]) => {
           if (!live) return;
-          const open = i.issues.filter((x) => x.status === "open" || x.status === "in_progress").length;
-          setCounts({ approvals: grouped(a).length, problems: open });
+          setCounts({ approvals: grouped(a).length, problems: i.counts.problems ?? 0 });
         })
         .catch(() => {});
     void tick();
