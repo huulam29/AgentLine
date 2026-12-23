@@ -62,6 +62,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSSupportsAutomaticTermination</key><false/>
   <key>NSSupportsSuddenTermination</key><false/>
   <key>NSUserNotificationAlertStyle</key><string>alert</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>To read files you choose, and to start a pipeline for new files in a folder you picked.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>To read files you choose, and to start a pipeline for new files in a folder you picked.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>To read files you choose, and to start a pipeline for new files in a folder you picked.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>To read files you choose, and to start a pipeline for new files in a folder you picked.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>To read files you choose, and to start a pipeline for new files in a folder you picked.</string>
   <key>NSHumanReadableCopyright</key><string>Built locally for personal use.</string>
 </dict>
 </plist>

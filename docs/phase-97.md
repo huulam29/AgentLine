@@ -10,3 +10,7 @@ for review.
   its own copy. Pipelines, schedules and folders were parsed again on each refresh of Today and Pipelines.
   With 40 pipelines on this Mac, after the first load: `/api/pipelines` 335 -> 37 ms, `/api/schedules`
   165 -> 17 ms, `/api/watches` 165 -> 17 ms.
+- **Mac app.** Built from this branch in a scratch checkout (the builds in `macos/build` are untouched): the
+  bundled engine reads a PDF through its helper process and serves the studio from an empty data folder;
+  59 Swift tests pass; the app signs. macOS now shows a reason when it asks to let Agentline read
+  Documents, Downloads, Desktop or a drive. Not done: opening the built app and answering that question.
