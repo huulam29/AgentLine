@@ -424,6 +424,15 @@ def agent_handler(
                 if not errors:
                     return await finalize_output(ws, res.output)
                 ctx.notes[f"schema_errors.{label}"] = errors[:20]
+                if cut_at := res.meta.get("cut_at"):
+                    if repair:
+                        raise PermanentError(
+                            f"the AI's answer was cut off at its length limit ({cut_at} tokens,"
+                            " max_tokens)"
+                        )
+                    # half an answer can't be repaired: ask again, with room for all of it
+                    params = {**params, "max_tokens": 2 * cut_at}
+                    continue
                 if repair:
                     raise RuntimeError(
                         f"output still fails its schema after a repair attempt: {errors[:5]}"

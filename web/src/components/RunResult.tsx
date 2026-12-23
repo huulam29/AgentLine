@@ -19,6 +19,7 @@ import {
   resultSources,
   runRejection,
   valueToText,
+  wasCut,
   type Rejection,
   type ResultSource,
   type WaitingGate,
@@ -31,7 +32,7 @@ import type { ArtifactValue, Changes, Execution, RunDetail } from "../types";
 import { AskChanges, askForChanges } from "./AskChanges";
 import { EditOutput } from "./EditOutput";
 import { Deliveries } from "./Deliveries";
-import { Icon } from "./Icon";
+import { Icon, Status } from "./Icon";
 import { Markdown, TableBox } from "./Markdown";
 import { SaveMenu } from "./SaveMenu";
 import { TryAgain } from "./TryAgain";
@@ -315,6 +316,7 @@ export function RunResult({ detail, name }: { detail: RunDetail; name: string })
           </>
         )}
       </div>
+      {wasCut(sources) && <Incomplete />}
       <Deliveries detail={detail} />
       {!sources.length && <p className="muted">The run finished without an output to show.</p>}
       {error && <p className="issue">{error}</p>}
@@ -344,6 +346,7 @@ export function GateDecision({
   lead,
   changes,
   editable,
+  cut,
 }: {
   runId: string;
   /** "summarize #2", for the confirmation */
@@ -353,6 +356,8 @@ export function GateDecision({
   /** what can be corrected here: step -> hash of its output (the run's `editable`) */
   editable?: Record<string, string>;
   onDone: () => void;
+  /** the end of the output is missing (`wasCut`) */
+  cut?: boolean;
   /** the first thing on the run page */
   lead?: boolean;
   /** set: "Ask for changes" is possible (the run's `changes`) */
@@ -403,6 +408,7 @@ export function GateDecision({
         <span className="muted small">at step {fieldLabel(gate.node)}</span>
       </div>
       <Markdown className="gate-prompt" text={gate.prompt} />
+      {cut && !edits && <Incomplete />}
       {drafts ? (
         <>
           <div className="row output-head">
@@ -454,6 +460,14 @@ export function GateDecision({
         </p>
       )}
     </div>
+  );
+}
+
+function Incomplete() {
+  return (
+    <p>
+      <Status s="needs-review">Incomplete</Status> The AI reached its length limit, so the end is missing.
+    </p>
   );
 }
 
