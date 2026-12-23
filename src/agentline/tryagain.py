@@ -101,7 +101,8 @@ def section(node: str, prompt: str, payload: Any, *, words_read: bool, iteration
     if f"payload.{LAST_RESULT_FIELD}" in prompt:
         return ""
     words = str(payload.get(FEEDBACK_FIELD) or "").strip()
-    out = _LAST.format(text=last[node]) if last[node] else ""
+    text = str(last[node]).replace("</last_result", "</ last_result")  # can't end its own frame
+    out = _LAST.format(text=text) if text else ""
     return out + (_WORDS.format(words=words) if words and not words_read else "")
 
 

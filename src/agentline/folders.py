@@ -93,12 +93,21 @@ def short(text: str) -> str:
     return text
 
 
+def _same(a: str, b: str) -> bool:
+    """One folder, however it is written: a link, or on most Macs and Windows other capitals."""
+    one, two = (os.path.realpath(os.path.expanduser(x)) for x in (a, b))
+    try:
+        return os.path.samefile(one, two)
+    except OSError:  # not there yet; "Offers" and "offers" may become the same one
+        return one.casefold() == two.casefold()
+
+
 def feeds_itself(spec: Any) -> str | None:
     """The step that saves into the folder the pipeline watches: each result would start a run."""
-    here = os.path.normpath(os.path.expanduser(spec.trigger.folder or ""))
+    here = spec.trigger.folder or ""
     for node in spec.nodes.values():
         into = (node.params or {}).get("folder") if node.uses == "file.save" else None
-        if isinstance(into, str) and os.path.normpath(os.path.expanduser(into)) == here:
+        if here and isinstance(into, str) and _same(into, here):
             return str(node.id)
     return None
 

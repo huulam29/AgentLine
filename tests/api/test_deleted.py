@@ -140,3 +140,28 @@ def test_a_folder_on_another_disk_is_copied(
         assert (root / f"{name}.yaml").exists()
     assert (root / "letters" / "prompts" / "a.md").read_text() == "Write it."
     assert list(paths.deleted_dir().iterdir()) == []
+
+
+def test_a_copy_is_never_thrown_away_when_the_original_is_half_gone(
+    c: tuple[TestClient, Path, App], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, root, _ = c
+    real = trash.fsutil.rmtree
+
+    def other_disk(*a: object) -> None:
+        raise OSError(18, "Cross-device link")
+
+    def half(path: Path, ignore_errors: bool = False) -> None:
+        if Path(path) == root / "letters":
+            (root / "letters" / "prompts" / "a.md").unlink()  # some files go, then one won't
+            raise OSError(13, "Permission denied")
+        real(path, ignore_errors)
+
+    monkeypatch.setattr(trash.os, "rename", other_disk)
+    monkeypatch.setattr(trash.fsutil, "rmtree", half)
+    r = client.delete("/api/pipelines/letters/pipeline")
+    assert r.status_code == 500 and "Recently deleted" in r.json()["detail"]
+    [kept] = client.get("/api/deleted-pipelines").json()["pipelines"]
+    files = paths.deleted_dir() / kept["id"] / "files"
+    assert (files / "prompts" / "a.md").read_text() == "Write it."
+    assert (files / "pipeline.yaml").is_file()
