@@ -106,7 +106,7 @@ whichever you have:
 | **Anthropic API** | A key from platform.claude.com (Claude models, paid per use). |
 | **OpenAI** | A key from platform.openai.com (GPT models, paid per use). |
 | **Claude subscription** | Your Claude Pro or Max login. It needs the Claude Code program on this Mac. |
-| **Local server** | Ollama (or a similar program) running on this Mac. No key, no cost. |
+| **Local server** | Ollama (or a similar program) running on this Mac. No key, no cost, slower. For long texts, make the context length larger in Ollama's settings. |
 
 Steps:
 

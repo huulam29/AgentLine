@@ -31,6 +31,7 @@ class FakeLLM:
     headers: list[dict[str, str]] = field(default_factory=list)
     require_key: str | None = KEY
     usage_cost: float | None = None
+    prompt_tokens: int = 1000
     reply: Callable[[dict[str, Any]], str] | None = None
 
 
@@ -96,7 +97,7 @@ def fake_llm(state: FakeLLM | None = None) -> Iterator[tuple[str, FakeLLM]]:
             if isinstance(content, tuple):
                 return self.send(content[0], content[1])
             usage: dict[str, Any] = {
-                "prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500
+                "prompt_tokens": st.prompt_tokens, "completion_tokens": 500, "total_tokens": 1500
             }  # fmt: skip
             if st.usage_cost is not None:
                 usage["cost"] = st.usage_cost

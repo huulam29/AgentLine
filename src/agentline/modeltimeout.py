@@ -7,19 +7,24 @@ Chat spinning for minutes.
 
 - Default 60 s; `AGENTLINE_MODEL_TIMEOUT` (seconds, in the environment or the secrets file)
   changes it for everything; a node's `with: { timeout: ... }` changes it for that node.
+- A model on this computer or the local network (Ollama, LM Studio) gets 600 s: loading it takes
+  up to minutes, and it writes slowly without a graphics card.
 - A timeout is the user's to handle (try again, pick another model): it is never an App report.
 """
 
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import os
 import socket
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 
 ENV = "AGENTLINE_MODEL_TIMEOUT"
 DEFAULT = 60.0
+LOCAL = 600.0
 _TIMEOUT_NAMES = {
     "APITimeoutError",  # openai, anthropic
     "TimeoutException",  # httpx
@@ -30,9 +35,23 @@ _TIMEOUT_NAMES = {
 }
 
 
+def is_own_server(base_url: object) -> bool:
+    """A model server on this computer or the local network."""
+    try:
+        host = (urlsplit(str(base_url or "")).hostname or "").lower()
+    except ValueError:
+        return False
+    if host == "localhost" or host.endswith((".localhost", ".local")):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_private  # loopback included
+    except ValueError:
+        return False
+
+
 def model_timeout(params: Mapping[str, Any] | None = None) -> float:
     """Seconds for one model request: `params["timeout"]`, else $AGENTLINE_MODEL_TIMEOUT,
-    else 60."""
+    else 600 for a server of the user's own (`params["base_url"]`), else 60."""
     for raw in ((params or {}).get("timeout"), os.environ.get(ENV)):
         try:
             value = float(raw) if raw not in (None, "") else 0.0
@@ -40,7 +59,7 @@ def model_timeout(params: Mapping[str, Any] | None = None) -> float:
             continue
         if value > 0:
             return value
-    return DEFAULT
+    return LOCAL if is_own_server((params or {}).get("base_url")) else DEFAULT
 
 
 def timeout_message(seconds: float, where: str = "Chat uses") -> str:

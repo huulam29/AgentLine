@@ -25,7 +25,12 @@ from typing import Any
 
 from agentline.errors import BudgetExceeded, PermanentError
 from agentline.modelerrors import out_of_credit
-from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
+from agentline.modeltimeout import (
+    is_own_server,
+    is_timeout,
+    model_timeout,
+    timeout_message,
+)
 from agentline.registry import RunRequest, RunResult
 from agentline.runners.anthropic import AnthropicRunner, price_for
 from agentline.runners.common import ModelTimeout, RunnerError, parse_json_text
@@ -81,7 +86,9 @@ class LLMRunner:
         }
         if p.get("temperature") is not None:
             body["temperature"] = p["temperature"]
-        timeout = float(p.get("timeout") or request.limits.timeout or model_timeout())
+        timeout = float(
+            p.get("timeout") or request.limits.timeout or model_timeout({**p, "base_url": base})
+        )
         resp = await asyncio.to_thread(
             post_json, f"{base}/chat/completions", body, headers, timeout
         )
@@ -93,6 +100,8 @@ class LLMRunner:
         if isinstance(text, list):  # some servers return content parts
             text = "".join(str(x.get("text", "")) for x in text if isinstance(x, dict))
         usage = resp.get("usage") or {}
+        if is_own_server(base) and was_cut(request.prompt, usage.get("prompt_tokens")):
+            raise PermanentError(CUT)
         meta: dict[str, Any] = {
             "model": resp.get("model", model),
             "id": resp.get("id"),
@@ -118,6 +127,20 @@ class LLMRunner:
         return RunResult(
             output=value if ok else text, transcript=transcript, cost_usd=cost, meta=meta
         )
+
+
+CUT = (
+    "The AI program on this computer read only a part of the text: it is longer than the"
+    " program's context length."
+)
+
+
+def was_cut(prompt: str, tokens: Any) -> bool:
+    """Did a local server drop a part of the prompt? Ollama does, without an error, above its
+    context length (4k tokens on most computers), and the answer then looks right but isn't
+    about the whole text. A word is at least one token, so fewer tokens than words is certain.
+    Below 1,024 tokens nothing was cut: no server's context length is that small."""
+    return isinstance(tokens, int) and 1024 <= tokens < len(prompt.split())
 
 
 def post_json(
