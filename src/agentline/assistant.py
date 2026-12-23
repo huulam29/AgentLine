@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
-from agentline import paths
+from agentline import paths, runtitles
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
@@ -36,6 +36,7 @@ from agentline.pipeline.spec import SpecError, parse_spec
 from agentline.pipeline.validate import validate_spec
 from agentline.secrets import secret_status
 from agentline.skills import SUGGESTED, SkillLibrary
+from agentline.states import TERMINAL_RUN
 
 SECTIONS = {
     "providers": parse_provider,
@@ -78,6 +79,8 @@ ACTION_TYPES = (
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
     "retry",
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
+    "run_edit",  # name, pin or archive runs (Runs list)
+    "find_runs",  # open the Runs list with a search and filters
     "gate",
     # problems and costs
     "issue",
@@ -104,6 +107,7 @@ ACTION_TYPES = (
     # people with their own API token (agentline.people, Settings > People; spec 007)
     "person",  # add | token | admin | revoke; Studio shows a new token, never the Chat
 )
+FIND_SHOW = ("going", "waiting", "done", "failed", "rejected", "cancelled", "archived")
 PERSON_OPS = ("add", "token", "admin", "revoke")
 NOTIFY_KEYS = ("gates", "failures", "done", "questions", "reviews")
 CHAT_APP_OPS = ("pair", "test", "unlink")
@@ -189,7 +193,10 @@ a `retry` action; a for_each node then reruns only its failed tasks. Fix the cau
 failure: a person said no at an approval step (its error says who and why). To do better,
 propose `try_again`: a NEW run with the same input plus the reason as `feedback`, which the
 pipeline's prompts read as {{#payload.feedback?}}...{{payload.feedback}}...{{/payload.feedback?}}.
-A plain `retry` of a rejected run asks the same step again without changes. When automatic
+A plain `retry` of a rejected run asks the same step again without changes. People know a run
+by its title, not its id: say the title when you talk about one. `run_edit` names, pins or
+archives runs (archiving only hides ended runs from the list; nothing is deleted, and they still
+count in costs); `find_runs` opens the Runs list with a search. When automatic
 triage is on, failed runs are triaged (TRIAGE in LIVE STATE: ai-instruction, infrastructure or
 external, with its proposals); a `triage` action triages one.
 
@@ -268,6 +275,11 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "start_run", "pipeline": "<LOADED pipeline name>", "payload": {...}} or, for a
      pipeline whose start input is text or chat, "text": "<what to do>" instead of "payload",
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
+    {"type": "run_edit", "runs": ["<run id>", ...], "title": "<a new name, one run only; \"\" goes
+     back to the automatic title>", "pinned": true, "archived": true} (only what changes),
+    {"type": "find_runs", "search": "<words in the title, input or result>", "pipeline":
+     "<LOADED pipeline name, optional>", "show": "going" | "waiting" | "done" | "failed" |
+     "rejected" | "cancelled" | "archived" (optional)},
     {"type": "gate", "run": "<run id>", "node": "<gate node>", "decision": "approve" | "reject",
      "comment": "..."},
     {"type": "issue", "number": 3, "status": "open" | "in_progress" | "fixed" | "wont_fix",
@@ -710,7 +722,7 @@ class Live:
     setup: dict[str, list[str]] = field(default_factory=dict)
     # pipeline -> the values its Fix forms ask for ({name, label, secret, ...}; preflight.field)
     setup_fields: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status}
+    runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status, title, archived}
     gates: list[dict[str, Any]] | None = None  # waiting gates {run_id, node_id, prompt}
     issues: list[dict[str, Any]] | None = None
     incidents: list[str] | None = None  # crash report ids
@@ -774,8 +786,10 @@ def gather_live(
                     live.setup[name] = [i.sentence() for i in needs]
                     live.setup_fields[name] = _setup_fields(needs)
         with contextlib.suppress(Exception), app.ledger.tx() as tx:
-            runs = tx.list_runs(None, 15)
-            live.runs = [{"id": r.id, "flow": r.flow, "status": r.status} for r in runs]
+            recent = [runtitles.row_dict(app, tx, r)
+                      for r in tx.search_runs(archived=None, limit=15)]  # fmt: skip
+            live.runs = [{k: r[k] for k in ("id", "flow", "status", "title", "archived")}
+                         for r in recent]  # fmt: skip
             gates = []
             for run in tx.list_runs("waiting", 200):
                 for x in tx.list_executions(run.id):
@@ -898,7 +912,12 @@ def live_text(live: Live) -> str:
                     lines.append(f"  {name} fill (setup_fix): {listed}")
     if live.runs is not None:
         lines.append("Recent runs:")
-        lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
+        lines += [
+            f"  {r['id']}: {r['flow']} {r['status']}"
+            + (f' "{r["title"]}"' if r.get("title") else "")
+            + (" (archived)" if r.get("archived") else "")
+            for r in live.runs
+        ] or ["  none"]
     if live.gates is not None:
         lines.append("Gates waiting for a decision:")
         lines += [
@@ -1206,6 +1225,27 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             return ["bad run id"]
         fb = a.get("feedback")
         return [] if fb is None or isinstance(fb, str) else ["feedback must be text"]
+    if kind == "run_edit":
+        ids = a.get("runs")
+        if not isinstance(ids, list) or not ids or not all(_RUN.match(str(i)) for i in ids):
+            return ["runs must be a list of run ids"]
+        if not any(k in a for k in ("title", "pinned", "archived")):
+            return ["give a title, pinned or archived"]
+        if "title" in a and (len(ids) != 1 or not isinstance(a["title"], str)):
+            return ["a title is text, for one run"]
+        if any(k in a and not isinstance(a[k], bool) for k in ("pinned", "archived")):
+            return ["pinned and archived are true or false"]
+        states = {r["id"]: r["status"] for r in live.runs or []}
+        going = [i for i in ids if i in states and states[i] not in TERMINAL_RUN]
+        if a.get("archived") and going:
+            return [f"only ended runs can be archived; still open: {', '.join(going)}"]
+        return []
+    if kind == "find_runs":
+        if a.get("show") and a["show"] not in FIND_SHOW:
+            return [f"show must be one of {', '.join(FIND_SHOW)}"]
+        if not any(str(a.get(k) or "").strip() for k in ("search", "show", "pipeline")):
+            return ["what should the list show?"]
+        return []
     if kind == "gate":
         run, node = str(a.get("run") or ""), str(a.get("node") or "")
         if not _RUN.match(run) or not node:
@@ -1461,6 +1501,8 @@ def title(a: dict[str, Any]) -> str:
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
         "try_again": f"try run {a.get('run')} again with feedback",
+        "run_edit": f"name, pin or archive {len(a.get('runs') or [])} run(s)",
+        "find_runs": f"show runs matching {a.get('search') or a.get('show') or 'a filter'}",
         "gate": f"{a.get('decision')} {a.get('node')} in run {a.get('run')}",
         "issue": f"update issue #{a.get('number')}",
         "incident": {"clear": "delete crash reports", "seen": "mark a crash report seen"}.get(

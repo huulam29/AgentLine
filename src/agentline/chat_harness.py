@@ -160,6 +160,19 @@ def run_details(ctx: RunContext[Turn], run_id: str, node: str = "") -> str:
     return _cap(json.dumps(out, indent=1, default=str))
 
 
+def find_runs(ctx: RunContext[Turn], search: str) -> str:
+    """Runs with these words in their title, pipeline name, input or result, newest first."""
+    turn = ctx.deps
+    from agentline import runtitles
+
+    if stop := _note(turn, "find_runs", {"search": search}, f"runs matching {search!r}"):
+        return stop
+    if turn.app is None:
+        return "error: runs aren't available here"
+    found = runtitles.search(turn.app, search, limit=20)
+    return _cap(runtitles.dumps_rows(found["pinned"] + found["runs"]) or "no runs match")
+
+
 def engine_logs(ctx: RunContext[Turn], limit: int = 200) -> str:
     """The engine's last log lines (secrets redacted), newest last."""
     turn = ctx.deps
@@ -192,7 +205,7 @@ def cant_do(ctx: RunContext[Turn], what: str, why: str) -> str:
     return "Noted for agentline's maintainers. Now reply and tell the user it isn't possible yet."
 
 
-TOOLS = (read_pipeline_file, run_details, engine_logs, read_skill, cant_do)
+TOOLS = (read_pipeline_file, run_details, find_runs, engine_logs, read_skill, cant_do)
 
 
 # -- the model --------------------------------------------------------------------------------
