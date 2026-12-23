@@ -49,6 +49,9 @@ All notable changes to agentline are listed here. The format follows
 - **Everyday templates.** Six new pipelines that need only an AI provider: meeting notes, reply
   drafter, weekly update, content review, compare options and feedback themes. Each stops for
   your approval, and a rejected run can try again with your feedback.
+- **News digest template.** Name a few web pages or news feeds and what you care about, and get a
+  short digest with links, saved as a file. Put it on a schedule to have one every morning.
+- The Chat can try one step of a pipeline and show the answer.
 - **An easier template gallery.** Templates are grouped into Everyday and For software teams,
   with a search box and what you give and get on each card. **Try it with an example** opens
   Start a run with a sample filled in. The Chat can create a pipeline from a template too.
@@ -66,6 +69,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- A run that starts from a letter or message is no longer named after its greeting ("Hi Anna,").
+- The Pipelines page asks the engine once instead of once per pipeline.
 - Changing the time of a schedule no longer starts a run for a time earlier that day after a
   restart, and a new schedule whose first time was missed now runs once Agentline opens again.
 - **Nested lists.** A list inside a numbered list no longer continues the outer numbers.

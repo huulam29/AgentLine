@@ -58,6 +58,7 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     assistantApply: rec("assistantApply", { name: "dev/pipeline" }),
     exportPipeline: rec("exportPipeline", { filename: "dev.agentline.zip" }),
     importPipeline: rec("importPipeline", { name: "imported/pipeline", issues: [], applied: ["models.x"] }),
+    tryStep: rec("tryStep", { output: "Fine", error: null, schema_errors: [], cost_usd: 0, seconds: 1, notes: [] }),
     dryRun: rec("dryRun", { status: "done", error: null, nodes: [{ node: "a", status: "done" }, { node: "b", status: "skipped" }] }),
     historyRestore: rec("historyRestore", {}),
     schedules: {
@@ -135,6 +136,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "engine", op: "choose_folder" }, "native folder.choose"],
   [{ type: "pipeline", path: "dev/pipeline.yaml", yaml: "y" }, "assistantApply dev/pipeline.yaml y {}", { changed: "pipelines", pipeline: "dev/pipeline" }],
   [{ type: "export", pipeline: "dev" }, "exportPipeline dev", { result: "Saved dev.agentline.zip" }],
+  [{ type: "try_step", pipeline: "dev", node: "plan" }, 'tryStep dev plan {}', { result: "Fine" }],
   [{ type: "dry_run", pipeline: "dev", payload: { k: 1 } }, 'dryRun {"name":"dev","payload":{"k":1}}', { result: "done: 2 nodes (b skipped)" }],
   [{ type: "restore", pipeline: "dev", commit: "abcdef12" }, "historyRestore dev abcdef12", { changed: "pipelines", pipeline: "dev" }],
   [{ type: "start_run", pipeline: "dev-cycle", payload: { key: "T-1" } }, 'startRun dev-cycle {"key":"T-1"}', { run: "r42" }],

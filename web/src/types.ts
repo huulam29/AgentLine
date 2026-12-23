@@ -143,6 +143,7 @@ export interface PipelineSummary {
   name: string;
   path: string;
   pipeline: string | null;
+  description?: string;
   nodes: number;
   issues: number;
   setup?: PreflightStatus | null;

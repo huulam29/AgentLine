@@ -50,6 +50,7 @@ def test_list_and_get(client: TestClient) -> None:
         "name": NAME,
         "path": "ticket-to-eod/pipeline.yaml",
         "pipeline": "ticket-to-eod",
+        "description": p["description"],
         "nodes": 9,
         "issues": 0,
         "setup": p["setup"],

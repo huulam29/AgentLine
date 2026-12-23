@@ -73,6 +73,7 @@ ACTION_TYPES = (
     "export",
     "import",
     "dry_run",
+    "try_step",  # run one AI step once and show its answer (Pipelines > Try this step)
     "restore",
     "delete_pipeline",
     "schedule",  # set | pause | resume | clear when a pipeline runs by itself (Scheduled page)
@@ -280,6 +281,9 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
      "routes": {"<router>": ["<label per pass>"]}},
+    {"type": "try_step", "pipeline": "<pipeline file name>", "node": "<AI step>", "inputs":
+     {"<what it reads, like payload.text or summary.points>": <value>}} (one real AI call with
+     the saved instructions; left out inputs come from the newest run that has them),
     {"type": "restore", "pipeline": "<pipeline file name>", "commit": "<HISTORY commit>"},
     {"type": "delete_pipeline", "pipeline": "<pipeline file name>"},
     {"type": "schedule", "pipeline": "<pipeline file name>", "op": "set" | "pause" | "resume" |
@@ -1281,7 +1285,7 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if "path" in a and not (isinstance(a["path"], str) and a["path"].strip()):
             return ["path must be a full folder path"]
         return []
-    if kind in ("export", "dry_run", "restore", "delete_pipeline", "schedule"):
+    if kind in ("export", "dry_run", "try_step", "restore", "delete_pipeline", "schedule"):
         issues = _pipeline_known(a.get("pipeline"), root)
         if issues:
             return issues
@@ -1291,6 +1295,12 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if kind == "dry_run":
             if "routes" in a and not isinstance(a["routes"], dict):
                 return ["routes must map a router to a list of labels"]
+            return []
+        if kind == "try_step":
+            if not isinstance(a.get("node"), str) or not a["node"].strip():
+                return ["node must be the name of an AI step"]
+            if not isinstance(a.get("inputs", {}), dict):
+                return ["inputs must map what the step reads to values"]
             return []
         if kind == "restore":
             commit = str(a.get("commit") or "")
@@ -1614,6 +1624,7 @@ def title(a: dict[str, Any]) -> str:
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",
         "dry_run": f"dry run {a.get('pipeline')}",
+        "try_step": f"try the step {a.get('node')} of {a.get('pipeline')}",
         "restore": f"restore {a.get('pipeline')} to {str(a.get('commit'))[:8]}",
         "delete_pipeline": f"delete pipeline {a.get('pipeline')}",
         "schedule": {
@@ -1679,7 +1690,7 @@ def json_text(reply: dict[str, Any]) -> str:
 # run / gate / issue / commit / server that isn't there): one repair round, like pipelines
 REPAIRABLE = ("pipeline", "start_run", "gate", "issue", "restore", "mcp_import", "delete_skill",
               "install_skills",
-              "delete_setting", "incident", "dry_run", "export", "report_issue",
+              "delete_setting", "incident", "dry_run", "try_step", "export", "report_issue",
               "delete_pipeline", "conversation", "schedule")  # fmt: skip
 
 

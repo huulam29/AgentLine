@@ -260,7 +260,8 @@ to find one, then choose:
 - **Use this** to give it a name and choose **Create**. The pipeline opens in the editor, where
   you can see and change its steps.
 
-The **Everyday** templates need only an AI provider, and each stops for your approval:
+The **Everyday** templates need only an AI provider, and each but News digest
+stops for your approval. News digest only saves a file, so it can run on a schedule by itself:
 
 | Template | You give | You get |
 | --- | --- | --- |
@@ -268,11 +269,12 @@ The **Everyday** templates need only an AI provider, and each stops for your app
 | Meeting notes | Rough notes | Decisions, tasks with owners and dates, a follow-up email |
 | Reply drafter | A message and a few words on what to say | A reply, and what to check before sending |
 | Weekly update | Loose notes from your week | A short update with a subject line |
+| News digest | Web pages or news feeds, and what you care about | A short digest with links, saved as a file |
 | Content review | A draft and who reads it | What to fix, worst first, and an improved version |
 | Compare options | Your options and what matters | A side-by-side table and a recommendation |
 | Feedback themes | Comments, one per line | The themes, how often each comes up, and quotes |
 
-These templates send nothing: a reply or an email is text to copy. AI can make mistakes, so check
+These templates send nothing to anyone: a reply or an email is text to copy. AI can make mistakes, so check
 names, dates and numbers before you approve. The counts in Feedback themes are the AI's own.
 
 The templates **For software teams** say what else they need, for example "Needs Claude Code,

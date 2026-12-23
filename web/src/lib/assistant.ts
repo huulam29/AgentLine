@@ -1,6 +1,7 @@
 // The editor assistant's state and pure helpers (tested in assistant.test.ts). The chat panel
 // (components/Assistant.tsx) talks to /api/assistant; the editor publishes the open pipeline
 // here and reloads when the assistant writes it.
+import type { StepTrial } from "../api";
 import { VERDICT_LABEL, type TriageRecord } from "./triage";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import { feedbackApi, requestReport, type Rating, type ReportFormat, type TelemetryStatus } from "./feedback";
@@ -68,6 +69,7 @@ export type MoreAction = (
   | { type: "setup_fix"; pipeline: string; name: string; label?: string; secret?: boolean; value?: string; placeholder?: string; help?: string; link?: string }
   | { type: "export"; pipeline: string }
   | { type: "import"; folder?: string; overwrite?: boolean; apply_settings?: boolean }
+  | { type: "try_step"; pipeline: string; node: string; inputs?: Record<string, unknown> }
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
   | { type: "restore"; pipeline: string; commit: string }
   | { type: "delete_pipeline"; pipeline: string }
@@ -231,6 +233,8 @@ export function actionTitle(a: AssistantAction): string {
       return "Import a pipeline";
     case "dry_run":
       return `Dry run ${a.pipeline}`;
+    case "try_step":
+      return `Try the step ${a.node} of ${a.pipeline}`;
     case "restore":
       return `Restore ${a.pipeline} to ${a.commit.slice(0, 8)}`;
     case "delete_pipeline":
@@ -338,6 +342,11 @@ export function actionDetails(a: AssistantAction): string[] {
       return a.payload !== undefined ? [`payload ${json(a.payload)}`] : [];
     case "run_message":
       return [`"${a.text}"`];
+    case "try_step":
+      return [
+        "one real call to your AI model; no run is recorded",
+        ...Object.entries(a.inputs ?? {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`),
+      ];
     case "dry_run":
       return a.payload !== undefined ? [`payload ${json(a.payload)}`] : [];
     case "run_edit":
@@ -442,6 +451,7 @@ const OWN_CLICK = new Set([
   "install_skills",
   "incident",
   "restore",
+  "try_step",
   "delete_pipeline",
   "schedule",
   "chat_app",
@@ -507,6 +517,8 @@ export interface ApplyDeps {
   assistantApply(path: string, yaml: string, files: Record<string, string>): Promise<{ name: string }>;
   exportPipeline(name: string): Promise<{ filename: string }>;
   importPipeline(file: Blob, opts: { folder?: string; overwrite?: boolean; applySettings?: boolean }): Promise<{ name: string; issues: unknown[]; applied: string[] }>;
+  /** one AI step, once, with its saved instructions; `inputs` over what the newest run had */
+  tryStep(pipeline: string, node: string, inputs: Record<string, unknown>): Promise<StepTrial>;
   dryRun(body: { name: string; payload?: unknown; routes?: Record<string, string[]> }): Promise<{ status: string; error: string | null; nodes: { node: string; status: string }[] }>;
   historyRestore(name: string, commit: string): Promise<unknown>;
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
@@ -722,6 +734,8 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       const r = await deps.dryRun({ name: a.pipeline, payload: a.payload, routes: a.routes });
       return { result: dryRunSummary(r) };
     }
+    case "try_step":
+      return { result: trialSummary(await deps.tryStep(a.pipeline, a.node, a.inputs ?? {})) };
     case "restore":
       await deps.historyRestore(a.pipeline, a.commit);
       return { changed: "pipelines", pipeline: a.pipeline };
@@ -894,6 +908,13 @@ function openReportPage(run: string, format: ReportFormat): void {
 }
 
 /** "done: 5 nodes (plan done, deploy skipped)" */
+/** What a tried step answered, for the card. */
+export function trialSummary(t: StepTrial): string {
+  if (t.error) return `It didn't work: ${t.error}`;
+  const answer = typeof t.output === "string" ? t.output : JSON.stringify(t.output, null, 2);
+  return [answer, ...t.schema_errors.map((e) => `Not as asked: ${e}`)].join("\n");
+}
+
 export function dryRunSummary(r: { status: string; error: string | null; nodes: { node: string; status: string }[] }): string {
   const odd = r.nodes.filter((n) => n.status !== "done").map((n) => `${n.node} ${n.status}`);
   return `${r.status}: ${r.nodes.length} node${r.nodes.length === 1 ? "" : "s"}${odd.length ? ` (${odd.join(", ")})` : ""}${r.error ? `; ${r.error}` : ""}`;

@@ -238,7 +238,8 @@
   flex: 1 1 100%;
   min-width: 0;
 }
-.home-last-run .st {
+.home-last-run .st,
+.home-last-run > .muted {
   flex: none;
 }
 .home-last-title {

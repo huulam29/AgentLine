@@ -316,6 +316,7 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                     "name": files.name_of(p),
                     "path": p.relative_to(files.root).as_posix(),
                     "pipeline": m.get("name"),
+                    "description": m.get("description") or "",
                     "nodes": len(m["nodes"]),
                     "issues": len(m["issues"]),
                     "setup": m.get("setup"),  # this computer's preflight (phase 64)

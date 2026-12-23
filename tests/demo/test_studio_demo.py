@@ -32,7 +32,7 @@ def test_every_everyday_template_has_an_answer_that_fits() -> None:
         assert any(e.payload is None for e in mine), t.name
         for e in mine:
             payload = e.payload or {f.name: f.example for f in spec.start.fields.values()}
-            outputs: dict[str, Any] = {}
+            outputs: dict[str, Any] = {"pages": {"text": "A page"}}
             for n in spec.nodes.values():
                 if n.type != "agent":
                     continue
@@ -42,7 +42,7 @@ def test_every_everyday_template_has_an_answer_that_fits() -> None:
                 assert validate(out, n.output_schema or {}) == [], (t.name, n.id)
                 outputs[n.out or n.id] = out
         seen.add(t.name)
-    assert len(seen) == 7
+    assert len(seen) == 8
 
 
 def test_seeds_runs_in_every_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

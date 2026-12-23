@@ -42,6 +42,11 @@ def test_result_title(value: Any, title: str) -> None:
             {"text": "Team, travel is running 18% over plan. " + "More words follow here. " * 5},
             "Team, travel is running 18% over plan",
         ),
+        (
+            {"text": "Hi Anna,\n\nCan we move the visit to Friday?"},
+            "Can we move the visit to Friday?",
+        ),
+        ({"text": "Hi, can you help?"}, "Hi, can you help?"),
         ({"issue_key": "PROJ-7"}, "PROJ-7"),
         ({"issue": {"key": "PROJ-7", "fields": {"summary": "Fix login"}}}, "PROJ-7 Fix login"),
         ({"file": "orders.csv"}, "orders.csv"),

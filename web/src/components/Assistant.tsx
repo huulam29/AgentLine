@@ -109,6 +109,14 @@ export const deps: ApplyDeps = {
     return { filename };
   },
   importPipeline: api.importPipeline,
+  tryStep: async (pipeline, node, inputs) => {
+    const saved = await api.pipeline(pipeline);
+    const step = { pipeline: saved.name, source: saved.source, files: {}, node };
+    const known = await api.tryInputs(step);
+    if (known.problem) throw new Error(known.problem);
+    const values = Object.fromEntries(known.reads.filter((r) => r.found).map((r) => [r.name, r.value]));
+    return api.tryStep({ ...step, inputs: { ...values, ...inputs } });
+  },
   dryRun: api.dryRun,
   historyRestore: api.historyRestore,
   editRun: async (id, body) => {
