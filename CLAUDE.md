@@ -336,6 +336,32 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 80: Homebrew tap `huulam29/homebrew-agentline` (cask `agentline`, the release's Mac zip;
   `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
   each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
+- **Studio for non-developers (branch `feature/studio-next`, 2026-12-23, built under the user's blanket
+  permission, for review)**: phases 81-92. `scripts/test_parallel.sh` runs the fast suite in shards
+  (~40 s); `uv run python -m demo.studio` is a throwaway studio with stand-in AI (build `web/` first).
+- Phase 81 (run titles, search, tidy up, spec 013): ledger migration 3 `run_info` (`ledger/runinfo.py`:
+  person's title / pin / archive, automatic title, search text; never writes `runs`, so `updated_at`
+  stays); `runtitles.py` (redact, then cut; `RunIndex` loop in `serve`); `GET /api/runs/search|latest`,
+  `PATCH /api/runs/{id}`, `POST /api/runs/archive`; web `RunList.tsx`, `lib/runList.ts` (name a run with
+  `runTitle`/`runLabel`; never load all runs to count); Chat `run_edit`/`find_runs`. `docs/phase-81.md`.
+- Phase 82 (schedules UI, spec 014): "Run on a schedule" dialog, More > Scheduled (`#/scheduled`),
+  `api/schedules.py`, Chat `schedule`. `trigger.input` (merged into the payload), `trigger.enabled:
+  false` (paused). `ScheduleState` holds since when each schedule counts: earlier times never run.
+  `schedule_words.py` is the only place that puts cron into words. `docs/phase-82.md`.
+- Phase 83 (spec 015): `start.fields` describes the Start a run form (`pipeline/start.py form()`, web
+  `startForm()` + `<StartForm>`); everyday templates; every template folder has a `gallery.json` (not
+  copied into new pipelines). Files in Start a run: `textfiles.py` + `api/files.py` (stdlib, bounded,
+  nothing stored, no PDF). Results: `lib/table.ts`, `lib/exports.ts`, `SaveMenu.tsx`, `docxwrite.py`.
+  Chat `use_template`. A new everyday template needs an `example` on its fields, a `gallery.json` and
+  an entry in `demo/studio/examples.py`. `docs/phase-83.md`. Prompts not tried on a real model.
+- Phase 84 (help, spec 016): the user guide inside the app (`lib/help.ts` maps pages to `## N.`
+  sections), `?` shortcuts. Phase 85 (Steps view, spec 017): `lib/steps.ts`, the editor's default for
+  simple pipelines. Phase 86 (spec 018): step instructions edited in the app (`steptext.py`), Put in a
+  value, Try this step (`trystep.py`, `/api/try-step`, Chat `try_step`).
+- Phase 87 (everyday actions, spec 019): `web.read` (public addresses only), `file.save`
+  (`<home>/files`), `email.send` (SMTP), forms in `actions/catalog.py`. Steps that only save or send
+  are never a run's result (`runtitles.DELIVERIES` and web `lib/result.ts`: change both).
+- Phase 88 (Today, spec 020): `#/today` is the first page (`lib/today.ts`).
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
   page header plus rows that open in place (`components/SettingsRows.tsx`). `docs/phase-26.md`.
@@ -463,6 +489,9 @@ uv run python -m agentline.api.dev --pipelines examples --db /tmp/x.db --port 87
 - Chat link tests: `tests/ai/fake_ws.py` (websocket) and fake HTTP APIs for Slack/Discord;
   `tests/ai/fake_telegram.py` (set `TELEGRAM_BOT_TOKEN` and
   `AGENTLINE_TELEGRAM_API`); drive `ChatLink.step()` directly with `poll_wait=0`.
+- Tests can't run an installed `claude` / `codex` / `aider` / ...: `tests/conftest.py` puts failing
+  stand-ins first in PATH (one test used to call the real `claude`, on the person's login).
+  `AGENTLINE_SMOKE=1` leaves the real ones.
 - Every test gets a temp `AGENTLINE_HOME` (autouse in `tests/conftest.py`), so the real
   `~/.agentline` is never touched; `App()` loads `$AGENTLINE_HOME/secrets.env`.
 - The repo path may contain spaces: shell-quote paths in generated scripts and command strings.
