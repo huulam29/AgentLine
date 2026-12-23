@@ -19,6 +19,7 @@ All notable changes to agentline are listed here. The format follows
 - **Search your pipelines** by name or description, once you have more than nine.
 - **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
   key from another provider, and goes straight on once it works, without choosing among hundreds of models.
+- **`agentline serve --open`** opens the page in your browser, already signed in.
 - **AI provider errors in plain words**: no credit left, a refused key, too many requests, a text too long for the
   model. The run shows
   what to do, with a link to the right page.

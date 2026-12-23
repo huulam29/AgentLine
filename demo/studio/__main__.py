@@ -1,4 +1,4 @@
-"""Try Agentline Studio with example data: `uv run python -m demo.studio [--port 8790]`.
+"""Try Agentline Studio with example data: `uv run python -m demo.studio --open`.
 
 Makes a throwaway data folder, runs a few example pipelines through the real engine against a
 stand-in model (`fake_ai.py`: no network, no cost), spreads those runs over the last two weeks,
@@ -187,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--runs", type=int, default=30, help="example runs to make")
     ap.add_argument("--data", help="keep the data in this new, empty folder (default: temporary)")
+    ap.add_argument("--open", action="store_true", help="open it in your browser")
     args = ap.parse_args(argv)
     if args.data:
         home = Path(args.data).resolve()
@@ -212,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
 
     os.chdir(home)
     try:
-        return cli(["serve", "--port", str(args.port)])
+        return cli(["serve", "--port", str(args.port), *(["--open"] if args.open else [])])
     finally:
         if not args.data:
             shutil.rmtree(home, ignore_errors=True)
