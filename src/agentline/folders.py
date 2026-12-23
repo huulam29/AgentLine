@@ -102,14 +102,41 @@ def _same(a: str, b: str) -> bool:
         return one.casefold() == two.casefold()
 
 
-def feeds_itself(spec: Any) -> str | None:
-    """The step that saves into the folder the pipeline watches: each result would start a run."""
-    here = spec.trigger.folder or ""
+def _saves_into(spec: Any, folder: str) -> str | None:
+    """The step that saves files into `folder`, when its setting names a folder outright."""
     for node in spec.nodes.values():
         into = (node.params or {}).get("folder") if node.uses == "file.save" else None
-        if here and isinstance(into, str) and _same(into, here):
+        if folder and isinstance(into, str) and _same(into, folder):
             return str(node.id)
     return None
+
+
+def feeds_itself(spec: Any) -> str | None:
+    """The step that saves into the folder the pipeline watches: each result would start a run."""
+    return _saves_into(spec, spec.trigger.folder or "")
+
+
+def circles(pipelines: Sequence[Any]) -> dict[str, list[str]]:
+    """Pipelines that start each other without end: each saves into the folder the next one
+    watches. `{pipeline: the pipelines of its circle, itself first}`; paused ones break it."""
+    on = [
+        p for p in pipelines
+        if p.spec.trigger.type == "folder" and p.spec.trigger.folder and p.spec.trigger.enabled
+    ]  # fmt: skip
+    feeds = {p.name: [q.name for q in on if _saves_into(p.spec, q.spec.trigger.folder)] for p in on}
+    out = {}
+    for name in feeds:
+        paths, seen = [[name]], {name}
+        while paths and name not in out:
+            path = paths.pop(0)
+            for nxt in feeds[path[-1]]:
+                if nxt == name:
+                    out[name] = path
+                    break
+                if nxt not in seen:
+                    seen.add(nxt)
+                    paths.append([*path, nxt])
+    return out
 
 
 def text_fields(spec: Any) -> list[str]:
@@ -196,11 +223,14 @@ class Watch:
     into: str | None
     input: dict[str, Any] | None = None
     enabled: bool = True
+    circle: list[str] = field(default_factory=list)  # see `circles`
 
 
 def watches(pipelines: Iterable[Any]) -> list[Watch]:
+    pipelines = list(pipelines)
+    found = circles(pipelines)
     return [
-        Watch(p.name, t.folder, target_field(p.spec), t.input, t.enabled)
+        Watch(p.name, t.folder, target_field(p.spec), t.input, t.enabled, found.get(p.name, []))
         for p in pipelines
         if (t := p.spec.trigger).type == "folder" and t.folder
     ]
@@ -339,6 +369,17 @@ class FolderLoop:
         before = self.settling.get(w.name, {})
         self.settling[w.name] = fresh
         ready = [n for n, sig in fresh.items() if sig[0] and before.get(n) == sig]
+        if w.circle:
+            from agentline.words import shown_name
+
+            others = [shown_name(self.app, n) for n in w.circle[1:]]
+            who = (
+                f"It and {' and '.join(others)} start each other" if others else "It starts itself"
+            )
+            raise FolderProblem(
+                f"{who} without end: each saves its results into the folder the next one watches."
+                " Change one of the folders. Until then new files wait."
+            )
         if not ready:
             return 0
         runs = own_runs(self.app, w.name)

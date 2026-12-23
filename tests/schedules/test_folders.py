@@ -18,6 +18,7 @@ from agentline.folders import (
     FolderProblem,
     FolderState,
     check_folder,
+    circles,
     look,
     short,
     text_fields,
@@ -263,3 +264,41 @@ def test_the_format(tmp_path: Path) -> None:
         assert any(why in m for m in found), (extra, found)
     with pytest.raises(SpecError, match="full path"):
         parse_spec(spec(Path("Offers")))
+
+
+def test_pipelines_that_start_each_other_wait(tmp_path: Path) -> None:
+    def make(name: str, watches_: Path, saves: Path, enabled: str = "true") -> Any:
+        text = f"""\
+version: 1
+name: {name}
+start: {{ fields: {{ offer: {{ kind: long }} }} }}
+trigger: {{ type: folder, folder: "{watches_.as_posix()}", enabled: {enabled} }}
+nodes:
+  s:
+    type: action
+    uses: file.save
+    with: {{ name: "x.md", content: "{{{{payload.offer}}}}", folder: "{saves.as_posix()}" }}
+edges: []
+"""
+        return build_pipeline(parse_spec(text), default_registry())
+
+    a, b, c, out = (tmp_path / n for n in ("A", "B", "C", "Out"))
+    for f in (a, b, c, out):
+        f.mkdir()
+    ring = [make("one", a, b), make("two", b, c), make("three", c, a)]
+    row = [make("one", a, b), make("two", b, out), make("three", c, a)]
+    broken = [ring[0], make("two", b, c, "false"), ring[2]]
+    assert circles(ring)["one"] == ["one", "two", "three"] and len(circles(ring)) == 3
+    assert circles(row) == {} and circles(broken) == {}
+
+    app = App(SqliteLedger(tmp_path / "l.db"))
+    for p in ring:
+        app.register_pipeline(p)
+    loop = FolderLoop(app, watches(ring))
+    loop.tick()
+    (a / "new.txt").write_text("hi")
+    assert sum(loop.tick() for _ in range(3)) == 0
+    why = FolderState().read()["one"]["error"]
+    assert "It and Two and Three start each other" in why
+    loop.watches = watches(row)  # a folder was changed: what waited goes on
+    assert sum(loop.tick() for _ in range(2)) == 1
