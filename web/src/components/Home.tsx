@@ -17,6 +17,7 @@ import { runNumbers } from "../lib/words";
 import type { PipelineSummary, Run } from "../types";
 import { Icon, Status } from "./Icon";
 import { ImportButton } from "./ImportExport";
+import { ScheduleLine, useSchedules } from "./ScheduleLine";
 import { rememberStartPipeline } from "./StartRun";
 
 const go = (path: string) => {
@@ -85,6 +86,7 @@ export function PipelinesHome({
       clearInterval(t);
     };
   }, []);
+  const schedules = useSchedules();
   const last = lastRuns(runs);
   const numbers = runNumbers(runs);
   const created = (name: string) => {
@@ -133,6 +135,7 @@ export function PipelinesHome({
                   {pipelineTitle(flow)}
                 </a>
                 <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
+                <ScheduleLine name={p.name} loaded={schedules.loaded} row={schedules.rows.find((s) => s.name === p.name)} />
                 <div className="home-card-foot">
                   {r ? (
                     <a className="home-last-run small" href={`#/runs/${r.id}`} title={formatTime(r.created_at)}>

@@ -232,6 +232,22 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
+### Run a pipeline on a schedule
+
+1. On **Pipelines**, choose **Run on a schedule** on the pipeline's card.
+2. Pick how often and at what time. The sentence and the next three dates show what you picked.
+3. Fill in what each run works on. Every scheduled run gets the same input. Don't put passwords
+   or keys there: Agentline refuses what looks like one.
+4. Choose **Save schedule**.
+
+Runs start only while Agentline is open and the computer is awake. If it was closed at a planned
+time, one run starts when it opens again; **Advanced** has the other choices. **More > Scheduled**
+lists everything that runs by itself. **Pause** stops a schedule for a while, and times that pass
+meanwhile don't run later. **Turn off** removes it.
+
+A pipeline has one way to start by itself: if yours starts from GitHub or Jira, a schedule
+replaces that, and Agentline asks first.
+
 ## 8. Problems, Logs and the rest of More
 
 The top bar has **Pipelines**, **Runs**, **Approvals** and **Settings**. Everything else is under

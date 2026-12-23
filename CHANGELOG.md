@@ -8,9 +8,22 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Run a pipeline on a schedule.** Open "Run on a schedule" on a pipeline's card, in the editor or
+  from the command palette, and pick every day, weekdays, certain days, monthly or every few
+  hours. You see the schedule as a sentence with the next three dates, and you fill in what each
+  run works on, just like Start a run. Agentline must be open for the runs to start.
+- **Scheduled page** (under More): what runs next, how the last scheduled run went, and which
+  pipelines still need setup. Pipeline cards show the next time too.
+- **Pause and resume a schedule.** Times that pass while it is paused don't run later.
+- The Chat can set, change, pause, resume and turn off a schedule.
 - **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
   app, and `brew upgrade --cask agentline` updates it. It's the same unsigned app, so macOS still
   asks you once to allow it.
+
+### Fixed
+
+- Changing the time of a schedule no longer starts a run for a time earlier that day after a
+  restart, and a new schedule whose first time was missed now runs once Agentline opens again.
 
 ## [1.0.0] - 2026-12-17
 

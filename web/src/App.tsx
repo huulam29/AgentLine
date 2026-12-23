@@ -27,6 +27,7 @@ import { setBadge } from "./lib/badge";
 import { PRIMARY_NAV, badgeCount } from "./lib/nav";
 import { MoreMenu } from "./components/MoreMenu";
 import { PipelinesHome } from "./components/Home";
+import { ScheduledPage } from "./components/ScheduledPage";
 import { RunsHome } from "./components/RunsHome";
 import { buildCommands, dialogOpen, isTypingTarget, SequenceKeys } from "./lib/commands";
 import { REFRESH_EVENT, refresh, restartEngine, useEngineHealth } from "./lib/engine";
@@ -46,6 +47,7 @@ type Route =
   | { view: "problems"; issue?: number }
   | { view: "logs" }
   | { view: "lessons" }
+  | { view: "scheduled" }
   | { view: "app-reports" }
   | { view: "fix"; kind: string; id: string };
 
@@ -59,6 +61,7 @@ function parse(hash: string): Route {
   if (view === "approvals") return { view: "approvals" };
   if (view === "problems") return { view: "problems", issue: arg && /^\d+$/.test(arg) ? Number(arg) : undefined };
   if (view === "logs") return { view: "logs" };
+  if (view === "scheduled") return { view: "scheduled" };
   if (view === "lessons") return { view: "lessons" };
   if (view === "app-reports") return { view: "app-reports" };
   if (view === "fix") return { view: "fix", kind: rest[0] ?? "", id: decodeURIComponent(rest.slice(1).join("/")) };
@@ -83,6 +86,7 @@ const ROUTE_PANELS: Record<Route["view"], PanelName[]> = {
   problems: [],
   logs: [],
   lessons: [],
+  scheduled: [],
   "app-reports": [],
   pipelines: ["pipelines", "inspector"],
   runs: ["runs", "run-detail"],
@@ -342,6 +346,10 @@ function Studio() {
         ) : route.view === "app-reports" ? (
           <section className="content">
             <AppReports />
+          </section>
+        ) : route.view === "scheduled" ? (
+          <section className="content">
+            <ScheduledPage />
           </section>
         ) : route.view === "lessons" ? (
           <section className="content">
