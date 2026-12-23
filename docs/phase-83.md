@@ -15,7 +15,7 @@ and plan was waived for this work ("don't ask me to approve anything").
       tone: { kind: choice, choices: [Friendly, Formal], default: Friendly }
   ```
 
-  Kinds: `text`, `long`, `choice`, `number`, `yes-no`, `list`. `GET /api/pipelines/{name}/start`
+  Kinds: `text`, `long`, `choice`, `number`, `yes-no`, `list`. `GET /api/runs/start-info`
   gives them as `form`. Every way to start a run fills unanswered fields with their default or a
   blank (`preflight._payload`), so a prompt never meets a missing field. With `input: text` the
   only field is `text`. `feedback` is reserved for Try again.
