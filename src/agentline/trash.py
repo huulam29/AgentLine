@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
 import secrets
 import shutil
@@ -45,6 +46,29 @@ def list_all() -> list[dict[str, Any]]:
     return [n for p in found if _ID.match(p.name) and (n := _read(p)) is not None]
 
 
+def _move(source: Path, dest: Path) -> None:
+    """Rename; on another disk copy everything, then remove the source. A copy that fails is
+    removed again and `source` is as it was."""
+    try:
+        os.rename(source, dest)
+        return
+    except OSError:
+        pass
+    try:
+        if source.is_dir():
+            shutil.copytree(source, dest, symlinks=True)
+        else:
+            shutil.copy2(source, dest)
+    except (OSError, shutil.Error):
+        with contextlib.suppress(OSError):
+            fsutil.rmtree(dest) if dest.is_dir() else dest.unlink()
+        raise
+    if source.is_dir():
+        fsutil.rmtree(source)
+    else:
+        source.unlink()
+
+
 def rest_triggers(pipeline: str) -> None:
     """Its schedule and folder count as off, so whatever comes back under this name starts from
     then on: no run for a time or a file that came while it was deleted."""
@@ -59,7 +83,7 @@ def rest_triggers(pipeline: str) -> None:
 def delete(files: Any, path: Path, model: dict[str, Any], *, by: str) -> dict[str, Any]:
     """Move the pipeline file `path` here: one in its own folder (`<name>/pipeline.yaml` with no
     other pipeline beside it) goes with its folder; a loose `x.yaml` goes alone, since files next
-    to it may be shared. The copy is complete before anything is removed."""
+    to it may be shared. Moved in one go where the disk allows it, else copied in full first."""
     folder = path.parent
     others = [p for p in files.files() if p != path and p.is_relative_to(folder)]
     whole = folder != files.root and path.name == "pipeline.yaml" and not others
@@ -81,12 +105,10 @@ def delete(files: Any, path: Path, model: dict[str, Any], *, by: str) -> dict[st
         try:
             entry.mkdir(parents=True)
             kept = entry / "files"
-            if whole:
-                shutil.copytree(source, kept, symlinks=True)
-            else:
-                kept.mkdir()
-                shutil.copy2(source, kept / source.name)
             (entry / NOTE).write_text(json.dumps(note, indent=1), encoding="utf-8")
+            if not whole:
+                kept.mkdir()
+            _move(source, kept if whole else kept / source.name)
         except (OSError, shutil.Error) as e:
             with contextlib.suppress(OSError):
                 fsutil.rmtree(entry)
@@ -94,10 +116,6 @@ def delete(files: Any, path: Path, model: dict[str, Any], *, by: str) -> dict[st
                 "This pipeline couldn't be kept for Recently deleted, so it wasn't deleted"
                 f" ({getattr(e, 'strerror', None) or type(e).__name__})."
             ) from None
-        if whole:
-            fsutil.rmtree(source)
-        else:
-            source.unlink()
         history.record(files.root, f"delete {note['name']}")
     return {**note, "id": entry.name}
 
@@ -125,11 +143,8 @@ def restore(files: Any, deleted_id: str) -> dict[str, Any]:
             )
         rest_triggers(note["pipeline"])  # before the engine can load it again
         kept = entry / "files"
-        if note["place"].endswith("/"):
-            shutil.copytree(kept, dest, symlinks=True)
-        else:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(kept / dest.name, dest)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _move(kept if note["place"].endswith("/") else kept / dest.name, dest)
         fsutil.rmtree(entry)
         history.record(files.root, f"restore deleted {note['name']}")
     return note

@@ -466,6 +466,8 @@ export interface LineageItem {
   summary: string;
   size: number | null;
   from?: string | null;
+  /** a person corrected it before approving; from: hash of the step's own version */
+  edited?: { by: string; at: number; from: string };
 }
 
 export interface LineageEntry {
@@ -501,6 +503,8 @@ export interface RunDetail {
   tasks?: TaskInfo[];
   /** per node: tasks pending / running / done / failed (a plain node counts as one task) */
   node_counts?: Record<string, TaskCounts>;
+  /** waiting gate -> the steps whose output can be corrected there, with its hash (agentline.gateedits) */
+  editable?: Record<string, Record<string, string>>;
   /** null: changes can't be asked for on this run */
   changes?: Changes | null;
 }

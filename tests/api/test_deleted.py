@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from agentline import App, SqliteLedger, paths
+from agentline import App, SqliteLedger, paths, trash
 from agentline.api.server import create_server
 from agentline.folders import FolderLoop, FolderState, Watch
 from agentline.schedules import ScheduleState, utc_now
@@ -84,6 +84,7 @@ def test_nothing_is_deleted_when_it_cant_be_kept(
     def full(*a: object, **k: object) -> None:
         raise OSError(28, "No space left on device")
 
+    monkeypatch.setattr(trash.os, "rename", full)
     monkeypatch.setattr(shutil, "copytree", full)
     r = client.delete("/api/pipelines/letters/pipeline")
     assert r.status_code == 500 and "wasn't deleted" in r.json()["detail"]
@@ -121,3 +122,21 @@ def test_a_restored_schedule_counts_from_the_restore(c: tuple[TestClient, Path, 
     data = state._read() or {}
     ScheduleState._apply(data, "letters", "0 9 * * * UTC", before, False)
     assert data["letters"]["since"] is not None
+
+
+def test_a_folder_on_another_disk_is_copied(
+    c: tuple[TestClient, Path, App], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, root, _ = c
+
+    def other_disk(*a: object) -> None:
+        raise OSError(18, "Cross-device link")
+
+    monkeypatch.setattr(trash.os, "rename", other_disk)
+    for name in ("letters/pipeline", "loose"):
+        gone = client.delete(f"/api/pipelines/{name}").json()["id"]
+        assert not (root / f"{name}.yaml").exists()
+        assert client.post(f"/api/deleted-pipelines/{gone}/restore").status_code == 200
+        assert (root / f"{name}.yaml").exists()
+    assert (root / "letters" / "prompts" / "a.md").read_text() == "Write it."
+    assert list(paths.deleted_dir().iterdir()) == []

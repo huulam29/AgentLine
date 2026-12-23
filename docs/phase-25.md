@@ -123,7 +123,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | rename, pin, archive runs (Runs list, phase 81) | `run_edit` (`runs`, `title` / `pinned` / `archived`) |
 | | compare two runs (phase 90) | `compare_runs` (opens them side by side) |
 | | search and filter the Runs list (phase 81) | `find_runs` (opens the list with the filter) |
-| Approvals | approve / reject a gate | `gate` decision approve / reject |
+| Approvals | approve / reject a gate | `gate` decision approve (with `edits`) / reject |
 | Problems | issue status, add a note | `issue` |
 | | delete a crash report / all | `incident` op delete / clear |
 | App reports | export every report as a .zip (phase 54) | `engine` op export_reports |

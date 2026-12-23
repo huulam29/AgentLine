@@ -47,7 +47,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, restart, runtitles, tryagain
+from agentline import __version__, gateedits, restart, runtitles, tryagain
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -221,9 +221,15 @@ class RetryBody(BaseModel):
     node: str | None = None
 
 
+class EditBody(BaseModel):
+    value: Any
+    hash: str | None = None  # the output it was made from
+
+
 class GateBody(BaseModel):
     node: str | None = None
     comment: str = ""
+    edits: dict[str, EditBody] | None = None  # approve only: step -> what it should have written
 
 
 class TryAgainBody(BaseModel):
@@ -383,6 +389,11 @@ def create_runs_router(
             row = tx.run_row(run_id)
             shown = runtitles.row_dict(app, tx, row) if row else {}
             changes = tryagain.offer(app, tx, run)
+            editable = {
+                x.node_id: gateedits.editable(app, tx, run, x)
+                for x in execs
+                if x.status == "waiting" and x.detail.get("kind") == "gate"
+            }
         pipeline = None
         if files is not None and (found := files.find_by_pipeline_name(run.flow)):
             pipeline = {"name": found[0], "model": found[1]}
@@ -396,6 +407,7 @@ def create_runs_router(
             "next_commands": next_commands(run, execs),
             "tasks": [task_dict(t) for t in tasks],
             "node_counts": node_counts(execs, tasks),
+            "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
             "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
         }
 
@@ -528,8 +540,15 @@ def create_runs_router(
     def _decide(run_id: str, body: GateBody, verb: str, request: Request) -> dict[str, Any]:
         actor = actor_of(request)
         fn = app.approve if verb == "approve" else app.reject
+        more: dict[str, Any] = {}
+        if body.edits:
+            if verb == "reject":
+                raise HTTPException(422, "Only an approval can carry edits.")
+            more["edits"] = {k: v.model_dump() for k, v in body.edits.items()}
         try:
-            gate = asyncio.run(fn(run_id, body.node, actor=actor, comment=body.comment, via="app"))
+            gate = asyncio.run(
+                fn(run_id, body.node, actor=actor, comment=body.comment, via="app", **more)
+            )
         except PermissionError as e:
             raise HTTPException(403, str(e)) from None
         except ValidationError as e:

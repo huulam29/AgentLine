@@ -21,14 +21,14 @@ refuses to open it, so try the demo before.
    by writing what the AI should do.
 3. **Start a run**: drop a Word, Excel, PDF or text file on the box.
 4. A finished run: the result first, tables, Save as Word or Excel-ready CSV, print, compare two runs.
-5. **Ask for changes** under a result, or instead of approving.
+5. At an approval: **Edit** what the AI wrote and approve that, or **Ask for changes**.
 6. A pipeline's **Steps** tab: Add a step, edit instructions and questions, Put in a value, Try this step.
 7. **Run a list** (the "..." of a pipeline card): one run per row of a spreadsheet.
 8. **Run on a schedule**, or for each new file in a folder: More > Scheduled.
 9. Delete a pipeline, then **Recently deleted** at the end of Pipelines.
 10. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-98.md` (there is no 91); specs 013-027.
+Phase notes: `docs/phase-81.md` to `docs/phase-99.md` (there is no 91); specs 013-028.
 
 ## Please decide or check
 
@@ -41,7 +41,7 @@ Phase notes: `docs/phase-81.md` to `docs/phase-98.md` (there is no 91); specs 01
   reading a folder, and its notifications, are unseen.
 - Not run on Windows, on a network drive, or on Postgres.
 - New dependency: `pypdf` (pure Python, in the `server` extra).
-- Decisions made for you are in ARCHITECTURE.md §12, rows 95-105.
+- Decisions made for you are in ARCHITECTURE.md §12, rows 95-106.
 - The security review of the new code was mine, not an independent one (`docs/phase-93.md`). To read
   first: `integrations/webpage.py`, `textfiles.py`, `pdftext.py`, `folders.py`, `steptext.py`, `trystep.py`.
 - Until this branch, one test ran the real `claude` program installed on this computer, on its

@@ -625,6 +625,7 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 | 103 | A folder start (`trigger: {type: folder}`) runs only for files that come after it was set; what it has seen is in a state file, a run's dedupe key holds the file's hash, and imported pipelines start paused | same | Phase 95 |
 | 104 | Deleting a pipeline keeps it in `<home>/deleted` until a person deletes it for good; a restored one counts its schedule and folder from the restore | same | Phase 96 |
 | 105 | Changing a result is a new run with `feedback` and `last_result` in its input, not an edit of the old run. The engine adds both to the AI step that wrote the result, so existing pipelines need no change | same | Phase 98 |
+| 106 | A person can correct what an AI step wrote before approving: a new artifact becomes that step's output in the approval's own transaction (fenced by the hash it was made from), with an `edited` lineage link; the step's own version is kept. Outputs of actions and `for_each` steps can't be edited | same | Phase 99 |
 
 ## 13. Open questions
 

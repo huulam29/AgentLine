@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Edit before approving.** Correct a word or a number in what the AI wrote, then choose "Approve with my
+  edits". The next steps use your version, and the AI's version is kept.
 - **Ask for changes.** On a finished result, or instead of approving, say what should be different
   ("shorter, and mention Friday"). The AI changes its last result in a new run. It works with the
   pipelines you already have.

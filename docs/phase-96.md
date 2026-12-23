@@ -4,7 +4,8 @@ Approach: Spec Kit (`specs/026-recently-deleted`, Lane 1, written by hand) for t
 the rest. Built under the user's blanket permission of 2026-12-23; for review.
 
 - **Recently deleted.** `trash.py`, `api/deleted.py`, `DeletedPipelines.tsx`, Chat `deleted_pipeline`. The
-  files are copied to `<home>/deleted/` before anything is removed; nothing is cleaned up by itself.
+  files are moved to `<home>/deleted/` (on another disk: copied in full, then removed); nothing is
+  cleaned up by itself.
   A restored pipeline starts by itself again if it had a schedule or a folder: times and files from
   before the restore don't run. Its own place and name must be free.
 - **Names.** `words.shown_name(app, flow, node)`: Problems and chat apps say the `title:` of a pipeline and

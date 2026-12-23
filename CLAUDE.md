@@ -337,7 +337,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
   each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
 - **Studio for non-developers (branch `feature/studio-next`, 2026-12-23, built under the user's blanket
-  permission, for review)**: phases 81-98. `scripts/test_parallel.sh` runs the fast suite in shards
+  permission, for review)**: phases 81-99. `scripts/test_parallel.sh` runs the fast suite in shards
   (~40 s); `uv run python -m demo.studio` is a throwaway studio with stand-in AI (build `web/` first).
 - Phase 81 (run titles, search, tidy up, spec 013): ledger migration 3 `run_info` (`ledger/runinfo.py`:
   person's title / pin / archive, automatic title, search text; never writes `runs`, so `updated_at`
@@ -373,6 +373,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   and steps for people. Phase 97: `pipeline/yamlcache.py`: parsed YAML by exact text, a copy per caller.
 - Phase 98 (spec 027): Ask for changes (`tryagain.ask` / `section` / `offer`, `AskChanges.tsx`): a new run with
   `feedback` + `last_result`; `compile.py` appends both to the AI step that wrote the result.
+- Phase 99 (spec 028): edit before approving (`gateedits.py`, `App.approve(edits=)`, `EditOutput.tsx`): replaces the
+  step's `result_ref` in the approval's transaction; lineage link direction `edited`, `detail.edited`.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

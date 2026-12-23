@@ -338,16 +338,28 @@ class App:
         actor: str | None = None,
         comment: str = "",
         via: str | None = None,
+        edits: dict[str, dict[str, Any]] | None = None,
     ) -> Execution:
         """Approve the run's waiting gate (the only one, or `node_id`). The event delivery and
-        the audit row commit in one transaction."""
+        the audit row commit in one transaction, and so do `edits` (`{step: {value, hash?}}`:
+        what the person corrected first, agentline.gateedits)."""
+        from agentline import gateedits
+
         who = actor or default_actor()
 
         def _do(tx: LedgerTx) -> Execution:
             gate = self._one_gate(tx, run_id, node_id, who)
+            changed = gateedits.apply(self, tx, run_id, gate, edits, who) if edits else []
             payload = {"approved": True, "by": who, "comment": comment, "at": time.time()}
             self.scheduler.deliver_event(tx, gate.correlation_key or "", payload)
-            detail = {"gate": gate.key, "execution_id": gate.id, "comment": comment}
+            detail: dict[str, Any] = {
+                "gate": gate.key, "execution_id": gate.id, "comment": comment
+            }  # fmt: skip
+            if changed:
+                detail["edited"] = changed
+                said = f"{', '.join(changed)} edited by {who} before approving"
+                tx.add_journal(run_id, "edit", said,
+                               node_id=gate.node_id, detail={"steps": changed})  # fmt: skip
             if via:
                 detail["via"] = via
             self._audit(tx, who, "approve", run_id, gate.node_id, detail)
@@ -485,7 +497,8 @@ class App:
 
     def lineage(self, run_id: str) -> list[dict[str, Any]]:
         """Each execution of the run with what it read and wrote: name, hash, summary, size.
-        Reads also name their source execution (`from`, e.g. `implement#2`)."""
+        Reads also name their source execution (`from`, e.g. `implement#2`); an output a person
+        edited before approving has `edited` ({by, at, from: the hash it replaced})."""
         with self.ledger.read() as tx:
             execs = tx.list_executions(run_id)
             links = tx.list_artifact_links(run_id)
@@ -516,6 +529,10 @@ class App:
                     src = by_id.get(k.source_execution_id or "")
                     item["from"] = src.key if src else None
                     entry["reads"].append(item)
+                elif k.direction == "edited":  # by a person at an approval: now the output
+                    item["edited"] = x.detail.get("edited") or {}
+                    entry["writes"] = [w for w in entry["writes"] if w["name"] != k.name]
+                    entry["writes"].append(item)
                 else:
                     entry["writes"].append(item)
             out.append(entry)

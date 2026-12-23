@@ -223,6 +223,9 @@
 .ask-changes-open {
   margin-top: var(--space-3);
 }
+.ask-changes-open {
+  justify-self: start;
+}
 @media print {
   .ask-changes,
   .ask-changes-open {

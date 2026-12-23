@@ -179,6 +179,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "compare_runs", runs: ["r1", "r2"] }, "openCompare r1 r2", { result: "Opened the comparison" }],
   [{ type: "find_runs", search: "travel", show: "done" }, 'openRuns {"q":"travel","show":"done","pipeline":""}', { result: "Opened the Runs list" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "approve", comment: "ship" }, "approve r1 ok ship", { run: "r1" }],
+  [{ type: "gate", run: "r1", node: "ok", decision: "approve", edits: { write: "Hi" } }, `approve r1 ok  ${JSON.stringify({ write: { value: "Hi" } })}`, { run: "r1" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "reject" }, "reject r1 ok "],
   [{ type: "issue", number: 3, status: "fixed", note: "done" }, 'updateIssue 3 {"status":"fixed","note":"done"}'],
   [{ type: "incident", op: "delete", id: "i1" }, "deleteIncident i1"],

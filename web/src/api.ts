@@ -696,8 +696,9 @@ export const api = {
     const p = await api.pipeline(name);
     await api.saveModel(name, { ...forSave(p.model), title: title.trim() || null }, p.source);
   },
-  approve: (runId: string, node: string, comment: string) =>
-    call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment }),
+  /** `edits`: what the person corrected first, by step (spec 028) */
+  approve: (runId: string, node: string, comment: string, edits?: Record<string, { value: unknown; hash?: string }>) =>
+    call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment, ...(edits ? { edits } : {}) }),
   reject: (runId: string, node: string, comment: string) =>
     call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/reject`, { node, comment }),
   startRun: (pipeline: string, payload: unknown, text?: string) =>
