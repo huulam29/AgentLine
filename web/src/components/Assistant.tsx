@@ -153,6 +153,7 @@ export const deps: ApplyDeps = {
   },
   sendRunMessage: api.sendRunMessage,
   retryRun: api.retryRun,
+  askChanges: api.askChanges,
   tryAgain: api.tryAgain,
   approve: api.approve,
   reject: api.reject,

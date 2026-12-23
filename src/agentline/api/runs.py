@@ -22,6 +22,8 @@ Routes (under `/api`):
 - `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
                               issues, setup}}` when this computer isn't set up for it (preflight)
+- `POST /runs/{id}/changes`    `{feedback, node?}`: ask for changes on a run that waits at an
+                              approval (rejects it) or is done; a NEW run (agentline.tryagain)
 - `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
                               plus `feedback` (agentline.tryagain); 409 like `POST /runs`
 - `GET /runs/{id}/compare-with`  `{suggested}`: the run to compare it with, a list row plus
@@ -45,7 +47,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, restart, runtitles
+from agentline import __version__, restart, runtitles, tryagain
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -228,6 +230,11 @@ class TryAgainBody(BaseModel):
     feedback: str | None = None
 
 
+class ChangesBody(BaseModel):
+    feedback: str
+    node: str | None = None  # which approval, when several wait
+
+
 class StartBody(BaseModel):
     pipeline: str
     payload: dict[str, Any] = Field(default_factory=dict)
@@ -375,6 +382,7 @@ def create_runs_router(
             tasks = tx.list_tasks(run_id)
             row = tx.run_row(run_id)
             shown = runtitles.row_dict(app, tx, row) if row else {}
+            changes = tryagain.offer(app, tx, run)
         pipeline = None
         if files is not None and (found := files.find_by_pipeline_name(run.flow)):
             pipeline = {"name": found[0], "model": found[1]}
@@ -388,6 +396,7 @@ def create_runs_router(
             "next_commands": next_commands(run, execs),
             "tasks": [task_dict(t) for t in tasks],
             "node_counts": node_counts(execs, tasks),
+            "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
         }
 
     @router.get("/runs/{run_id}/journal")
@@ -424,7 +433,7 @@ def create_runs_router(
 
     @router.post("/runs/{run_id}/try-again")
     def try_again(run_id: str, body: TryAgainBody) -> dict[str, Any]:
-        from agentline import preflight, tryagain
+        from agentline import preflight
 
         try:
             return tryagain.try_again(app, run_id, body.feedback)
@@ -433,9 +442,28 @@ def create_runs_router(
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
 
+    @router.post("/runs/{run_id}/changes")
+    def ask_changes(run_id: str, body: ChangesBody, request: Request) -> dict[str, Any]:
+        """Ask for changes (spec 027): rejects a waiting approval, then starts the new run."""
+        from agentline import preflight
+
+        if not body.feedback.strip():
+            raise HTTPException(422, "Say what should change.")
+        try:
+            return asyncio.run(
+                tryagain.ask(
+                    app, run_id, body.feedback, actor=actor_of(request), node=body.node or None
+                )
+            )
+        except preflight.SetupNeeded as e:
+            raise HTTPException(409, e.body()) from None
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from None
+        except ValidationError as e:
+            raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+
     @router.get("/runs/{run_id}/compare-with")
     def compare_with(run_id: str) -> dict[str, Any]:
-        from agentline import tryagain
 
         try:
             return {"suggested": tryagain.compare_with(app, run_id)}
@@ -467,6 +495,7 @@ def create_runs_router(
                                 "approvers": x.detail.get("approvers") or [],
                                 "waiting_since": x.started_at or x.created_at,
                                 "payload": run.payload,
+                                "changes": tryagain.offer(app, tx, run),
                             }
                         )
         return sorted(out, key=lambda a: a["waiting_since"] or 0)

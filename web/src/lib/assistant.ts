@@ -25,6 +25,7 @@ export type KeyAction = { type: "key"; name: string } & Why;
 export type FetchSkillsAction = { type: "fetch_skills" } & Why;
 export type SkillAction = { type: "skill"; name: string; description?: string; body: string } & Why;
 export type RetryAction = { type: "retry"; run: string; node?: string } & Why;
+export type AskChangesAction = { type: "ask_changes"; run: string; feedback: string } & Why;
 export type TryAgainAction = { type: "try_again"; run: string; feedback?: string } & Why;
 export type PipelineAction = {
   type: "pipeline";
@@ -143,6 +144,7 @@ export type AssistantAction = (
   | PipelineAction
   | SkillAction
   | RetryAction
+  | AskChangesAction
   | TryAgainAction
   | MoreAction
 ) & {
@@ -288,6 +290,8 @@ export function actionTitle(a: AssistantAction): string {
       return `Message run ${a.run}`;
     case "retry":
       return `Retry run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
+    case "ask_changes":
+      return `Ask for changes to run ${a.run}`;
     case "try_again":
       return `Try run ${a.run} again with feedback`;
     case "run_edit": {
@@ -392,6 +396,8 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.title !== undefined && a.pinned !== undefined ? [a.pinned ? "also pinned" : "also unpinned"] : []),
         ...(a.archived ? ["hidden from the Runs list; nothing is deleted"] : []),
       ];
+    case "ask_changes":
+      return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes"];
     case "gate":
       return a.comment ? [`comment: ${a.comment}`] : [];
     case "issue":
@@ -509,6 +515,7 @@ const OWN_CLICK = new Set([
   "restore_backup",
   "setup_fix",
   "gate",
+  "ask_changes",
   "delete_setting",
   "claude_logout",
   "delete_key",
@@ -609,6 +616,7 @@ export interface ApplyDeps {
   openNewList(pipeline: string): void;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
+  askChanges(id: string, feedback: string): Promise<{ run_id: string }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
   editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
   archiveRuns(ids: string[], archived: boolean): Promise<{ changed: string[]; skipped: { id: string; reason: string }[] }>;
@@ -896,6 +904,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "retry": {
       const r = await deps.retryRun(a.run, a.node);
       return { run: a.run, result: `Retried ${r.retried} step${r.retried === 1 ? "" : "s"}` };
+    }
+    case "ask_changes": {
+      const r = await deps.askChanges(a.run, a.feedback);
+      return { run: r.run_id, result: "A new run is making the changes" };
     }
     case "try_again": {
       const r = await deps.tryAgain(a.run, a.feedback);

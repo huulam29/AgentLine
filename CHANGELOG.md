@@ -8,6 +8,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Ask for changes.** On a finished result, or instead of approving, say what should be different
+  ("shorter, and mention Friday"). The AI changes its last result in a new run. It works with the
+  pipelines you already have.
 - **Recently deleted.** A deleted pipeline goes to a list at the end of **Pipelines**, where you can restore
   it with its steps and instructions, or delete it for good.
 - **Start on new files.** Choose a folder for a pipeline (**More > Scheduled > Watch a folder**), and each
@@ -93,6 +96,7 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **Try again with this feedback** gives the AI the result it was about, not only your words.
 - **Today** and **Pipelines** refresh about nine times faster when you have many pipelines.
 - Problems and messages in Telegram, Slack and Discord use the names you gave pipelines and steps.
 - **Read a web page** gives up in time on a site that answers very slowly.

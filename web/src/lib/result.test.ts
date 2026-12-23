@@ -17,6 +17,7 @@ import {
   shownStatus,
   valueToText,
   waitingGates,
+  againSentence,
 } from "./result";
 
 const ex = (node_id: string, status: string, finished_at: number, more: Partial<Execution> = {}): Execution => ({
@@ -72,6 +73,14 @@ function detail(executions: Execution[], writes: Record<string, string[]>, statu
     },
   } as unknown as RunDetail;
 }
+
+describe("againSentence", () => {
+  it("names what runs again, or says nothing", () => {
+    expect(againSentence({ again: [] })).toBe("");
+    expect(againSentence({ again: ["Send the email"] })).toBe("The whole pipeline runs again, with Send the email.");
+    expect(againSentence({ again: ["A", "B", "C"] })).toBe("The whole pipeline runs again, with A, B and C.");
+  });
+});
 
 describe("resultSources", () => {
   it("takes the last steps of the graph that wrote output", () => {

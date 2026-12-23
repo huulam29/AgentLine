@@ -8,8 +8,10 @@ import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
 import { ago, decisionDetail, promptHasMore, promptSummary } from "../lib/approvals";
 import { decisionToast, onRunsChanged, runsChanged, statusAfter, toast } from "../lib/live";
+import { againSentence } from "../lib/result";
 import { runLabel, runTitle } from "../lib/runList";
 import { formatTime } from "../lib/runs";
+import { askForChanges } from "./AskChanges";
 import { Icon, Status } from "./Icon";
 import { Markdown } from "./Markdown";
 
@@ -61,6 +63,20 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
       setBusy(null);
     }
   };
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(null);
+  const change = async (a: Approval) => {
+    const words = (comments[a.execution_id] ?? "").trim();
+    if (!words) {
+      setRefused({ id: a.execution_id, why: "Write what should change first." });
+      document.getElementById(`approval-${a.execution_id}-note`)?.focus();
+      return;
+    }
+    setBusy(a.execution_id);
+    const why = await askForChanges(a.run_id, words, a.node_id);
+    setBusy(null);
+    setRefused(why ? { id: a.execution_id, why } : null);
+    if (!why) onChanged?.();
+  };
   const waiting = (items ?? []).filter((a) => !gone.has(a.execution_id));
   return (
     <div className="page">
@@ -96,9 +112,14 @@ export function Approvals({ onChanged }: { onChanged?: () => void }) {
               focus={a.execution_id === rejecting}
               focusRef={focusRef}
               comment={comments[a.execution_id] ?? ""}
-              onComment={(v) => setComments({ ...comments, [a.execution_id]: v })}
+              onComment={(v) => {
+                setComments({ ...comments, [a.execution_id]: v });
+                setRefused(null);
+              }}
+              problem={refused?.id === a.execution_id ? refused.why : null}
               busy={busy}
               onDecide={(approve) => void decide(a, approve)}
+              onChange={() => void change(a)}
             />
           )))
         )}
@@ -165,6 +186,8 @@ function ApprovalCard({
   onComment,
   busy,
   onDecide,
+  onChange,
+  problem,
 }: {
   a: Approval;
   title: string;
@@ -176,6 +199,8 @@ function ApprovalCard({
   onComment: (v: string) => void;
   busy: string | null;
   onDecide: (approve: boolean) => void;
+  onChange: () => void;
+  problem: string | null;
 }) {
   const more = promptHasMore(a.prompt);
   const [open, setOpen] = useState(false);
@@ -209,18 +234,30 @@ function ApprovalCard({
       <div className="row">
         <input
           ref={focus ? focusRef : undefined}
+          id={`${id}-note`}
           value={comment}
-          placeholder="Reason or note (optional)"
-          aria-label={`Reason or note for ${title} (optional)`}
+          placeholder={a.changes ? "What should change, or a note" : "Reason or note (optional)"}
+          aria-label={a.changes ? `What should change, or a note, for ${title}` : `Reason or note for ${title} (optional)`}
           onChange={(e) => onComment(e.target.value)}
         />
         <button type="button" className="danger" disabled={busy !== null} onClick={() => onDecide(false)}>
           {mine ? "Saving…" : "Reject"}
         </button>
+        {a.changes && (
+          <button type="button" disabled={busy !== null} onClick={onChange} title="The AI changes this result in a new run, and asks you again">
+            Ask for changes
+          </button>
+        )}
         <button type="button" className="primary" disabled={busy !== null} onClick={() => onDecide(true)}>
           Approve
         </button>
       </div>
+      {problem && (
+        <p className="small issue" role="alert">
+          {problem}
+        </p>
+      )}
+      {a.changes && a.changes.again.length > 0 && <p className="small muted">If you ask for changes: {againSentence(a.changes)}</p>}
       <p className="small muted approval-meta">
         At step {a.node_id} ·{" "}
         <a href={`#/runs/${a.run_id}`}>Open the run</a>

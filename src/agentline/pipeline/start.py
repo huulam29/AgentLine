@@ -48,10 +48,10 @@ def input_kind(spec: PipelineSpec) -> str:
 
 def payload_fields(spec: PipelineSpec) -> list[str]:
     from agentline.dryrun import referenced_paths
-    from agentline.tryagain import FEEDBACK_FIELD
+    from agentline.tryagain import OWN_FIELDS
 
     paths = referenced_paths(spec).get("payload", set())
-    read = sorted(p for p in paths if p.split(".")[0] != FEEDBACK_FIELD)  # set by Try again
+    read = sorted(p for p in paths if p.split(".")[0] not in OWN_FIELDS)  # set by Try again
     return [*spec.start.fields, *(p for p in read if p.split(".")[0] not in spec.start.fields)]
 
 

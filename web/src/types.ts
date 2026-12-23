@@ -484,6 +484,11 @@ export interface NextCommand {
   description: string;
 }
 
+/** Ask for changes is possible (agentline.tryagain.offer): `again` names the steps that act and run again. */
+export interface Changes {
+  again: string[];
+}
+
 export interface RunDetail {
   run: Run;
   executions: Execution[];
@@ -496,6 +501,8 @@ export interface RunDetail {
   tasks?: TaskInfo[];
   /** per node: tasks pending / running / done / failed (a plain node counts as one task) */
   node_counts?: Record<string, TaskCounts>;
+  /** null: changes can't be asked for on this run */
+  changes?: Changes | null;
 }
 
 export interface TaskCounts {

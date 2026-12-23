@@ -87,6 +87,7 @@ ACTION_TYPES = (
     "list",  # pause | resume | stop | retry a list (the list's page)
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
     "retry",
+    "ask_changes",  # change a finished or waiting run's result in a new run (Run view)
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
     "run_edit",  # name, pin or archive runs (Runs list)
     "compare_runs",  # two runs side by side (Runs > Compare)
@@ -209,7 +210,10 @@ a `retry` action; a for_each node then reruns only its failed tasks. Fix the cau
 failure: a person said no at an approval step (its error says who and why). To do better,
 propose `try_again`: a NEW run with the same input plus the reason as `feedback`, which the
 pipeline's prompts read as {{#payload.feedback?}}...{{payload.feedback}}...{{/payload.feedback?}}.
-A plain `retry` of a rejected run asks the same step again without changes. People know a run
+To change a result that is nearly right ("shorter", "without the prices"), propose `ask_changes` on
+a run that is done or waits at an approval (which it rejects): the AI step gets its own last
+result and the words. A plain `retry` of a rejected run asks the same step again without changes.
+People know a run
 by its title, not its id: say the title when you talk about one. `run_edit` names, pins or
 archives runs (archiving only hides ended runs from the list; nothing is deleted, and they still
 count in costs); `find_runs` opens the Runs list with a search. When automatic
@@ -249,6 +253,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "key", "name": "OPENROUTER_API_KEY", "why": "..."},
     {"type": "fetch_skills", "why": "the skill library isn't downloaded yet"},
     {"type": "retry", "run": "<run id>", "node": "<node id, optional>", "why": "..."},
+    {"type": "ask_changes", "run": "<a run that is done or waits at an approval>", "feedback":
+     "<what should change, in the user's words>", "why": "..."},
     {"type": "try_again", "run": "<a rejected run id>", "feedback": "<optional; default: the
      rejection's reason>", "why": "..."},
     {"type": "skill", "name": "our-conventions", "description": "one line: when to use it",
@@ -1498,6 +1504,11 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         return [] if isinstance(text, str) and text.strip() else ["what's the message?"]
     if kind == "retry":
         return [] if _RUN.match(str(a.get("run") or "")) else ["bad run id"]
+    if kind == "ask_changes":
+        if not _RUN.match(str(a.get("run") or "")):
+            return ["bad run id"]
+        fb = a.get("feedback")
+        return [] if isinstance(fb, str) and fb.strip() else ["say what should change (feedback)"]
     if kind == "try_again":
         if not _RUN.match(str(a.get("run") or "")):
             return ["bad run id"]
@@ -1814,6 +1825,7 @@ def title(a: dict[str, Any]) -> str:
         + f" the list {a.get('title') or a.get('list')}",
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
+        "ask_changes": f"ask for changes to run {a.get('run')}: {a.get('feedback')}",
         "try_again": f"try run {a.get('run')} again with feedback",
         "run_edit": f"name, pin or archive {len(a.get('runs') or [])} run(s)",
         "compare_runs": "compare two runs",
