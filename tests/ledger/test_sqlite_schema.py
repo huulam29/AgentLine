@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -18,6 +19,12 @@ T0 = 1_700_000_000.0
 def _run(run_id: str) -> Run:
     return Run(id=run_id, flow="f", flow_hash="h", payload={"t": run_id}, status="running",
                created_at=T0, updated_at=T0)  # fmt: skip
+
+
+def _row(tx: Any, run_id: str) -> tuple[Any, ...] | None:
+    """A run's version 1 columns, read without today's code: that needs today's schema."""
+    row = tx.c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    return tuple(row)[:11] if row else None
 
 
 def _old_database(path: Path) -> None:
@@ -75,7 +82,7 @@ def test_unversioned_database_is_version_1_unchanged(tmp_path: Path) -> None:
     before = _schema(path)
     ledger = SqliteLedger(path, migrations=BASE)
     with ledger.read() as tx:
-        assert tx.get_run("old") is not None
+        assert _row(tx, "old") is not None
     assert ledger.schema_version == 1 and ledger.backup_path is None
     ledger.close()
     assert _schema(path) == before and _backups(path) == []
@@ -99,7 +106,7 @@ def test_migration_backs_up_then_applies(tmp_path: Path) -> None:
     ledger = SqliteLedger(path, migrations=(*BASE, V2))
     assert ledger.schema_version == 2
     with ledger.read() as tx:
-        assert tx.get_run("old") is not None
+        assert _row(tx, "old") is not None
         info = tx.c.execute("PRAGMA table_info(webhook_deliveries)")  # type: ignore[attr-defined]
         cols = [r["name"] for r in info]
     assert "note" in cols
@@ -111,7 +118,7 @@ def test_migration_backs_up_then_applies(tmp_path: Path) -> None:
     )  # the backup is the version-1 database, data included
     assert old.schema_version == 1
     with old.read() as tx:
-        assert tx.get_run("old") is not None
+        assert _row(tx, "old") is not None
     old.close()
     assert "note" not in dict(_schema(backup))["webhook_deliveries"]  # untouched
 
@@ -187,7 +194,7 @@ def test_migration_2_adds_the_jobs_table_to_a_version_1_database(tmp_path: Path)
     from agentline.ledger.base import Job
 
     with ledger.tx() as tx:
-        assert tx.get_run("kept") is not None
+        assert _row(tx, "kept") is not None
         job = Job(id="j1", kind="triage", subject="t1", status="queued", dedupe_key="k",
                   created_at=T0, updated_at=T0)  # fmt: skip
         assert tx.insert_job(job) and not tx.insert_job(job)
@@ -200,12 +207,12 @@ def test_migration_3_adds_run_info_and_leaves_the_runs_alone(tmp_path: Path) -> 
     v2 = SqliteLedger(path, migrations=MIGRATIONS[:2])
     with v2.tx() as tx:
         tx.insert_run(_run("kept"))
-        before = tx.get_run("kept")
+        before = _row(tx, "kept")
     v2.close()
     ledger = SqliteLedger(path)
     assert ledger.schema_version == SCHEMA_VERSION and ledger.backup_path is not None
     with ledger.tx() as tx:
-        assert tx.get_run("kept") == before
+        assert _row(tx, "kept") == before
         assert tx.get_run_info("kept") is None and tx.stale_run_ids(10) == ["kept"]
         assert [r.id for r in tx.search_runs()] == ["kept"]
     ledger.close()
@@ -218,13 +225,13 @@ def test_migration_4_adds_lists_and_leaves_the_runs_alone(tmp_path: Path) -> Non
     with v3.tx() as tx:
         tx.insert_run(_run("kept"))
         tx.set_run_info("kept", title="Travel")
-        before = tx.get_run("kept")
+        before = _row(tx, "kept")
     v3.close()
     ledger = SqliteLedger(path)
-    assert ledger.schema_version == 4 and ledger.backup_path is not None
+    assert ledger.schema_version == SCHEMA_VERSION and ledger.backup_path is not None
     assert ledger.backup_path.name.startswith("ledger.db.v3-backup-")
     with ledger.read() as tx:
-        assert tx.get_run("kept") == before
+        assert _row(tx, "kept") == before
         assert [(r.title, r.list_id) for r in tx.search_runs(in_list=False)] == [("Travel", None)]
         assert tx.list_batches() == [] and tx.due_batches() == []
     ledger.close()
@@ -330,3 +337,19 @@ def test_close_while_other_threads_are_mid_transaction(tmp_path: Path) -> None:
     assert not errors, errors
     with pytest.raises(RuntimeError, match="closed"), ledger.read():
         pass
+
+
+def test_migration_5_keeps_every_run_undeleted(tmp_path: Path) -> None:
+    path = tmp_path / "l.db"
+    v4 = SqliteLedger(path, migrations=MIGRATIONS[:4])
+    with v4.tx() as tx:
+        tx.insert_run(_run("kept"))
+        before = _row(tx, "kept")
+    v4.close()
+    ledger = SqliteLedger(path)
+    with ledger.read() as tx:
+        assert _row(tx, "kept") == before
+        run = tx.get_run("kept")
+        assert run is not None and run.deleted_at is None
+        assert [r.id for r in tx.list_runs()] == ["kept"] and tx.forgotten_files() == {}
+    ledger.close()

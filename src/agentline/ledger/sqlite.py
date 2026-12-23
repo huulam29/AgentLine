@@ -46,6 +46,7 @@ from agentline.ledger.base import (
     TaskRecord,
 )
 from agentline.ledger.batches import BatchOps
+from agentline.ledger.forget import ForgetOps
 from agentline.ledger.runinfo import RunInfoOps
 
 log = logging.getLogger(__name__)
@@ -328,12 +329,16 @@ CREATE TABLE IF NOT EXISTS batch_rows (
 CREATE INDEX IF NOT EXISTS batch_rows_queued ON batch_rows (batch_id, idx) WHERE state = 'queued';
 """
 
+# Version 5 (phase 100): deleted runs, of which only this row is left (ledger.forget).
+DELETED_SQL = "ALTER TABLE runs ADD COLUMN deleted_at REAL;"
+
 # Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-61.md).
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "initial schema", SCHEMA),
     Migration(2, "background AI jobs", JOBS_SQL),
     Migration(3, "run titles, search, pins and archive", RUN_INFO_SQL),
     Migration(4, "lists: a pipeline started once per row", BATCHES_SQL),
+    Migration(5, "deleted runs", DELETED_SQL),
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -643,12 +648,19 @@ class _Jobs:
         return cur.rowcount
 
 
-class SqliteTx(_JournalTasks, _Jobs, RunInfoOps, BatchOps):
+class SqliteTx(_JournalTasks, _Jobs, RunInfoOps, BatchOps, ForgetOps):
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.c = conn
 
     def _iq(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
         return self.c.execute(sql, params)
+
+    def forget_run(self, run_id: str, at: float) -> bool:
+        self.c.execute("PRAGMA secure_delete = ON")  # zero what is freed, not only unlink it
+        try:
+            return super().forget_run(run_id, at)
+        finally:
+            self.c.execute("PRAGMA secure_delete = OFF")
 
     # -- runs -----------------------------------------------------------------------------
     def _run(self, row: sqlite3.Row | None) -> Run | None:
@@ -678,7 +690,8 @@ class SqliteTx(_JournalTasks, _Jobs, RunInfoOps, BatchOps):
         )
 
     def get_run(self, run_id: str) -> Run | None:
-        return self._run(self.c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
+        sql = "SELECT * FROM runs WHERE id = ? AND deleted_at IS NULL"
+        return self._run(self.c.execute(sql, (run_id,)).fetchone())
 
     def get_run_by_dedupe(self, dedupe_key: str) -> Run | None:
         row = self.c.execute("SELECT * FROM runs WHERE dedupe_key = ?", (dedupe_key,)).fetchone()
@@ -691,14 +704,16 @@ class SqliteTx(_JournalTasks, _Jobs, RunInfoOps, BatchOps):
         cols = ", ".join(f"{k} = ?" for k in fields_)
         self.c.execute(f"UPDATE runs SET {cols} WHERE id = ?", (*fields_.values(), run_id))
 
-    def list_runs(self, status: str | None = None, limit: int = 100) -> list[Run]:
-        if status:
-            rows = self.c.execute(
-                "SELECT * FROM runs WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                (status, limit),
-            )
-        else:
-            rows = self.c.execute("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,))
+    def list_runs(
+        self, status: str | None = None, limit: int = 100, *, deleted: bool = False
+    ) -> list[Run]:
+        where = [] if deleted else ["deleted_at IS NULL"]
+        where += ["status = ?"] if status else []
+        rows = self.c.execute(
+            f"SELECT * FROM runs{' WHERE ' if where else ''}{' AND '.join(where)}"
+            " ORDER BY created_at DESC LIMIT ?",
+            (*([status] if status else []), limit),
+        )
         return [r for r in (self._run(x) for x in rows.fetchall()) if r]
 
     def add_cost(
@@ -1212,6 +1227,12 @@ class SqliteLedger:
                     conn.execute("ROLLBACK")  # nothing to keep; ends the snapshot
             finally:
                 conn.execute("PRAGMA query_only = OFF")
+
+    def compact(self) -> None:
+        """Move the write-ahead log into the database and empty it: until then it still holds
+        the pages as they were before a deletion. Does what it can while others read."""
+        with self._using() as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     def close(self) -> None:
         """Closes idle connections now; one in use by another thread closes when its

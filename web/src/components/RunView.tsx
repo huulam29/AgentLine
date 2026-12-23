@@ -6,7 +6,7 @@ import { runRejection, shownStatus, waitingGates, type WaitingGate } from "../li
 import { openCompare } from "../lib/compare";
 import { onRunsChanged, runStamp, runsChanged, toast } from "../lib/live";
 import { latestReview } from "../lib/review";
-import { archiveProblem, archivedWords, runLabel, runTitle } from "../lib/runList";
+import { archiveProblem, archivedWords, deletedWords, deleteQuestion, runLabel, runTitle } from "../lib/runList";
 import { isSecondTry, progress, runLead, runProblem, runSteps } from "../lib/runPage";
 import { formatCost, formatTime, pollDelay } from "../lib/runs";
 import { lightWhilePrinting } from "../lib/print";
@@ -73,7 +73,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
         stamp.current = now;
         timer = setTimeout(tick, pollDelay(d.run.status)); // slowly once ended: it can change elsewhere
       } catch (e) {
-        if (live) setError((e as Error).message);
+        if (live) setError(e instanceof ApiError && e.status === 404 ? "This run isn't here. It may have been deleted." : (e as Error).message);
         timer = setTimeout(tick, 2000);
       }
     };
@@ -92,6 +92,17 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
     try {
       await api.editRun(r.id, body);
       toast(body.archived !== undefined ? archivedWords(1, [], body.archived) : body.pinned ? "Pinned to the top." : "Unpinned.", "neutral");
+      runsChanged();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+  };
+  const remove = async () => {
+    if (!window.confirm(deleteQuestion(1, name))) return;
+    try {
+      const got = await api.deleteRuns([r.id]);
+      toast(deletedWords(got.deleted.length, got.skipped), got.deleted.length ? "neutral" : "error");
+      if (got.deleted.length) location.hash = "#/runs";
       runsChanged();
     } catch (e) {
       toast((e as Error).message, "error");
@@ -126,6 +137,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
               onCompare={() => setComparing(true)}
               onPin={() => void tidy({ pinned: !r.pinned })}
               onArchive={() => void tidy({ archived: !r.archived })}
+              onDelete={() => void remove()}
             />
           </>
         )}

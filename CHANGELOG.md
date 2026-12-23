@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Delete a run for good.** From a run's menu, or several at once: what you gave it, its results and
+  everything written about it are removed. Its cost still counts.
 - **Edit before approving.** Correct a word or a number in what the AI wrote, then choose "Approve with my
   edits". The next steps use your version, and the AI's version is kept.
 - **Ask for changes.** On a finished result, or instead of approving, say what should be different

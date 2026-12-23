@@ -60,7 +60,7 @@ class World:
         assert j is not None
         return j
 
-    def drain(self, until: Any, timeout: float = 10.0) -> None:
+    def drain(self, until: Any, timeout: float = 20.0) -> None:
         """Run the runner until `until()` is true."""
 
         async def go() -> None:

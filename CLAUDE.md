@@ -337,7 +337,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `brew install --cask huulam29/agentline/agentline`). The tap's `autobump.yml` opens a PR there
   each day a newer GitHub release exists: merge it after a release. `docs/phase-80.md`.
 - **Studio for non-developers (branch `feature/studio-next`, 2026-12-23, built under the user's blanket
-  permission, for review)**: phases 81-99. `scripts/test_parallel.sh` runs the fast suite in shards
+  permission, for review)**: phases 81-100. `scripts/test_parallel.sh` runs the fast suite in shards
   (~40 s); `uv run python -m demo.studio` is a throwaway studio with stand-in AI (build `web/` first).
 - Phase 81 (run titles, search, tidy up, spec 013): ledger migration 3 `run_info` (`ledger/runinfo.py`:
   person's title / pin / archive, automatic title, search text; never writes `runs`, so `updated_at`
@@ -375,6 +375,9 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `feedback` + `last_result`; `compile.py` appends both to the AI step that wrote the result.
 - Phase 99 (spec 028): edit before approving (`gateedits.py`, `App.approve(edits=)`, `EditOutput.tsx`): replaces the
   step's `result_ref` in the approval's transaction; lineage link direction `edited`, `detail.edited`.
+- Phase 100 (spec 029): delete a run for good (`runforget.py`, `ledger/forget.py`, migration 5 `runs.deleted_at`).
+  `get_run`/`list_runs` leave deleted runs out; totals use `list_runs(deleted=True)`. A new place that
+  holds a run's text goes into `forget_run` or `_drop_records` and into `tests/test_runforget.py`.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
@@ -479,6 +482,8 @@ uv run python -m agentline.api.dev --pipelines examples --db /tmp/x.db --port 87
   (the integrator folds them in on merge).
 
 ## Gotchas
+- Tests: never `monkeypatch.undo()` in a test that goes on: it also ends the temporary `AGENTLINE_HOME`, and the
+  test then works on the person's real `~/.agentline`. Use `with pytest.MonkeyPatch.context() as mp:`.
 - Mac app UI is the web UI: add screens in `web/`, not SwiftUI. Anything only the app can do
   goes through a `NativeBridge` action (reply objects; `{ok: false, error}` on failure) and is
   hidden in a browser (`isMacApp()`). `engine.restart` replies before restarting.

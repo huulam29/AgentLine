@@ -14,6 +14,8 @@ import {
   addPage,
   archiveProblem,
   archivedWords,
+  deletedWords,
+  deleteQuestion,
   dayGroups,
   emptyWords,
   filterFromHash,
@@ -173,6 +175,21 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
       setBusy(false);
     }
   };
+  const remove = async (ids: string[], title = "") => {
+    if (!window.confirm(deleteQuestion(ids.length, title))) return;
+    setBusy(true);
+    try {
+      const r = await api.deleteRuns(ids);
+      toast(deletedWords(r.deleted.length, r.skipped), r.deleted.length ? "neutral" : "error");
+      stopPicking();
+      runsChanged();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pickedTitle = picked.size === 1 ? [...list.pinned, ...list.runs].filter((r) => picked.has(r.id)).map(runTitle)[0] ?? "this run" : "";
   const pin = async (r: RunRow) => {
     try {
       await api.editRun(r.id, { pinned: !r.pinned });
@@ -202,6 +219,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
       onCompare={() => setComparing(r)}
       onPin={() => void pin(r)}
       onArchive={() => void archive([r.id], !r.archived)}
+      onDelete={() => void remove([r.id], runTitle(r))}
     />
   );
   const none = loaded && !list.runs.length && !list.pinned.length && (isFiltered(filter) || !lists.length);
@@ -273,7 +291,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
           {picking && (
             <div className="run-picking" role="group" aria-label="Selected runs">
               <span className="small" aria-live="polite">
-                {picked.size ? `${picked.size} selected` : "Tick two runs to compare, or any to archive"}
+                {picked.size ? `${picked.size} selected` : "Tick two runs to compare, or any to archive or delete"}
               </span>
               <button
                 type="button"
@@ -293,6 +311,9 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
                 onClick={() => void archive([...picked], !archivedView)}
               >
                 {archivedView ? "Bring back" : "Archive"}
+              </button>
+              <button type="button" className="danger" disabled={!picked.size || busy} onClick={() => void remove([...picked], pickedTitle)}>
+                Delete
               </button>
               <button type="button" className="link small" onClick={stopPicking}>
                 Cancel
@@ -373,6 +394,7 @@ function Row({
   onCompare,
   onPin,
   onArchive,
+  onDelete,
 }: {
   r: RunRow;
   when: string;
@@ -386,6 +408,7 @@ function Row({
   onCompare: () => void;
   onPin: () => void;
   onArchive: () => void;
+  onDelete: () => void;
 }) {
   const title = runTitle(r);
   const status = shownStatusOf(r);
@@ -419,12 +442,12 @@ function Row({
         <StatusIcon s={status} />
         {words}
       </button>
-      <RunMenu r={r} title={title} problem={problem} onRename={() => onRename(true)} onCompare={onCompare} onPin={onPin} onArchive={onArchive} />
+      <RunMenu r={r} title={title} problem={problem} onRename={() => onRename(true)} onCompare={onCompare} onPin={onPin} onArchive={onArchive} onDelete={onDelete} />
     </div>
   );
 }
 
-/** Rename, compare, pin and archive for one run: the row's "…" menu, also in the run header. */
+/** Rename, compare, pin, archive and delete for one run: the row's "…" menu, also in the run header. */
 export function RunMenu({
   r,
   title,
@@ -433,6 +456,7 @@ export function RunMenu({
   onCompare,
   onPin,
   onArchive,
+  onDelete,
 }: {
   r: Pick<RunRow, "pinned" | "archived">;
   title: string;
@@ -441,17 +465,19 @@ export function RunMenu({
   onCompare: () => void;
   onPin: () => void;
   onArchive: () => void;
+  onDelete: () => void;
 }) {
   return (
     <RowMenu
       title={title}
-      what="Rename, compare, pin or archive"
+      what="Rename, compare, pin, archive or delete"
       note={problem}
       items={[
         { icon: "edit", label: "Rename", pick: onRename },
         { icon: "compare", label: "Compare with…", pick: onCompare },
         ...(r.archived ? [] : [{ icon: "pin" as const, label: r.pinned ? "Unpin" : "Pin to the top", pick: onPin }]),
         { icon: "archive", label: r.archived ? "Bring back" : "Archive", pick: onArchive, off: problem !== null },
+        { icon: "trash", label: "Delete for good…", pick: onDelete, off: problem !== null },
       ]}
     />
   );

@@ -156,6 +156,7 @@ export const deps: ApplyDeps = {
   askChanges: api.askChanges,
   tryAgain: api.tryAgain,
   approve: api.approve,
+  deleteRuns: api.deleteRuns,
   reject: api.reject,
   updateIssue: api.updateIssue,
   deleteIncident: api.deleteIncident,

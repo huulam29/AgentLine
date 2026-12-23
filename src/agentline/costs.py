@@ -42,7 +42,7 @@ def report(app: Any, days: int = 30, now: float | None = None) -> dict[str, Any]
     by_node: dict[str, float] = {}
     total = month = 0.0
     with app.ledger.tx() as tx:
-        runs = [r for r in tx.list_runs(None, 100_000) if r.created_at >= start]
+        runs = [r for r in tx.list_runs(None, 100_000, deleted=True) if r.created_at >= start]
         for r in runs:
             costs = tx.list_costs(r.id)
             if not costs:

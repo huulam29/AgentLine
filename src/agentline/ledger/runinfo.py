@@ -76,24 +76,28 @@ class RunInfoOps:
             params.append(since)
         rows = self._iq(
             "SELECT r.id FROM runs r LEFT JOIN run_info i ON i.run_id = r.id"
-            f" WHERE {where}{_NEWEST} LIMIT ?",
+            f" WHERE r.deleted_at IS NULL AND {where}{_NEWEST} LIMIT ?",
             (*params, limit),
         ).fetchall()
         return [r["id"] for r in rows]
 
     # -- lists ----------------------------------------------------------------------------
     def run_flows(self) -> list[str]:
-        rows = self._iq("SELECT DISTINCT flow FROM runs ORDER BY flow").fetchall()
+        rows = self._iq(
+            "SELECT DISTINCT flow FROM runs WHERE deleted_at IS NULL ORDER BY flow"
+        ).fetchall()
         return [r["flow"] for r in rows]
 
     def run_row(self, run_id: str) -> RunRow | None:
-        rows = self._iq(f"{_ROW} WHERE r.id = ?", (run_id,)).fetchall()
+        rows = self._iq(f"{_ROW} WHERE r.id = ? AND r.deleted_at IS NULL", (run_id,)).fetchall()
         return next(iter(self._rows(rows)), None)
 
     def latest_run_rows(self) -> list[RunRow]:
         rows: list[Any] = []
         for flow in self.run_flows():
-            rows += self._iq(f"{_ROW} WHERE r.flow = ?{_NEWEST} LIMIT 1", (flow,)).fetchall()
+            rows += self._iq(
+                f"{_ROW} WHERE r.flow = ? AND r.deleted_at IS NULL{_NEWEST} LIMIT 1", (flow,)
+            ).fetchall()
         return self._rows(rows)
 
     def search_runs(
@@ -109,7 +113,7 @@ class RunInfoOps:
         limit: int = 50,
         in_list: bool | None = None,
     ) -> list[RunRow]:
-        where: list[str] = []
+        where: list[str] = ["r.deleted_at IS NULL"]
         params: list[Any] = []
         if archived is not None:
             where.append(_ARCHIVED if archived else f"NOT {_ARCHIVED}")
@@ -138,7 +142,7 @@ class RunInfoOps:
         if before is not None:
             where.append("(r.created_at, r.id) < (?, ?)")
             params += before
-        sql = _ROW + (f" WHERE {' AND '.join(where)}" if where else "")
+        sql = f"{_ROW} WHERE {' AND '.join(where)}"
         return self._rows(self._iq(f"{sql}{_NEWEST} LIMIT ?", (*params, limit)).fetchall())
 
     def _ids_numbered(self, number: int, flows: Sequence[str]) -> list[str]:
@@ -163,9 +167,9 @@ class RunInfoOps:
         return out
 
     def _number(self, rows: list[RunRow]) -> None:
-        """Each run's number within its pipeline (1 = the oldest). Runs are never deleted and
-        `created_at` never changes, so a number is stable. Counting from one listed run to the
-        next reads each pipeline's index once, however many rows are listed."""
+        """Each run's number within its pipeline (1 = the oldest). A deleted run keeps its row
+        and `created_at` never changes, so a number is stable. Counting from one listed run to
+        the next reads each pipeline's index once, however many rows are listed."""
         by_flow: dict[str, list[RunRow]] = {}
         for r in rows:
             by_flow.setdefault(r.flow, []).append(r)
