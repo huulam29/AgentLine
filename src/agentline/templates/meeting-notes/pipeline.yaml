@@ -1,0 +1,75 @@
+# Turns rough meeting notes into decisions, tasks and a follow-up email you can send.
+# Needs only an AI provider. Nothing is sent or changed anywhere: you copy or save the result.
+version: 1
+name: meeting-notes
+description: Turns rough meeting notes into decisions, a task list and a follow-up email
+trigger: { type: manual }
+start:
+  fields:
+    notes:
+      label: Your notes
+      help: Paste them as they are, or add a file. Messy is fine.
+      kind: long
+      required: true
+      example: |-
+        Spring open day - planning, Tue 3 March
+        there: Ana, Marcus, Priya, Tom (late)
+
+        - date is Sat 18 April, 10 to 3. Decided, no more moving it!!
+        - Marcus spoke to the hall, they want the deposit by Fri 13 March. he'll pay it
+        - food: Priya to get 2 quotes from caterers, needs them before next meeting
+        - budget 1,200 total. ana ok with that
+        - signs - old ones have last yr's date on. someone needs to redo them
+        - Tom thinks we should do a raffle. not sure, talk about it next time
+        - parking?? school might let us use theirs. Ana will ring them this week
+        - next mtg Tue 17 March same time
+    about:
+      label: What was the meeting?
+      help: One line, so the email makes sense to people who weren't there.
+      example: Planning the spring open day
+    tone:
+      label: How should the email sound?
+      kind: choice
+      choices: [Friendly, Neutral, Formal]
+      default: Friendly
+      example: Friendly
+budget_usd: 0.5
+
+nodes:
+  write-up:
+    type: agent
+    description: Reads the notes and writes down decisions, tasks and a follow-up email
+    prompt: prompts/write-up.md
+    out: write_up
+    with: { max_tokens: 6000 }
+    output_schema:
+      type: object
+      required: [title, summary, decisions, tasks, open_questions, email]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        decisions: { type: array, items: { type: string } }
+        tasks:
+          type: array
+          items:
+            type: object
+            required: [task, owner, due]
+            properties:
+              task: { type: string }
+              owner: { type: string }
+              due: { type: string }
+        open_questions: { type: array, items: { type: string } }
+        email: { type: string }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You check the names, dates and the email before using them
+    in: [write_up]
+    prompt: |
+      **{{write_up.title}}**: is this what the meeting agreed?
+
+      Check the owners and dates, and read the email. To change something, reject with a note about what to fix, then try again.
+
+edges:
+  - write-up -> approve

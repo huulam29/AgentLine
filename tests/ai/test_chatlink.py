@@ -533,3 +533,41 @@ def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
     tg.text(f"/again {new}")
     step(link)
     assert "not rejected" in tg.last()["text"]
+
+
+def test_a_form_pipeline_takes_plain_words(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`/run <pipeline> <words>` answers the form's main question; the rest get their defaults
+    (start.fields, phase 83). Nothing starts while a required answer is missing."""
+    form = (
+        "version: 1\nname: reply\nstart:\n  fields:\n"
+        "    subject: { label: Subject }\n"
+        "    message: { label: The message, kind: long, required: true }\n"
+        "    tone: { choices: [Friendly, Formal] }\n"
+        "nodes:\n  a: { type: agent, runner: say, prompt: 'x {{payload.message}}', out: r }\n"
+    )
+    with fake_telegram() as (base, tg):
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+        monkeypatch.setenv("AGENTLINE_TELEGRAM_API", base)
+        reg = default_registry()
+
+        async def say(req: RunRequest) -> RunResult:
+            return RunResult(output={})
+
+        reg.add_runner(FunctionRunner("say", say))
+        app = App(SqliteLedger(tmp_path / "l.db"))
+        app.register_pipeline(build_pipeline(parse_spec(form), reg))
+        link = ChatLink(app, registry=reg, poll_wait=0)
+        pair(link, tg)
+        tg.text("/run reply")
+        step(link)
+        assert "it needs: The message" in tg.last()["text"]
+        for typed, message in (
+            ("where is my order?", "where is my order?"),
+            ('{"message": "hi", "tone": "Formal"}', "hi"),
+        ):
+            tg.text(f"/run reply {typed}")
+            step(link)
+            run = app.get_run(tg.last()["text"].split("run ")[1].split(".")[0])
+            assert run is not None and run.payload["message"] == message
+            assert run.payload["subject"] == ""
+            assert run.payload["tone"] == ("Formal" if message == "hi" else "Friendly")

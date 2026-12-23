@@ -266,7 +266,10 @@ class ChatLink:
                         return
                     payload: Any = {"text": payload_text.strip()}
                 else:
-                    payload = json.loads(payload_text) if payload_text.strip() else {}
+                    payload, missing = self._form_payload(name, payload_text.strip())
+                    if missing:
+                        await say(f"usage: /run {name} <text> (it needs: {missing})")
+                        return
                 sub = await preflight.submit(self.app, name, payload)
             except preflight.SetupNeeded as e:  # this computer isn't set up for it: no run
                 await say(f"Couldn't start {name}: {e}")
@@ -480,6 +483,20 @@ class ChatLink:
             return "json", None
         info = start_info(spec)
         return info["input"], info["template"]
+
+    def _form_payload(self, name: str, typed: str) -> tuple[Any, str | None]:
+        """(payload, what a form pipeline still needs). JSON as typed; plain words answer the
+        form's main question (`start.fields`, pipeline.start.complete_payload)."""
+        spec = None
+        with contextlib.suppress(Exception):
+            spec = self.app.graph(name).meta.get("spec")
+        fields = spec.start.fields if spec is not None else {}
+        if fields and not typed:
+            needed = [f.label or f.name for f in fields.values() if f.required]
+            return {}, ", ".join(needed) or None
+        if fields and not typed.startswith("{"):
+            return {"text": typed}, None
+        return (json.loads(typed) if typed else {}), None
 
     async def say_to_run(
         self, tg: Telegram, chat: int, run_id: str, text: str, link: dict[str, Any]

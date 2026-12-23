@@ -2,7 +2,7 @@
 // schedule into words and finds the next times; here a simple choice becomes a cron expression,
 // and times are shown the way this browser's locale writes them.
 import { apiCall } from "../api";
-import type { PreflightStatus, StartInput } from "../types";
+import type { PreflightStatus, StartInfo } from "../types";
 
 export type Choice =
   | { kind: "daily" | "weekdays"; time: string }
@@ -44,7 +44,7 @@ export interface ScheduleDetail {
   /** "GitHub sends an event": what a schedule would replace */
   starts_from: string | null;
   schedule: ScheduleEntry | null;
-  start: { node: string | null; input: StartInput; template: Record<string, unknown> | null; fields: string[] } | null;
+  start: StartInfo | null;
   setup: PreflightStatus | null;
   problem: string | null;
 }

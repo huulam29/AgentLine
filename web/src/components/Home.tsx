@@ -10,6 +10,7 @@ import {
   suggestName,
   takenNames,
   templateCards,
+  templateGroups,
   type TemplateCard,
 } from "../lib/templates";
 import { runTitle } from "../lib/runList";
@@ -18,8 +19,9 @@ import type { PipelineSummary, RunRow } from "../types";
 import { Icon, Status } from "./Icon";
 import { ImportButton } from "./ImportExport";
 import { ScheduleLine, useSchedules } from "./ScheduleLine";
-import { rememberStartPipeline } from "./StartRun";
 import "../styles/runs.css";
+import { rememberStartPipeline, tryWithExample } from "./StartRun";
+import "../styles/gallery.css";
 
 const go = (path: string) => {
   window.location.hash = path;
@@ -91,10 +93,11 @@ export function PipelinesHome({
   }, []);
   const last = new Map(runs.map((r) => [r.flow, r]));
   const schedules = useSchedules();
-  const created = (name: string) => {
+  const created = (name: string, example?: boolean) => {
     setGallery(false);
     onChanged();
-    go(`/pipelines/${name}`);
+    if (example) tryWithExample(name);
+    else go(`/pipelines/${name}`);
   };
 
   if (loaded && !pipelines.length)
@@ -171,7 +174,7 @@ export function PipelinesHome({
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gallery-title">
           <div className="modal wide">
             <h2 id="gallery-title">New pipeline</h2>
-            <p className="muted">Pick a template to start from. You can change everything later.</p>
+            <p className="muted">Pick what you want help with. You can change everything later.</p>
             <TemplateGallery taken={takenNames(pipelines)} onCreated={created} onCancel={() => setGallery(false)} />
           </div>
         </div>
@@ -180,19 +183,35 @@ export function PipelinesHome({
   );
 }
 
-/** A card per packaged template; choosing one asks only for a name. */
+/** A card per packaged template, everyday ones first, with a search. "Use this" asks only for a
+ * name; "Try it with an example" makes the pipeline and opens Start a run with a sample in it. */
 export function TemplateGallery({
   taken,
   onCreated,
   onCancel,
 }: {
   taken: string[];
-  onCreated: (name: string) => void;
+  /** `example`: open Start a run with the template's sample instead of the pipeline */
+  onCreated: (name: string, example?: boolean) => void;
   onCancel?: () => void;
 }) {
   const [cards, setCards] = useState<TemplateCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<TemplateCard | null>(null);
+  const [query, setQuery] = useState("");
+  const [trying, setTrying] = useState<string | null>(null);
+  const tryIt = async (c: TemplateCard) => {
+    setTrying(c.name);
+    setError(null);
+    const name = suggestName(c.name, taken);
+    try {
+      await api.createFromTemplate(c.name, name);
+      onCreated(name, true);
+    } catch (e) {
+      setError(errText(e));
+      setTrying(null);
+    }
+  };
   useEffect(() => {
     api
       .templates()
@@ -214,31 +233,74 @@ export function TemplateGallery({
         onCreated={onCreated}
       />
     );
+  const groups = templateGroups(cards ?? [], query);
   return (
     <>
-      {error && <p className="issue">{error}</p>}
+      <label className="gallery-search">
+        <span className="sr-only">Search templates</span>
+        <Icon name="search" />
+        <input type="search" value={query} placeholder="Search: meeting, reply, feedback…" onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      {error && (
+        <p className="issue" role="alert">
+          {error}
+        </p>
+      )}
       {!cards && !error && <p className="muted">Loading templates…</p>}
-      <div className="template-grid" role="list" aria-label="templates">
-        {cards?.map((c) => (
-          <button
-            key={c.name}
-            type="button"
-            role="listitem"
-            className={`template-card ${c.starter ? "starter" : ""}`}
-            onClick={() => setChosen(c)}
-          >
-            <span className="template-head">
-              <strong>{c.title}</strong>
-              {c.starter && <span className="badge badge-start">Start here</span>}
-            </span>
-            <span className="template-desc">{c.description}</span>
-            <span className={`template-needs small ${c.simple ? "ok" : ""}`}>
-              <Icon name={c.simple ? "check" : "alert"} />
-              {c.needsLine}
-            </span>
-          </button>
-        ))}
-      </div>
+      {cards && !groups.length && (
+        <p className="muted" role="status">
+          No template matches "{query.trim()}". Try another word, or describe what you need in the Chat.
+        </p>
+      )}
+      {groups.map((g) => (
+        <section key={g.id} className="gallery-group" aria-labelledby={`gallery-${g.id}`}>
+          <h3 id={`gallery-${g.id}`}>{g.title}</h3>
+          <p className="muted small">{g.help}</p>
+          <div className="template-grid" role="list" aria-labelledby={`gallery-${g.id}`}>
+            {g.cards.map((c) => (
+              <div key={c.name} role="listitem" className={`template-card ${c.starter ? "starter" : ""}`}>
+                <span className="template-head">
+                  <strong>{c.title}</strong>
+                  {c.starter && <span className="badge badge-start">Start here</span>}
+                </span>
+                <span className="template-desc">{c.description}</span>
+                {(c.give || c.get) && (
+                  <dl className="template-io">
+                    <div>
+                      <dt>You give</dt>
+                      <dd>{c.give}</dd>
+                    </div>
+                    <div>
+                      <dt>You get</dt>
+                      <dd>{c.get}</dd>
+                    </div>
+                  </dl>
+                )}
+                <span className={`template-needs small ${c.simple ? "ok" : ""}`}>
+                  <Icon name={c.simple ? "check" : "alert"} />
+                  {c.needsLine}
+                </span>
+                <span className="template-actions">
+                  <button type="button" aria-label={`Use this: ${c.title}`} disabled={trying !== null} onClick={() => setChosen(c)}>
+                    Use this
+                  </button>
+                  {c.example && (
+                    <button
+                      type="button"
+                      className="link"
+                      aria-label={`Try ${c.title} with an example`}
+                      disabled={trying !== null}
+                      onClick={() => void tryIt(c)}
+                    >
+                      {trying === c.name ? "Getting it ready…" : "Try it with an example"}
+                    </button>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
       {onCancel && (
         <div className="modal-foot">
           <button type="button" onClick={onCancel}>

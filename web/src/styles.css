@@ -3378,15 +3378,6 @@ button.ri-main:active:not(:disabled) {
 .md li + li {
   margin-top: var(--space-0-5);
 }
-.md li.md-depth-1 {
-  margin-left: var(--space-4);
-}
-.md li.md-depth-2 {
-  margin-left: var(--space-8);
-}
-.md li.md-depth-3 {
-  margin-left: var(--space-12);
-}
 .md h4,
 .md h5 {
   margin: var(--space-3) 0 var(--space-1);

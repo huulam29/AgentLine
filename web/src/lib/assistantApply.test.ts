@@ -68,6 +68,8 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
       clear: rec("scheduleClear", {} as ScheduleDetail),
     },
     deletePipeline: rec("deletePipeline", { deleted: "demo/pipeline", removed: "demo/" }),
+    createFromTemplate: rec("createFromTemplate", { name: "meeting-notes/pipeline" }),
+    tryWithExample: rec("tryWithExample", undefined) as unknown as (p: string) => void,
     setVision: rec("setVision", {}),
     startRun: rec("startRun", { run_id: "r42" }),
     sendRunMessage: rec("sendRunMessage", { id: 1 }),
@@ -157,6 +159,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "github", op: "login" }, "githubLogin", { result: "Enter code AB12-CD34 at https://github.com/login/device (Settings > General shows when it's done)" }],
   [{ type: "github", op: "test" }, "githubTest", { result: "Can open issues in o/r" }],
   [{ type: "delete_pipeline", pipeline: "demo/pipeline" }, "deletePipeline demo/pipeline", { changed: "pipelines", result: "Deleted demo/" }],
+  [{ type: "use_template", template: "meeting-notes" }, "createFromTemplate meeting-notes meeting-notes", { changed: "pipelines", pipeline: "meeting-notes/pipeline", result: "Created meeting-notes" }],
   [{ type: "chat_vision", choice: "haiku-api" }, "setVision haiku-api", { changed: "settings" }],
   [{ type: "review", run: "r1" }, "reviewRun r1", { run: "r1", result: "Two loops at write.", review: { id: "v1" } }],
   [{ type: "probe", review: "v1", index: 0 }, "reviewProbe v1 0", { result: "Probe: better than the original (1 run)" }],
@@ -213,6 +216,24 @@ describe("Chat parity: applying each action", () => {
     const r = await applyAction(a, deps, { file: new Blob(["zip"]) });
     expect(calls[0]).toMatch(/^importPipeline .* {"folder":"x","applySettings":true}$/);
     expect(r).toMatchObject({ changed: "pipelines", pipeline: "imported/pipeline", result: "Imported imported/pipeline; settings added: models.x" });
+  });
+});
+
+describe("use_template", () => {
+  it("opens the example, and finds a free name only when none was asked for", async () => {
+    const { deps, calls } = fakeDeps();
+    const real = deps.createFromTemplate;
+    let n = 0;
+    deps.createFromTemplate = async (t, name) => {
+      if (++n === 1) throw Object.assign(new Error("taken"), { status: 409 });
+      await real(t, name);
+      return { name: `${name}/pipeline` };
+    };
+    const r = await applyAction(act({ type: "use_template", template: "meeting-notes", example: true }), deps);
+    expect(calls).toEqual(["createFromTemplate meeting-notes meeting-notes-2", "tryWithExample meeting-notes-2"]);
+    expect(r.pipeline).toBeUndefined();
+    n = 0;
+    await expect(applyAction(act({ type: "use_template", template: "t", name: "mine" }), deps)).rejects.toThrow("taken");
   });
 });
 

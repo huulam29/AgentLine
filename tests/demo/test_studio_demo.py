@@ -7,11 +7,42 @@ import os
 import sqlite3
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from agentline.pipeline import load_spec
+from agentline.pipeline.schema import validate
+from agentline.pipeline.template import render
+from agentline.templates import list_templates
 from demo.studio import __main__ as studio
 from demo.studio import fake_ai
+from demo.studio.examples import EXAMPLES, answer_for
+
+
+def test_every_everyday_template_has_an_answer_that_fits() -> None:
+    """Each step of each everyday template, with its own example, gets a canned answer that
+    passes the step's schema; so "Try it with an example" shows a believable result."""
+    seen = set()
+    for t in list_templates():
+        if t.gallery().get("group") != "everyday":
+            continue
+        spec = load_spec(Path(str(t.root / "pipeline.yaml")))
+        mine = [e for e in EXAMPLES if e.pipeline == t.name]
+        assert any(e.payload is None for e in mine), t.name
+        for e in mine:
+            payload = e.payload or {f.name: f.example for f in spec.start.fields.values()}
+            outputs: dict[str, Any] = {}
+            for n in spec.nodes.values():
+                if n.type != "agent":
+                    continue
+                prompt = render(n.prompt or "", {"payload": payload, **outputs})
+                out = answer_for(prompt)
+                assert out is not None, (t.name, n.id)
+                assert validate(out, n.output_schema or {}) == [], (t.name, n.id)
+                outputs[n.out or n.id] = out
+        seen.add(t.name)
+    assert len(seen) == 7
 
 
 def test_seeds_runs_in_every_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

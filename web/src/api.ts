@@ -3,6 +3,8 @@
 
 import type { ChatMessage, ChatReply } from "./lib/assistant";
 import type { ConversationSummary } from "./lib/conversations";
+import type { DocxBlock } from "./lib/exports";
+import type { FileText } from "./lib/files";
 import type { GithubLogin, GithubSetup, GithubTest } from "./lib/github";
 import type { Identity, Person } from "./lib/people";
 import type { TemplateInfo } from "./lib/templates";
@@ -179,11 +181,12 @@ async function call<T>(
 }
 
 /** For binary bodies and downloads (export / import), with the same token handling. */
-async function raw(method: string, path: string, body?: Blob): Promise<Response> {
+async function raw(method: string, path: string, body?: Blob | string, extra?: Record<string, string>): Promise<Response> {
   const headers: Record<string, string> = {};
   const t = token();
   if (t) headers["Authorization"] = `Bearer ${t}`;
   if (body) headers["Content-Type"] = "application/zip";
+  Object.assign(headers, extra);
   const res = await fetch(`/api${path}`, { method, headers, body });
   if (res.status === 401) authNeeded();
   if (!res.ok) {
@@ -661,6 +664,16 @@ export const api = {
       "/runs",
       text === undefined ? { pipeline, payload } : { pipeline, text },
     ),
+  /** the text of a dropped file (nothing is kept on the server); the name travels in a header */
+  fileText: async (file: File): Promise<FileText> => {
+    const res = await raw("POST", "/files/text", file, {
+      "Content-Type": "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name),
+    });
+    return (await res.json()) as FileText;
+  },
+  docx: async (blocks: DocxBlock[]): Promise<Blob> =>
+    (await raw("POST", "/files/docx", JSON.stringify({ blocks }), { "Content-Type": "application/json" })).blob(),
   startInfo: (pipeline: string) =>
     call<StartInfo>("GET", `/runs/start-info?pipeline=${encodeURIComponent(pipeline)}`),
   runMessages: (id: string, after = 0) =>

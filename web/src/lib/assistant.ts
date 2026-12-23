@@ -83,6 +83,7 @@ export type MoreAction = (
       /** the schedule in words, added by the server's check */
       sentence?: string | null;
     }
+  | { type: "use_template"; template: string; name?: string; example?: boolean }
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
@@ -240,6 +241,8 @@ export function actionTitle(a: AssistantAction): string {
         : a.op === "clear"
           ? `Turn off the schedule of ${a.pipeline}`
           : `${a.op === "pause" ? "Pause" : "Resume"} the schedule of ${a.pipeline}`;
+    case "use_template":
+      return `Create ${a.name ?? a.template} from a template`;
     case "start_run":
       return `Start ${a.pipeline}`;
     case "run_message":
@@ -368,6 +371,8 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.replace ? ["replaces how it starts now"] : []),
         "runs start only while Agentline is open on this computer",
       ];
+    case "use_template":
+      return a.example ? ["then opens Start a run with an example filled in; nothing runs until you press Start"] : [];
     case "install_skills":
       return ["downloads them from GitHub; skills are instructions your agents follow"];
     case "lesson":
@@ -452,6 +457,7 @@ const OWN_CLICK = new Set([
   "background_job",
 ]);
 export function needsOwnClick(a: AssistantAction): boolean {
+  if (a.type === "use_template") return a.example === true; // it leaves the page for Start a run
   return OWN_CLICK.has(a.type);
 }
 
@@ -506,6 +512,9 @@ export interface ApplyDeps {
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
   /** phase 82 (default: lib/schedules.ts's client) */
   schedules?: Pick<typeof schedulesApi, "get" | "set" | "pause" | "resume" | "clear">;
+  createFromTemplate(template: string, name: string): Promise<{ name: string }>;
+  /** opens Start a run with the pipeline's own example filled in */
+  tryWithExample(pipeline: string): void;
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
@@ -564,6 +573,18 @@ export interface Applied {
 
 /** Apply one proposal through the same API the GUI page uses. `input` is what the card
  * collected: a key's value (sent to /api/secrets only, never to the model) or a file. */
+/** A pipeline from a template. Without a name of its own it takes the template's, or the next
+ * free one (name-2, name-3…). */
+async function createNamed(deps: ApplyDeps, template: string, name?: string): Promise<string> {
+  for (let i = 1; ; i++) {
+    try {
+      return (await deps.createFromTemplate(template, name ?? (i > 1 ? `${template}-${i}` : template))).name;
+    } catch (e) {
+      if (name || i >= 20 || (e as { status?: number }).status !== 409) throw e;
+    }
+  }
+}
+
 export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { value?: string; file?: Blob } = {}): Promise<Applied> {
   switch (a.type) {
     case "setting":
@@ -704,6 +725,13 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "restore":
       await deps.historyRestore(a.pipeline, a.commit);
       return { changed: "pipelines", pipeline: a.pipeline };
+    case "use_template": {
+      const made = await createNamed(deps, a.template, a.name);
+      const flow = made.split("/")[0];
+      if (!a.example) return { changed: "pipelines", pipeline: made, result: `Created ${flow}` };
+      deps.tryWithExample(flow); // goes to Start a run, so the editor isn't opened too
+      return { changed: "pipelines", result: `Created ${flow}. Start a run is open with an example in it.` };
+    }
     case "delete_pipeline": {
       const r = await deps.deletePipeline(a.pipeline);
       return { changed: "pipelines", result: `Deleted ${r.removed}` };

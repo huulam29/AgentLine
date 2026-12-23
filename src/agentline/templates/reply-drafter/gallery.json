@@ -1,0 +1,7 @@
+{
+  "group": "everyday",
+  "order": 30,
+  "give": "A message you got and a few words on what to say",
+  "get": "A reply ready to copy, and what to check first",
+  "title": "Reply drafter"
+}

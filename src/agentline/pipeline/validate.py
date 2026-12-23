@@ -234,6 +234,12 @@ class _Validator:
                      "add a node with type: chat as the start point")  # fmt: skip
         if s.template is not None and (s.input or "json") != "json":
             self.add("start.template", "template only applies to json input", s.line)
+        if s.fields and (chats or s.input == "chat"):
+            self.add("start.fields", "a chat start has no form: its first message is the input",
+                     s.line, "remove fields:")  # fmt: skip
+        elif s.input == "text" and s.fields and list(s.fields) != ["text"]:
+            self.add("start.fields", "text input has one field, named text", s.line,
+                     "remove input: to ask for several fields")  # fmt: skip
 
     # -- data flow ------------------------------------------------------------------------
     def topo(self, g: Graph) -> list[str]:

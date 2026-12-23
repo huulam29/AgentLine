@@ -3,27 +3,95 @@
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../api";
 import { copyText } from "../lib/clipboard";
-import { saveBlob } from "../lib/download";
+import { plainText } from "../lib/exports";
 import {
   gateInputs,
-  orderFields,
+  inDeclaredOrder,
+  outputShape,
+  partTitles,
   rejectionSentence,
-  resultFile,
   resultSources,
   runFailure,
   runRejection,
-  schemaOrder,
   valueToText,
+  type ResultSource,
   type WaitingGate,
 } from "../lib/result";
 import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
+import { asTable, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
 import type { ArtifactValue, RunDetail } from "../types";
 import { Icon } from "./Icon";
-import { Markdown } from "./Markdown";
+import { Markdown, TableBox } from "./Markdown";
+import { SaveMenu } from "./SaveMenu";
 
-/** A value laid out for reading: text as Markdown, fields with labels, lists as bullets. */
-export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number }) {
+/** A list of flat objects as a table. An empty cell shows a dash, a short list its own bullets. */
+function ValueTable({ table, label }: { table: DataTable; label: string }) {
+  const cell = (v: unknown) =>
+    v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) ? (
+      <span className="muted" title="Not given">
+        –
+      </span>
+    ) : (
+      <ValueView value={v} depth={1} />
+    );
+  return (
+    <TableBox label={label} stack>
+      <thead>
+        <tr>
+          {table.keys.map((k) => (
+            <th key={k} scope="col">
+              {fieldLabel(k)}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {table.rows.map((r, i) => (
+          <tr key={i}>
+            {r.map((v, n) => (
+              <td key={n} data-label={fieldLabel(table.keys[n])}>
+                {cell(v)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </TableBox>
+  );
+}
+
+/** Copies one text of a result on its own (the reply, the email), without the rest. */
+function CopyText({ label, text }: { label: string; text: string }) {
+  const [said, setSaid] = useState("");
+  return (
+    <button
+      type="button"
+      className="link copy-field"
+      aria-label={`Copy ${label}`}
+      onClick={async () => {
+        setSaid((await copyText(plainText(text))) ? "Copied" : "Couldn't copy");
+        setTimeout(() => setSaid(""), 2000);
+      }}
+    >
+      <Icon name="copy" /> <span role="status">{said || "Copy"}</span>
+    </button>
+  );
+}
+
+/** A value laid out for reading: text as Markdown, fields with labels, lists as bullets, lists of
+ * flat objects as tables. With `copyable`, longer texts get their own Copy button. */
+export function ValueView({
+  value,
+  depth = 0,
+  label = "Table",
+  copyable = false,
+}: {
+  value: unknown;
+  depth?: number;
+  label?: string;
+  copyable?: boolean;
+}) {
   if (value === null || value === undefined || value === "") return <span className="muted">(empty)</span>;
   if (typeof value === "string") return <Markdown text={value} />;
   if (typeof value === "boolean") return <span>{value ? "Yes" : "No"}</span>;
@@ -31,6 +99,8 @@ export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number
   if (depth > 5) return <pre className="mono small">{JSON.stringify(value, null, 2)}</pre>;
   if (Array.isArray(value)) {
     if (!value.length) return <span className="muted">(none)</span>;
+    const table = asTable(value);
+    if (table) return <ValueTable table={table} label={label} />;
     return (
       <ul className="result-list">
         {value.map((v, i) => (
@@ -47,9 +117,12 @@ export function ValueView({ value, depth = 0 }: { value: unknown; depth?: number
     <dl className="result-fields">
       {entries.map(([k, v]) => (
         <div key={k} className="result-field">
-          <dt>{fieldLabel(k)}</dt>
+          <dt>
+            {fieldLabel(k)}
+            {copyable && typeof v === "string" && v.length > 80 && <CopyText label={fieldLabel(k)} text={v} />}
+          </dt>
           <dd>
-            <ValueView value={v} depth={depth + 1} />
+            <ValueView value={v} depth={depth + 1} label={fieldLabel(k)} />
           </dd>
         </div>
       ))}
@@ -68,6 +141,18 @@ function readable(a: ArtifactValue): unknown {
   return a.value;
 }
 
+/** The outputs of some steps, titled and in the order the steps declared their fields. */
+function loadParts(detail: RunDetail, sources: ResultSource[]): Promise<Loaded[]> {
+  const items = sources.flatMap((s) => s.items.map((it) => ({ node: s.node, name: it.name, hash: it.hash })));
+  const titles = partTitles(items);
+  return Promise.all(
+    items.map(async (it, i) => {
+      const a = await api.artifact(it.hash);
+      return { title: titles[i], value: inDeclaredOrder(readable(a), outputShape(detail, it.node)), truncated: a.truncated };
+    }),
+  );
+}
+
 /** The Result of a finished run, or why a failed one stopped. */
 export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; name: string; onPickNode: (id: string) => void }) {
   const r = detail.run;
@@ -79,19 +164,7 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
   useEffect(() => {
     if (!hashes) return;
     let live = true;
-    const many = sources.length > 1 || sources.some((s) => s.items.length > 1);
-    Promise.all(
-      sources.flatMap((s) =>
-        s.items.map(async (it) => {
-          const a = await api.artifact(it.hash);
-          return {
-            title: many ? `${s.node} · ${it.name}` : "",
-            value: orderFields(readable(a), schemaOrder(detail, s.node)),
-            truncated: a.truncated,
-          };
-        }),
-      ),
-    )
+    loadParts(detail, sources)
       .then((xs) => live && setLoaded(xs))
       .catch((e) => live && setError(e instanceof ApiError ? e.message : String(e)));
     return () => {
@@ -172,18 +245,10 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
         {loaded && text && (
           <>
             {note && <span className="small muted" role="status">{note}</span>}
-            <button type="button" onClick={async () => flash((await copyText(text)) ? "Copied" : "Couldn't copy")}>
+            <button type="button" onClick={async () => flash((await copyText(plainText(text))) ? "Copied" : "Couldn't copy")}>
               <Icon name="copy" /> Copy
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                const f = resultFile(name, text);
-                void saveBlob(new Blob([text], { type: f.type }), f.filename);
-              }}
-            >
-              <Icon name="download" /> Save
-            </button>
+            <SaveMenu name={name} text={text} values={loaded.map((l) => l.value)} />
           </>
         )}
       </div>
@@ -192,8 +257,8 @@ export function RunResult({ detail, name, onPickNode }: { detail: RunDetail; nam
       {sources.length > 0 && !loaded && !error && <p className="muted">Loading…</p>}
       {loaded?.map((l, i) => (
         <div key={i} className="result-part">
-          {l.title && <h4 className="mono small muted">{l.title}</h4>}
-          <ValueView value={l.value} />
+          {l.title && <h4>{l.title}</h4>}
+          <ValueView value={l.value} label={l.title || "Table"} copyable />
           {l.truncated && <p className="muted small">Only the first 1 MiB is shown.</p>}
         </div>
       ))}
@@ -291,8 +356,8 @@ function GateOutputView({ parts }: { parts: GateOutput[] }) {
       <div className="gate-output-body" id="gate-output">
         {parts.map((p, i) => (
           <div key={i} className="result-part">
-            {p.title && <h4 className="mono small muted">{p.title}</h4>}
-            <ValueView value={p.value} />
+            {p.title && <h4>{p.title}</h4>}
+            <ValueView value={p.value} label={p.title || "Table"} />
           </div>
         ))}
       </div>
@@ -322,15 +387,7 @@ export function useGateOutput(detail: RunDetail, gate: WaitingGate | undefined):
       return;
     }
     let live = true;
-    const many = sources.length > 1 || sources.some((s) => s.items.length > 1);
-    Promise.all(
-      sources.flatMap((s) =>
-        s.items.map(async (it) => {
-          const a = await api.artifact(it.hash);
-          return { title: many ? `${s.node} · ${it.name}` : "", value: orderFields(readable(a), schemaOrder(detail, s.node)) };
-        }),
-      ),
-    )
+    loadParts(detail, sources)
       .then((xs) => live && setLoaded(xs))
       .catch(() => live && setLoaded(null));
     return () => {

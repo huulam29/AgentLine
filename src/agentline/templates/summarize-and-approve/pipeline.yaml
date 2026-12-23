@@ -6,7 +6,26 @@ version: 1
 name: summarize-and-approve
 description: Paste some text; an AI summarizes it and you approve the summary
 trigger: { type: manual }
-start: { input: text }
+start:
+  input: text
+  fields:
+    text:
+      label: Text to summarize
+      help: Paste any text, or add a file.
+      kind: long
+      required: true
+      example: |-
+        Hi all,
+
+        A quick word on the travel budget. We are 18% over plan this quarter, mostly because of
+        late bookings and the two on-site visits in Austin. From today please book at least
+        three weeks ahead. The March visits become video calls; the trade fair in May stays.
+
+        Dana will send the new travel rules by Friday. If you already booked something for
+        March, tell her this week so she can move it.
+
+        Thanks,
+        Robin
 budget_usd: 0.5
 
 nodes:

@@ -46,6 +46,20 @@ All notable changes to agentline are listed here. The format follows
   pipelines still need setup. Pipeline cards show the next time too.
 - **Pause and resume a schedule.** Times that pass while it is paused don't run later.
 - The Chat can set, change, pause, resume and turn off a schedule.
+- **Everyday templates.** Six new pipelines that need only an AI provider: meeting notes, reply
+  drafter, weekly update, content review, compare options and feedback themes. Each stops for
+  your approval, and a rejected run can try again with your feedback.
+- **An easier template gallery.** Templates are grouped into Everyday and For software teams,
+  with a search box and what you give and get on each card. **Try it with an example** opens
+  Start a run with a sample filled in. The Chat can create a pipeline from a template too.
+- **Files in Start a run.** Drop or choose Word, Excel, text, CSV, JSON, web page and email files
+  on a large text box; their text appears in the box to check and edit. Files aren't stored. PDF
+  isn't supported yet.
+- **Start forms in plain words.** A pipeline can describe its start form (`start.fields`): labels,
+  help, choices, required answers and an example.
+- **Tables in results.** Lists such as tasks with an owner and a date show as a table, and so do
+  Markdown tables. **Save** offers a Word document, plain text, Markdown, and each table for Excel
+  or Google Sheets; longer texts have their own **Copy**.
 - **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
   app, and `brew upgrade --cask agentline` updates it. It's the same unsigned app, so macOS still
   asks you once to allow it.
@@ -54,6 +68,8 @@ All notable changes to agentline are listed here. The format follows
 
 - Changing the time of a schedule no longer starts a run for a time earlier that day after a
   restart, and a new schedule whose first time was missed now runs once Agentline opens again.
+- **Nested lists.** A list inside a numbered list no longer continues the outer numbers.
+- **Start a run on a phone.** Run on a pipeline card opened nothing on a narrow screen.
 
 ## [1.0.0] - 2026-12-17
 

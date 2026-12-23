@@ -1,0 +1,75 @@
+# Compares a few options against what matters to you, and recommends one.
+# Needs only an AI provider. It works from what you write: it doesn't look anything up.
+version: 1
+name: compare-options
+description: Compares your options side by side and recommends one, with what would change it
+trigger: { type: manual }
+start:
+  fields:
+    decision:
+      label: What are you deciding?
+      required: true
+      example: Which venue to book for our 60-person team day in June
+    options:
+      label: The options, with what you know about each
+      help: Write what you know, or add files such as offers. It doesn't look anything up.
+      kind: long
+      required: true
+      example: |-
+        Lakeside Hall: 1,400 for the day, lunch included. 45 min by bus from the office.
+        Big garden. Only free on Thursday 11 June. Full refund up to 30 days before.
+
+        The Print Works: 950 for the day, no food (caterer extra, maybe 15 a head). 10 min walk.
+        No outdoor space. Free every weekday in June. 50% deposit, not refundable.
+
+        Our own office: free, but we'd have to clear the 2nd floor and it's tight for 60.
+        Caterer extra.
+    matters:
+      label: What matters to you?
+      help: One per line, the most important first.
+      kind: list
+      required: true
+      example:
+        - Everyone can get there easily
+        - Total cost under 2,000
+        - Room for group activities
+        - We can still cancel
+budget_usd: 0.5
+
+nodes:
+  compare:
+    type: agent
+    description: Weighs each option against what matters to you
+    prompt: prompts/compare.md
+    out: comparison
+    with: { max_tokens: 6000 }
+    output_schema:
+      type: object
+      required: [recommendation, options, what_would_change_it, still_to_find_out]
+      properties:
+        recommendation: { type: string }
+        options:
+          type: array
+          items:
+            type: object
+            required: [option, pros, cons, fit]
+            properties:
+              option: { type: string }
+              pros: { type: array, items: { type: string } }
+              cons: { type: array, items: { type: string } }
+              fit: { type: string, enum: [Strong, Partly, Weak] }
+        what_would_change_it: { type: array, items: { type: string } }
+        still_to_find_out: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You decide whether the comparison is fair
+    in: [comparison]
+    prompt: |
+      {{comparison.recommendation}}
+
+      Is the comparison fair and complete? Reject with a note if something is missing or weighs more than it shows.
+
+edges:
+  - compare -> approve

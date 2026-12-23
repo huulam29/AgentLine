@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emptyLabels, formFields, parsePayloadText, payloadFrom, valuesFrom } from "./startForm";
+import type { StartInfo } from "../types";
+import { emptyLabels, formFields, hasExample, parsePayloadText, payloadFrom, startForm, unanswered, unansweredError, valuesFrom, withExample } from "./startForm";
 
 const template = {
   title: "",
@@ -69,5 +70,53 @@ describe("parsePayloadText", () => {
     expect(parsePayloadText("[1]")).toMatchObject({ error: expect.stringContaining("curly braces") });
     expect(parsePayloadText("  ")).toEqual({ payload: {} });
     expect(parsePayloadText('{"a": 1}')).toEqual({ payload: { a: 1 } });
+  });
+});
+
+describe("a pipeline's own form (start.fields)", () => {
+  const info: StartInfo = {
+    node: "a",
+    input: "json",
+    template: { extra: "", notes: "", tone: "Formal", urgent: false, names: [] },
+    fields: ["notes", "tone", "urgent", "names", "extra"],
+    form: [
+      { name: "notes", kind: "long", required: true, label: "Your notes", help: "Paste them.", example: "Hi there" },
+      { name: "tone", kind: "choice", required: false, choices: ["Friendly", "Formal"], example: "Friendly" },
+      { name: "urgent", kind: "yes-no", required: false },
+      { name: "names", kind: "list", required: true, example: ["Ana", "Bo"] },
+    ],
+  };
+  const { fields, values, base } = startForm(info);
+
+  it("shows its questions in order, then what else the pipeline reads", () => {
+    expect(fields.map((f) => [f.key, f.label, f.kind])).toEqual([
+      ["notes", "Your notes", "long"],
+      ["tone", "Tone", "choice"],
+      ["urgent", "Urgent", "boolean"],
+      ["names", "Names", "list"],
+      ["extra", "Extra", "text"],
+    ]);
+    expect(values).toEqual({ notes: "", tone: "Formal", urgent: false, names: "", extra: "" });
+  });
+
+  it("names the required questions still open", () => {
+    const missing = unanswered(fields, values);
+    expect(unansweredError(missing)).toBe('Fill in "Your notes" and "Names" first.');
+    expect(unanswered(fields, { ...values, notes: "x", names: "Ana" })).toEqual([]);
+    expect(emptyLabels(fields, values)).toEqual(["Extra"]);
+  });
+
+  it("fills in the example", () => {
+    expect(hasExample(fields)).toBe(true);
+    const r = payloadFrom(fields, withExample(fields, values), base);
+    expect(r).toEqual({ payload: { extra: "", notes: "Hi there", tone: "Friendly", urgent: false, names: ["Ana", "Bo"] } });
+  });
+
+  it("a text pipeline has one box, described or not", () => {
+    const text = { node: "a", input: "text" as const, template: null, fields: ["text"] };
+    expect(startForm(text).fields).toMatchObject([{ key: "text", label: "Input", kind: "long", required: true }]);
+    const own = startForm({ ...text, form: [{ name: "text", kind: "long", required: true, label: "Text to summarize" }] });
+    expect(own.fields).toMatchObject([{ key: "text", label: "Text to summarize" }]);
+    expect(own.values).toEqual({ text: "" });
   });
 });

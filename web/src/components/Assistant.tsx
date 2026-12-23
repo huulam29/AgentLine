@@ -54,6 +54,7 @@ import { ChatHistory } from "./ChatHistory";
 import { PanelHeader } from "./Chrome";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
+import { tryWithExample } from "./StartRun";
 
 function storage(): Storage | null {
   try {
@@ -121,6 +122,8 @@ export const deps: ApplyDeps = {
   },
   openRuns,
   deletePipeline: api.deletePipeline,
+  createFromTemplate: api.createFromTemplate,
+  tryWithExample,
   startRun: api.startRun,
   sendRunMessage: api.sendRunMessage,
   retryRun: api.retryRun,

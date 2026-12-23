@@ -75,8 +75,10 @@ TOP_FIELDS = {
     "edges",
 }
 TRIGGER_TYPES = ("manual", "webhook", "poll", "schedule")
-START_FIELDS = {"node", "input", "template"}
 SCHEDULE_FIELDS = ("scheduled_for", "pipeline")  # a scheduled run's payload always has these
+START_FIELDS = {"node", "input", "template", "fields"}
+FORM_FIELDS = {"label", "help", "kind", "choices", "required", "default", "example"}
+FORM_KINDS = ("text", "long", "choice", "number", "yes-no", "list")
 START_INPUTS = ("json", "text")  # a chat start node takes "chat"
 EDGE_FIELDS = {"from", "to", "when", "max_loops", "on_exhausted"}
 DEFAULTS_FIELDS = {"harness", "agent", "model", "max_turns"}
@@ -85,6 +87,7 @@ ROUTER_MODES = ("switch", "llm")
 SUPPORTED_VERSIONS = (1,)
 _DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h)?\s*$")
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+_FORM_NAME = re.compile(r"^[A-Za-z_]\w*$", re.ASCII)
 _PATHLIKE = re.compile(r"^[\w./-]+\.(md|txt|tmpl|prompt|j2)$")
 
 
@@ -134,12 +137,37 @@ class TriggerSpec:
 
 
 @dataclass
+class FormFieldSpec:
+    """One question of the Start a run form (`start.fields.<name>`): the value reaches the
+    pipeline as `{{payload.<name>}}`."""
+
+    name: str
+    label: str | None = None  # default: the name in words
+    help: str | None = None
+    kind: str = "text"  # FORM_KINDS
+    choices: tuple[str, ...] = ()
+    required: bool = False
+    default: Any = None
+    example: Any = None  # what "Fill in the example" puts in
+
+    @property
+    def blank(self) -> Any:
+        """The value when nobody answered: the default, else the kind's empty value."""
+        if self.default is not None:
+            return self.default
+        if self.kind == "choice":
+            return self.choices[0] if self.choices else ""
+        return {"number": None, "yes-no": False, "list": []}.get(self.kind, "")
+
+
+@dataclass
 class StartSpec:
     """`start:` — the node that takes a run's input, and how (see agentline.pipeline.start)."""
 
     node: str | None = None  # default: the graph's start node
     input: str | None = None  # json | text; a chat node is always "chat"
     template: dict[str, Any] | None = None  # json: what the Start run popup is pre-filled with
+    fields: dict[str, FormFieldSpec] = field(default_factory=dict)  # the form, in order
     line: int | None = None
 
 
@@ -362,7 +390,7 @@ class _Parser:
         if raw is None:
             return StartSpec()
         if not isinstance(raw, dict):
-            self.issue("start", "start must be a mapping (node, input, template)", pos)
+            self.issue("start", "start must be a mapping (node, input, template, fields)", pos)
             return StartSpec()
         for k in raw:
             if k not in START_FIELDS:
@@ -387,7 +415,73 @@ class _Parser:
                            self.key_pos(raw, "template"))  # fmt: skip
             else:
                 s.template = _plain(t)
+        if "fields" in raw:
+            s.fields = self._form(raw["fields"], self.key_pos(raw, "fields"))
         return s
+
+    def _form(self, raw: Any, pos: Any) -> dict[str, FormFieldSpec]:
+        """`start.fields`: the Start a run form, one entry per question."""
+        out: dict[str, FormFieldSpec] = {}
+        if not isinstance(raw, dict) or not raw:
+            self.issue("start.fields", "fields must be a mapping of name -> description", pos,
+                       "for example fields: { notes: { label: Notes, kind: long } }")  # fmt: skip
+            return out
+        for key, v in raw.items():
+            name, p, at = str(key), f"start.fields.{key}", self.key_pos(raw, key)
+            if not _FORM_NAME.match(name) or name == "feedback":
+                self.issue(p, "can't be a field name", at,
+                           "use letters, digits, _ ('feedback' is set by Try again)")  # fmt: skip
+                continue
+            v = {} if v is None else v
+            if not isinstance(v, dict):
+                self.issue(p, "must be a mapping (label, help, kind, ...)", at)
+                continue
+            for k in v:
+                if k not in FORM_FIELDS:
+                    self.issue(f"{p}.{k}", "unknown field", self.key_pos(v, k),
+                               _suggest(k, FORM_FIELDS))  # fmt: skip
+            f = FormFieldSpec(name)
+            for k in ("label", "help"):
+                if v.get(k) is not None and not isinstance(v[k], str):
+                    self.issue(f"{p}.{k}", "must be text", self.key_pos(v, k))
+                elif v.get(k):
+                    setattr(f, k, str(v[k]))
+            kind = v.get("kind", "choice" if "choices" in v else "text")
+            if kind not in FORM_KINDS:
+                self.issue(f"{p}.kind", f"unknown kind {kind!r}", self.key_pos(v, "kind"),
+                           f"kinds are: {', '.join(FORM_KINDS)}")  # fmt: skip
+                continue
+            f.kind = str(kind)
+            choices = _plain(v.get("choices"))
+            if f.kind == "choice":
+                if (
+                    not isinstance(choices, list)
+                    or len(choices) < 2
+                    or not all(isinstance(c, str) and c for c in choices)
+                    or len(set(choices)) != len(choices)
+                ):
+                    self.issue(f"{p}.choices", "a choice needs two or more different texts",
+                               self.key_pos(v, "choices") or at)  # fmt: skip
+                    continue
+                f.choices = tuple(choices)
+            elif "choices" in v:
+                self.issue(f"{p}.choices", "only a field of kind choice has choices",
+                           self.key_pos(v, "choices"))  # fmt: skip
+            required = v.get("required", False)
+            if not isinstance(required, bool):
+                self.issue(f"{p}.required", "must be true or false", self.key_pos(v, "required"))
+            else:
+                f.required = required
+            for k in ("default", "example"):
+                value = _plain(v.get(k))
+                if value is None:
+                    continue
+                if (why := _form_value_problem(f, value)) is not None:
+                    self.issue(f"{p}.{k}", why, self.key_pos(v, k))
+                else:
+                    setattr(f, k, value)
+            out[name] = f
+        return out
 
     def _number(self, m: Any, key: str, path: str) -> float | None:
         if key not in m or m[key] is None:
@@ -922,3 +1016,18 @@ def parse_spec(
 def load_spec(path: str | Path) -> PipelineSpec:
     p = Path(path)
     return parse_spec(p.read_text(encoding="utf-8"), path=p)
+
+
+def _form_value_problem(f: FormFieldSpec, value: Any) -> str | None:
+    """Why `value` can't answer the field, or None."""
+    if f.kind == "choice":
+        return None if value in f.choices else f"must be one of: {', '.join(f.choices)}"
+    if f.kind == "number":
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return None if ok else "must be a number"
+    if f.kind == "yes-no":
+        return None if isinstance(value, bool) else "must be true or false"
+    if f.kind == "list":
+        ok = isinstance(value, list) and all(isinstance(x, str) for x in value)
+        return None if ok else "must be a list of texts"
+    return None if isinstance(value, str) else "must be text"

@@ -98,6 +98,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | "Needs setup" list (editor, Start a run) | a Fix form value: a key or connection value a pipeline needs (phase 71) | `setup_fix` `{pipeline, name, value?}` (secrets typed on the card; LIVE STATE lists the names) |
 | | sign out of the engine's API token, turn browser notifications on / off (phase 54) | none: sign-out removes this browser's own credential mid-conversation, and browsers allow the notification prompt only from a click |
 | Pipelines | create, edit (save) | `pipeline` (full YAML + files; diff shown for edits) |
+| | create from a template, or try it with an example (phase 83) | `use_template` (`example: true` opens Start a run with the sample filled in) |
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |
 | | dry run | `dry_run` (the outcome is shown on the card) |
 | | history restore | `restore` (commits from LIVE STATE HISTORY) |
@@ -105,6 +106,8 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
+| | add a file to a text field, fill in the example (phase 83) | none: the file is on the person's computer and its text goes into a form they check; the Chat gives the values in `start_run` itself |
+| | save a result as Word, Markdown, text or CSV (phase 83) | none: a download of what is on screen, like Copy |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |
 | | retry a run / a node | `retry` |
 | | try a rejected run again with feedback (Run view, phase 72) | `try_again` (`feedback` optional) |

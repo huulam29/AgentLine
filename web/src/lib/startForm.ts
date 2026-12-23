@@ -2,14 +2,21 @@
 // template, so nobody has to type JSON. The JSON is built from the fields; "Edit as JSON"
 // switches to the raw text for advanced users. Errors are plain sentences.
 
-import { fieldLabel } from "./words";
+import type { FormQuestion, StartInfo } from "../types";
+import { fieldLabel, listWords } from "./words";
 
-export type FieldKind = "text" | "long" | "number" | "boolean" | "list" | "json";
+export type FieldKind = "text" | "long" | "choice" | "number" | "boolean" | "list" | "json";
 
 export interface FormField {
   key: string;
   label: string;
   kind: FieldKind;
+  /** the rest comes from the pipeline's own form (`start.fields`) */
+  help?: string;
+  choices?: string[];
+  /** true: a start needs an answer; false: shown as optional; absent: nobody said */
+  required?: boolean;
+  example?: unknown;
 }
 
 export type FormValues = Record<string, string | boolean>;
@@ -25,8 +32,31 @@ function kindOf(key: string, v: unknown): FieldKind {
   return "text";
 }
 
-/** The form for a template; with no template, one text field per field the pipeline reads. */
-export function formFields(template: Record<string, unknown> | null, readFields: string[] = []): FormField[] {
+function described(q: FormQuestion): FormField {
+  const f: FormField = {
+    key: q.name,
+    label: q.label ?? fieldLabel(q.name),
+    kind: q.kind === "yes-no" ? "boolean" : q.kind,
+    required: q.required,
+  };
+  if (q.help) f.help = q.help;
+  if (q.choices) f.choices = q.choices;
+  if (q.example !== undefined) f.example = q.example;
+  return f;
+}
+
+/** The form for a template: the pipeline's own questions (`form`) first, then one field per other
+ * key. With neither, one text field per field the pipeline reads. */
+export function formFields(
+  template: Record<string, unknown> | null,
+  readFields: string[] = [],
+  form: FormQuestion[] = [],
+): FormField[] {
+  if (form.length) {
+    const asked = form.map(described);
+    const rest = Object.keys(template ?? {}).filter((k) => !asked.some((f) => f.key === k));
+    return [...asked, ...rest.map((key) => ({ key, label: fieldLabel(key), kind: kindOf(key, (template ?? {})[key]) }))];
+  }
   const t = template ?? {};
   const keys = Object.keys(t).length
     ? Object.keys(t)
@@ -131,9 +161,44 @@ export function parsePayloadText(text: string): { payload: Record<string, unknow
   return { payload: v as Record<string, unknown> };
 }
 
-/** Text fields still empty, by label: shown as a reminder (starting is still allowed). */
+/** The form of any pipeline that isn't started by chatting, with its first values: what
+ * <StartForm> (components/StartRun.tsx) shows. A text pipeline has one box, `text`. */
+export function startForm(info: StartInfo): { fields: FormField[]; values: FormValues; base: Record<string, unknown> } {
+  const base = info.input === "json" ? (info.template ?? {}) : {};
+  const fields =
+    info.input === "text"
+      ? info.form?.length
+        ? info.form.map(described)
+        : [{ key: "text", label: "Input", kind: "long" as const, required: true, help: "Paste or type the text this pipeline works on, or add a file." }]
+      : formFields(info.template, info.fields, info.form);
+  return { fields, values: valuesFrom(fields, base), base };
+}
+
+/** The required questions nobody answered yet. */
+export function unanswered(fields: FormField[], values: FormValues): FormField[] {
+  return fields.filter((f) => f.required && f.kind !== "boolean" && !String(values[f.key] ?? "").trim());
+}
+
+/** 'Fill in "Your notes" first.' */
+export function unansweredError(missing: FormField[]): string {
+  return `Fill in ${listWords(missing.map((f) => `"${f.label}"`))} first.`;
+}
+
+export function hasExample(fields: FormField[]): boolean {
+  return fields.some((f) => f.example !== undefined);
+}
+
+/** The values with the pipeline's own example filled in. */
+export function withExample(fields: FormField[], values: FormValues): FormValues {
+  const out = { ...values };
+  for (const f of fields) if (f.example !== undefined) out[f.key] = show(f.kind, f.example);
+  return out;
+}
+
+/** Text fields still empty, by label: shown as a reminder (starting is still allowed). Fields
+ * the pipeline describes say themselves whether they are optional. */
 export function emptyLabels(fields: FormField[], values: FormValues): string[] {
   return fields
-    .filter((f) => (f.kind === "text" || f.kind === "long") && !String(values[f.key] ?? "").trim())
+    .filter((f) => f.required === undefined && (f.kind === "text" || f.kind === "long") && !String(values[f.key] ?? "").trim())
     .map((f) => f.label);
 }

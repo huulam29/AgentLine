@@ -27,10 +27,10 @@ import {
   type ScheduleDetail,
   type SchedulePreview,
 } from "../lib/schedules";
-import { emptyLabels, formFields, payloadFrom, valuesFrom, type FormField, type FormValues } from "../lib/startForm";
+import { emptyLabels, payloadFrom, startForm, unanswered, unansweredError, valuesFrom, type FormField, type FormValues } from "../lib/startForm";
 import type { PipelineSummary } from "../types";
 import { Icon, Status } from "./Icon";
-import { FieldInput } from "./StartRun";
+import { StartForm } from "./StartRun";
 import "../styles/schedules.css";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -172,17 +172,18 @@ function ScheduleForm({
   const input = detail.start?.input ?? "json";
   const [text, setText] = useState(typeof s?.input?.text === "string" ? s.input.text : "");
   const fields = useMemo<FormField[]>(
-    () => (detail.start && input === "json" ? formFields(detail.start.template, detail.start.fields) : []),
+    () => (detail.start && input !== "chat" ? startForm(detail.start).fields : []),
     [detail, input],
   );
   const [values, setValues] = useState<FormValues>(() =>
     valuesFrom(fields, { ...(detail.start?.template ?? {}), ...(s?.input ?? {}) }),
   );
   const empty = emptyLabels(fields, values);
+  const [missing, setMissing] = useState<string[]>([]);
   const zones = useMemo(() => zoneOptions(browserZone(), zone), [zone]);
 
-  const missing = choice ? toCron(choice) : null;
-  const choiceError = missing && "error" in missing ? missing.error : null;
+  const timing = choice ? toCron(choice) : null;
+  const choiceError = timing && "error" in timing ? timing.error : null;
   const pick = (c: Choice) => {
     setChoice(c);
     const r = toCron(c);
@@ -228,12 +229,15 @@ function ScheduleForm({
     if (choiceError) return setError(choiceError);
     if (detail.starts_from && !replace) return setError("Confirm that the schedule replaces how this pipeline starts now.");
     let given: Record<string, unknown> | null;
-    if (input === "json") {
+    if (input !== "chat") {
+      const open = unanswered(fields, values);
+      setMissing(open.map((f) => f.key));
+      if (open.length) return setError(unansweredError(open));
       const r = payloadFrom(fields, values, s?.input ?? {});
       if ("error" in r) return setError(r.error);
       given = r.payload;
     } else {
-      if (!text.trim()) return setError("Say what the scheduled runs should work on.");
+      if (!text.trim()) return setError("Write the first message of the scheduled runs.");
       given = { ...(s?.input ?? {}), text: text.trim() };
     }
     void act(
@@ -433,33 +437,19 @@ function ScheduleForm({
 
       <fieldset className="group">
         <legend>What each run works on</legend>
-        {input !== "json" ? (
+        {input === "chat" ? (
           <label className="field">
-            <span className="field-name">{input === "chat" ? "First message" : "Text"}</span>
-            <textarea
-              rows={4}
-              value={text}
-              placeholder={input === "chat" ? "What do you need?" : "Type or paste what this pipeline should work on."}
-              onChange={(e) => setText(e.target.value)}
-            />
+            <span className="field-name">First message</span>
+            <textarea rows={4} value={text} placeholder="What do you need?" onChange={(e) => setText(e.target.value)} />
             <span className="help">
-              {input === "chat"
-                ? "Every scheduled run starts with this message. If the pipeline asks something back, the run waits for your answer."
-                : "Every scheduled run gets this same text."}
+              Every scheduled run starts with this message. If the pipeline asks something back, the run waits for your
+              answer.
             </span>
           </label>
         ) : fields.length ? (
           <>
-            <p className="help">Every scheduled run gets these same answers.</p>
-            {fields.map((f) => (
-              <FieldInput
-                key={f.key}
-                field={f}
-                value={values[f.key]}
-                onChange={(v) => setValues((vs) => ({ ...vs, [f.key]: v }))}
-                onKeyDown={() => {}}
-              />
-            ))}
+            <p className="help">Every scheduled run gets the same answers.</p>
+            <StartForm fields={fields} values={values} onChange={setValues} missing={missing} />
             {empty.length > 0 && <p className="help">Still empty: {empty.join(", ")}</p>}
           </>
         ) : (

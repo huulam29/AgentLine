@@ -20,6 +20,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from demo.studio.examples import EXAMPLES
+
 ROOT = Path(__file__).resolve().parents[2]
 DAY = 86400.0
 
@@ -94,7 +96,8 @@ def _config(home: Path, port: int) -> Path:
 def _pipelines(folder: Path) -> None:
     from agentline.templates import copy_template
 
-    copy_template("summarize-and-approve", folder)
+    for name in dict.fromkeys(["summarize-and-approve", *(e.pipeline for e in EXAMPLES)]):
+        copy_template(name, folder)
     d = folder / "import-orders"
     d.mkdir(parents=True)
     (d / "pipeline.yaml").write_text(IMPORT_YAML, encoding="utf-8")
@@ -111,9 +114,16 @@ async def _seed(home: Path, runs: int) -> None:
         print(f"demo pipeline not loaded: {name}: {problem}", file=sys.stderr)
     rng = random.Random(7)
     ids: list[str] = []
+    everyday = 0
     for i in range(runs):
         if i % 6 == 4:
             sub = await app.submit("import-orders", {"file": "orders.csv"})
+        elif i % 3:  # two of three from the everyday templates, the rest summaries
+            e = EXAMPLES[everyday % len(EXAMPLES)]
+            everyday += 1
+            fields = app.graph(e.pipeline).meta["spec"].start.fields
+            payload = e.payload or {f.name: f.example for f in fields.values()}
+            sub = await app.submit(e.pipeline, payload)
         else:
             sub = await app.submit("summarize-and-approve", {"text": f"{TEXTS[i % 4]} ({i + 1})"})
         ids.append(sub.run_id)

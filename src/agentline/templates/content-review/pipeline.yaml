@@ -1,0 +1,91 @@
+# Reviews a draft for its readers, then rewrites it with the problems fixed. Two steps, so the
+# rewrite works from a written list of problems and you can see both.
+# Needs only an AI provider.
+version: 1
+name: content-review
+description: Says what to fix in a draft for its readers, then gives an improved version
+trigger: { type: manual }
+start:
+  fields:
+    draft:
+      label: Your draft
+      help: Paste the text, or add a file.
+      kind: long
+      required: true
+      example: |-
+        Important information regarding changes to the collection of waste
+
+        Dear resident,
+
+        It has been decided that, commencing from the first week of next month, the collection
+        of waste will be subject to an amended schedule. General waste will be collected
+        fortnightly rather then weekly. Recycling will continue to be collected on a weekly
+        basis as per the existing arrangements.
+
+        Residents are advised that bins should be placed at the kerbside no later than 7am.
+        Failure to comply may result in non-collection. Bins which are overfilled will not be
+        collected.
+
+        For further information residents should contact the relevant department.
+    audience:
+      label: Who will read it?
+      help: The more you say, the better the advice.
+      required: true
+      example: People living in our town, all ages, many read it on a phone
+    goal:
+      label: What should readers do or know afterwards?
+      example: Know which week to put out which bin
+budget_usd: 1
+
+nodes:
+  find-problems:
+    type: agent
+    description: Reads the draft as its readers would and lists what to fix, worst first
+    prompt: prompts/review.md
+    out: review
+    with: { max_tokens: 5000 }
+    output_schema:
+      type: object
+      required: [verdict, problems, works_well]
+      properties:
+        verdict: { type: string }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [severity, where, problem, fix]
+            properties:
+              severity: { type: string, enum: [Must fix, Should fix, Nice to fix] }
+              where: { type: string }
+              problem: { type: string }
+              fix: { type: string }
+        works_well: { type: array, items: { type: string } }
+    timeout: 5m
+
+  improve:
+    type: agent
+    description: Rewrites the draft with those problems fixed
+    in: [review]
+    prompt: prompts/improve.md
+    out: improved
+    with: { max_tokens: 8000 }
+    output_schema:
+      type: object
+      required: [improved_text, left_for_you]
+      properties:
+        improved_text: { type: string }
+        left_for_you: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You compare the problems and the improved version
+    in: [review, improved]
+    prompt: |
+      **{{review.verdict}}**
+
+      Does the improved version still say what you mean? Reject with a note to get another version.
+
+edges:
+  - find-problems -> improve -> approve
+  - find-problems -> approve
