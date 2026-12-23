@@ -29,10 +29,11 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-101.md` (there is no 91); specs 013-029.
+Phase notes: `docs/phase-81.md` to `docs/phase-102.md` (there is no 91); specs 013-029.
 
 ## Please decide or check
 
+- **The version is still 1.0.0** although the data format is newer (schema 5): raise it before a release.
 - **No real AI model ran.** The prompts of the new templates, and how well a model keeps the rest of a
   text when asked for changes, are tried only against stand-ins.
 - Email was tested against a test mail server only; no real account.
@@ -51,6 +52,5 @@ Phase notes: `docs/phase-81.md` to `docs/phase-101.md` (there is no 91); specs 0
 
 ## Known limits
 
-- Two pipelines whose folders feed each other aren't detected (one that feeds itself is refused).
 - A finished run's changes rerun the whole pipeline; the page names the steps that save or send.
 - The editor writes a new step into the YAML without a blank line before it.
