@@ -115,6 +115,8 @@ All notable changes to agentline are listed here. The format follows
 ### Fixed
 
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
+- A pipeline open in two tabs: the YAML tab no longer overwrites a newer version without asking, and you can choose
+  to keep your own changes.
 - Setup said you were connected when Claude Code was installed but signed out, and the first run failed.
 - **Agentline stays quick with hundreds of failed runs.** The Problems list could take minutes and slow every page.
 - Escape no longer throws away what you typed in a window without asking, and works in every window. The Tab key
