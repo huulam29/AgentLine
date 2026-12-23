@@ -198,6 +198,23 @@ def test_failures_in_a_row_pause_it_and_retry_goes_on(c: tuple[TestClient, App, 
         assert [a.action for a in tx.list_audit()].count("retry") == 5
 
 
+def test_no_new_row_while_one_waits_for_its_next_try(c: tuple[TestClient, App, Path]) -> None:
+    client, app, _ = c
+    rows = [[str(i)] for i in range(6)]
+    post(client, "", {"pipeline": "fails", "rows": rows, "at_once": 3})
+    runner = lists.ListRunner(app)
+    assert runner.step() == 3
+    with app.ledger.tx() as tx:  # two are done; one had "too many requests" and tries again
+        first, *others = [r.id for r in tx.list_runs(None, 10)]
+        tx.update_run(first, status="failed")
+        for r in others:
+            tx.update_run(r, status="done")
+    assert runner.step() == 0
+    with app.ledger.tx() as tx:
+        tx.update_run(first, status="running")
+    assert runner.step() == 2
+
+
 def test_a_used_up_budget_refuses_and_pauses(c: tuple[TestClient, App, Path]) -> None:
     client, app, _ = c
     list_id = post(client, "", {**BODY, "at_once": 1})["id"]

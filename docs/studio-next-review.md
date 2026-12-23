@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-123.md` (there is no 91); specs 013-030.
+Phase notes: `docs/phase-81.md` to `docs/phase-124.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
@@ -59,6 +59,6 @@ Phase notes: `docs/phase-81.md` to `docs/phase-123.md` (there is no 91); specs 0
 ## Known limits
 
 - A finished run's changes rerun the whole pipeline; the page names the steps that save or send.
-- A long list on a free model with a low limit per minute can still fail some rows (three tries over about a minute
-  each); the list pauses and can be continued.
+- A long list on a free model with a low limit per minute goes slowly, and a row can still fail after three tries over
+  about a minute; the failed rows can be tried again from the list.
 - The editor writes a new step into the YAML without a blank line before it.
