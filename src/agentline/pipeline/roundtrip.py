@@ -32,6 +32,7 @@ from ruamel.yaml.error import CommentMark, YAMLError
 from ruamel.yaml.scalarstring import LiteralScalarString
 from ruamel.yaml.tokens import CommentToken
 
+from agentline.pipeline import yamlcache
 from agentline.pipeline.spec import Issue, SpecError, parse_spec
 
 TOP_MODEL_FIELDS = (
@@ -62,7 +63,7 @@ def _yaml(indent: Indent = (2, 4, 2)) -> YAML:
 
 def load_document(text: str) -> Any:
     """The ruamel round-trip document (a CommentedMap for a valid pipeline). Raises YAMLError."""
-    return _yaml().load(text)
+    return yamlcache.load(text, quotes=True)
 
 
 def _dump(doc: Any, indent: Indent) -> str:
