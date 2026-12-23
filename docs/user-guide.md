@@ -88,11 +88,11 @@ the folder you downloaded it to:
 
 ```bash
 python3 -m pip install "agentline-1.0.0-py3-none-any.whl[server]"
-agentline serve
+agentline serve --open
 ```
 
-`serve` prints an address ending in `#token=…`. Open that address in your browser; it signs you
-in. Keep the Terminal window open while you use Agentline; press Ctrl+C there to stop it. A few
+This opens the page in your browser, signed in. (Without `--open`, `serve` prints an address ending in
+`#token=…`: open that one. Each start makes a new one, so an older tab asks you to sign in.) Keep the Terminal window open while you use Agentline; press Ctrl+C there to stop it. A few
 things only the Mac app does: the menu bar icon, the Dock badge and Finder windows.
 
 ## 2. Connect an AI provider

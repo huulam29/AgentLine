@@ -412,6 +412,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         env.err(f"agentline serve needs the server extra ({e}): pip install 'agentline[server]'")
         return 1
     from agentline import advisor, paths, runmarker
+    from agentline.cli.openpage import OpenPage
     from agentline.enginelock import EngineLock, EngineLocked
 
     runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
@@ -432,6 +433,7 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
     asgi.state.address = address
     if fresh:
         env.err(f"serve: open {address}/#token={fresh} to sign in (a new token each start)")
+    page = OpenPage(address, fresh) if args.open else None
     asgi.state.pipelines_from_cli = bool(getattr(args, "pipelines", None))
     asgi.state.restart = False
 
@@ -456,17 +458,28 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
                 await stop.wait()
                 server.should_exit = True
 
+            async def open_page(page: OpenPage) -> None:
+                while not server.started:
+                    await asyncio.sleep(0.05)
+                if not await asyncio.to_thread(page.open):
+                    env.err(f"serve: no browser to open here; the page is at {address}")
+
             stopper = asyncio.create_task(exit_when_stopped())
+            opener = asyncio.create_task(open_page(page)) if page else None
             try:
                 await server.serve()
             finally:
                 stop.set()
                 await work
                 stopper.cancel()
+                if opener:
+                    opener.cancel()
 
     try:
         asyncio.run(main())
     finally:
+        if page:
+            page.close()
         runmarker.remove(home)  # a normal stop; a kill leaves it for the next start
         lock.release()
     if asgi.state.restart:
@@ -481,7 +494,8 @@ def _restart_in_place(env: CliEnv) -> None:
     env.err("serve: restarting")
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execv(sys.executable, [sys.executable, "-m", "agentline.cli", *sys.argv[1:]])
+    again = [a for a in sys.argv[1:] if a != "--open"]  # the page is open already
+    os.execv(sys.executable, [sys.executable, "-m", "agentline.cli", *again])
 
 
 # -- runs -------------------------------------------------------------------------------------

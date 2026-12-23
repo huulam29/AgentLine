@@ -102,6 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--open", action="store_true", help="open the page in your browser, signed in")
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument("--lease-ttl", type=float, default=30.0)
     p.add_argument(

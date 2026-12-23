@@ -7,7 +7,7 @@ Aim: someone with no coding background gets from an idea to a checked result in 
 
 ```bash
 cd web && npm ci && npm run build && cd ..
-uv run python -m demo.studio        # prints a sign-in link
+uv run python -m demo.studio --open  # opens your browser, signed in
 ```
 
 Its answers are canned. For real ones, run `uv run agentline serve` with your own provider. Your
@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-116.md` (there is no 91); specs 013-030.
+Phase notes: `docs/phase-81.md` to `docs/phase-117.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
