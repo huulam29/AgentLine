@@ -11,6 +11,8 @@ Routes (under `/api`):
 - `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
                               archive; 409 for archiving a run that hasn't ended
 - `POST /runs/archive`        `{runs: [ids], archived}` -> `{changed, skipped: [{id, reason}]}`
+- `POST /runs/delete`         `{runs: [ids]}` -> `{deleted, skipped: [{id, reason}]}`: for good
+                              (agentline.runforget)
 - `GET /runs/{id}`            run (+ its list row's fields) + executions + lineage + effects +
                               costs + `pipeline` (the
                               graph model of the file whose `name:` is the run's flow) +
@@ -47,7 +49,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, gateedits, restart, runtitles, tryagain
+from agentline import __version__, gateedits, restart, runforget, runtitles, tryagain
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -221,6 +223,10 @@ class RetryBody(BaseModel):
     node: str | None = None
 
 
+class DeleteRunsBody(BaseModel):
+    runs: list[str]
+
+
 class EditBody(BaseModel):
     value: Any
     hash: str | None = None  # the output it was made from
@@ -363,6 +369,13 @@ def create_runs_router(
     def archive_runs(body: ArchiveBody, request: Request) -> dict[str, Any]:
         try:
             return runtitles.archive_runs(app, body.runs, body.archived, actor=actor_of(request))
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @router.post("/runs/delete")
+    def delete_runs(body: DeleteRunsBody, request: Request) -> dict[str, Any]:
+        try:
+            return runforget.forget(app, body.runs, actor=actor_of(request))
         except ValidationError as e:
             raise HTTPException(422, str(e)) from None
 
@@ -517,12 +530,16 @@ def create_runs_router(
         """Recent approve / reject decisions from the audit log: who decided and why."""
         limit = max(1, min(limit, 200))
         with app.ledger.read() as tx:
-            rows = [a for a in tx.list_audit(None, 2000) if a.action in ("approve", "reject")]
-            rows = rows[-limit:]
             labels: dict[str, dict[str, Any]] = {}
-            for a in rows:
+            rows: list[Any] = []
+            for a in reversed(tx.list_audit(None, 2000)):
+                if a.action not in ("approve", "reject") or len(rows) == limit:
+                    continue
                 if a.run_id and a.run_id not in labels:
+                    if tx.get_run(a.run_id) is None:  # deleted since
+                        continue
                     labels[a.run_id] = _label(tx, a.run_id)
+                rows.append(a)
         return [
             {
                 "run_id": a.run_id,
@@ -534,7 +551,7 @@ def create_runs_router(
                 "at": a.at,
                 "via": a.detail.get("via"),
             }
-            for a in reversed(rows)
+            for a in rows
         ]
 
     def _decide(run_id: str, body: GateBody, verb: str, request: Request) -> dict[str, Any]:

@@ -89,6 +89,7 @@ ACTION_TYPES = (
     "retry",
     "ask_changes",  # change a finished or waiting run's result in a new run (Run view)
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
+    "run_delete",  # delete ended runs for good (Runs list)
     "run_edit",  # name, pin or archive runs (Runs list)
     "compare_runs",  # two runs side by side (Runs > Compare)
     "find_runs",  # open the Runs list with a search and filters
@@ -332,6 +333,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
     {"type": "run_edit", "runs": ["<run id>", ...], "title": "<a new name, one run only; \"\" goes
      back to the automatic title>", "pinned": true, "archived": true} (only what changes),
+    {"type": "run_delete", "runs": ["<run id>", ...]} (for good: input, results and everything about
+     them; can't be undone, so only when the user asks to delete; else archive),
     {"type": "find_runs", "search": "<words in the title, input or result>", "pipeline":
      "<LOADED pipeline name, optional>", "show": "going" | "waiting" | "done" | "failed" |
      "rejected" | "cancelled" | "archived" (optional)},
@@ -1530,6 +1533,13 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if a.get("archived") and going:
             return [f"only ended runs can be archived; still open: {', '.join(going)}"]
         return []
+    if kind == "run_delete":
+        ids = a.get("runs")
+        if not isinstance(ids, list) or not ids or not all(_RUN.match(str(i)) for i in ids):
+            return ["runs must be a list of run ids"]
+        states = {r["id"]: r["status"] for r in live.runs or []}
+        going = [i for i in ids if i in states and states[i] not in TERMINAL_RUN]
+        return [f"only ended runs can be deleted; still open: {', '.join(going)}"] if going else []
     if kind == "compare_runs":
         runs = a.get("runs")
         if not isinstance(runs, list) or len(runs) != 2 or runs[0] == runs[1]:
@@ -1831,6 +1841,7 @@ def title(a: dict[str, Any]) -> str:
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
         "ask_changes": f"ask for changes to run {a.get('run')}: {a.get('feedback')}",
         "try_again": f"try run {a.get('run')} again with feedback",
+        "run_delete": f"delete {len(a.get('runs') or [])} run(s) for good",
         "run_edit": f"name, pin or archive {len(a.get('runs') or [])} run(s)",
         "compare_runs": "compare two runs",
         "find_runs": f"show runs matching {a.get('search') or a.get('show') or 'a filter'}",

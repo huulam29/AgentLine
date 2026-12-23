@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import { colorGroup, type ColorGroup } from "../lib/runs";
 import { statusWord } from "../lib/words";
 
-const PATHS: Record<string, ReactElement> = {
+const PATHS = {
   check: <path d="M5 12.5 10 17l9-10" />,
   spinner: <path d="M12 3a9 9 0 1 1-9 9" />,
   alert: (
@@ -17,6 +17,7 @@ const PATHS: Record<string, ReactElement> = {
   circleDashed: <circle cx="12" cy="12" r="8" strokeDasharray="3 3" />,
   pin: <path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8" />,
   archive: <path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />,
   edit: <path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" />,
   undo: <path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3.5-3.5M9 7l3.5 3.5" />,
   redo: <path d="M15 7H9a5 5 0 0 0 0 10h7M15 7l-3.5-3.5M15 7l-3.5 3.5" />,
@@ -103,7 +104,7 @@ const PATHS: Record<string, ReactElement> = {
   print: <path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z" />,
   compare: <path d="M4 5h6v14H4zM14 5h6v14h-6zM12 3v18" />,
   download: <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" />,
-};
+} satisfies Record<string, ReactElement>;
 
 export type IconName = keyof typeof PATHS;
 

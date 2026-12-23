@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from agentline import runtitles
+from agentline import runforget, runtitles
 from agentline.app import App
 from agentline.cli import proposal as props
 from agentline.cli import view
@@ -208,6 +208,7 @@ async def _work(
     app = env.app
     if app.incidents is not None:
         asyncio.get_running_loop().set_exception_handler(asyncio_handler(app.incidents))
+    await asyncio.to_thread(runforget.finish, app)  # files of deleted runs, if a crash left any
     worker = app.worker(concurrency=args.concurrency, lease_ttl=args.lease_ttl)
     if getattr(args, "until_idle", False):
         await worker.run_until_idle()

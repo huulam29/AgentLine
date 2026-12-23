@@ -215,3 +215,20 @@ export function archivedWords(changed: number, skipped: { reason: string }[], ar
   if (!skipped.length) return changed === 1 && archived ? "Archived. Find it under Archived." : done;
   return changed ? `${done} ${skipped.length} couldn't be: ${skipped[0].reason}` : skipped[0].reason;
 }
+
+/** What the person confirms before runs are deleted for good. `title`: of the only one. */
+export function deleteQuestion(count: number, title: string): string {
+  const what = count === 1 ? `"${title}"` : `${count} runs`;
+  const its = count === 1 ? "Its" : "Their";
+  return (
+    `Delete ${what} for good? ${its} input, results, notes and messages are removed from this computer. This can't be undone.\n\n` +
+    "Not removed: files a run saved, email it sent, Chat conversations and backups you made earlier. The cost still counts in Costs."
+  );
+}
+
+/** The message after deleting `deleted` runs. */
+export function deletedWords(deleted: number, skipped: { reason: string }[]): string {
+  if (!deleted) return skipped[0]?.reason ?? "Nothing was deleted.";
+  const done = deleted === 1 ? "Deleted the run for good." : `Deleted ${deleted} runs for good.`;
+  return skipped.length ? `${done} ${skipped.length} couldn't be: ${skipped[0].reason}` : done;
+}

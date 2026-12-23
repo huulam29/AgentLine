@@ -7,6 +7,8 @@ import {
   archiveProblem,
   archivedWords,
   dayGroups,
+  deletedWords,
+  deleteQuestion,
   emptyWords,
   filterFromHash,
   hashForFilter,
@@ -116,5 +118,19 @@ describe("archiving", () => {
     expect(archivedWords(1, [], false)).toBe("Brought back 1 run.");
     expect(archivedWords(0, [{ reason: "Still going." }], true)).toBe("Still going.");
     expect(archivedWords(2, [{ reason: "Still going." }], true)).toContain("1 couldn't be: Still going.");
+  });
+});
+
+describe("deleting runs", () => {
+  it("names the only one, says it is final and what stays", () => {
+    expect(deleteQuestion(1, "Travel")).toMatch(/^Delete "Travel" for good\? Its input/);
+    expect(deleteQuestion(3, "")).toMatch(/^Delete 3 runs for good\? Their input/);
+    expect(deleteQuestion(1, "Travel")).toContain("can't be undone");
+    expect(deleteQuestion(1, "Travel")).toContain("backups");
+  });
+  it("says what happened, also in part", () => {
+    expect(deletedWords(1, [])).toBe("Deleted the run for good.");
+    expect(deletedWords(2, [{ reason: "It is going." }])).toBe("Deleted 2 runs for good. 1 couldn't be: It is going.");
+    expect(deletedWords(0, [{ reason: "It is going." }])).toBe("It is going.");
   });
 });

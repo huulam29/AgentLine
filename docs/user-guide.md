@@ -213,7 +213,8 @@ from the notification.
 
 Open **Runs** and pick the run. Runs are named after what they are about; if there are many,
 search for a word from the name, the input or the result. The **...** button on a run renames
-it, pins it to the top or archives it (archiving hides a run, it doesn't delete it).
+it, pins it to the top or archives it (archiving hides a run, it doesn't delete it;
+see [Your data](#16-your-data) for deleting one).
 
 When it has finished, the **Result** section shows what it produced, laid out for reading; lists
 of things, such as tasks with an owner and a date, show as a table.
@@ -530,6 +531,19 @@ Everything stays on your Mac:
   files or into reports.
 - Run history is kept in a SQLite database in the data folder. (Postgres is experimental and
   untested against a real server; SQLite is the supported store for 1.0.)
+
+### Delete a run for good
+
+If you pasted something into a run that shouldn't be kept, open the run's **...** menu and choose
+**Delete for good**. To delete several, choose **Select** above the Runs list. It works on runs that have
+ended, and it can't be undone.
+
+- **Removed**: what you gave the run, its results, notes, messages and ratings, its Problem if it had one,
+  and its row's data if it came from a list.
+- **Kept**: that a run took place, who approved it and what it cost, so your totals stay right.
+- **Not covered**: files the run saved, email it sent, Chat conversations, and backups. Before an update
+  changes the database, Agentline also saves a copy named `agentline.db.v...-backup-...` in the data
+  folder. Delete old backups yourself if they must not have it either.
 
 ### Back up and restore
 

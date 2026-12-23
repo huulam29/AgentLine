@@ -1029,3 +1029,45 @@ def test_a_run_belongs_to_one_row(ledger: Ledger) -> None:
         tx.update_batch_row("l1", 1, state="started", run_id="r1")
     with pytest.raises(Exception), ledger.tx() as tx:  # noqa: B017 (each backend has its own)
         tx.update_batch_row("l1", 2, state="started", run_id="r1")
+
+
+def test_forget_run_leaves_a_stub_and_what_others_use(ledger: Ledger) -> None:
+    def art(h: str, storage: str) -> Artifact:
+        return Artifact(hash=h, kind="json", media_type="application/json", size=1, summary="s",
+                        storage=storage, path=None, created_at=T0)  # fmt: skip
+
+    with ledger.tx() as tx:
+        for i, r in enumerate(("r1", "r2")):
+            tx.insert_run(mk_run(r, status="done", dedupe_key=f"k-{r}", created_at=T0 + i))
+            tx.insert_execution(mk_exec(f"x-{r}", r, status="done", correlation_key=f"g:{r}"))
+            tx.add_cost(r, f"x-{r}", 1, 0.5, "note")
+            tx.add_audit("me", "approve", r, "a", {"gate": "a#1", "comment": "secret"})
+            tx.set_run_info(r, title="T")
+        for h in ("own", "shared"):
+            tx.put_artifact(art(h, "file"))
+        for r, h in (("r1", "own"), ("r1", "shared"), ("r2", "shared")):
+            tx.add_artifact_link(
+                ArtifactLink(run_id=r, execution_id=f"x-{r}", node_id="a", iteration=1, name="o",
+                             hash=h, direction="wrote", at=T0)
+            )  # fmt: skip
+        tx.insert_event("g:r1", {"comment": "secret"}, T0)
+    with ledger.tx() as tx:
+        assert tx.forget_run("r1", T0 + 9)
+        assert not tx.forget_run("r1", T0 + 9) and not tx.forget_run("nope", T0)
+        assert tx.get_run("r1") is None and tx.run_row("r1") is None
+        assert [r.id for r in tx.list_runs()] == ["r2"]
+        assert [r.id for r in tx.list_runs("done", deleted=True)] == ["r2", "r1"]
+        stub = tx.get_run_by_dedupe("k-r1")
+        assert stub is not None and stub.deleted_at == T0 + 9 and stub.cost_usd == 0.5
+        assert tx.list_executions("r1") == [] and tx.list_artifact_links("r1") == []
+        assert [c["usd"] for c in tx.list_costs("r1")] == [0.5]
+        assert tx.list_audit("r1")[0].detail == {"gate": "a#1"}
+        assert tx.list_audit("r2")[0].detail["comment"] == "secret"
+        assert tx.get_artifact("own") is None and tx.get_artifact("shared") is not None
+        assert tx.run_row("r2").number == 2  # type: ignore[union-attr]
+        assert tx.stale_run_ids(10) == ["r2"]
+        assert tx.forgotten_files() == {"r1": ["own"]}
+        tx.put_artifact(art("own", "file"))  # stored again by another run
+        assert tx.forgotten_files() == {"r1": []}
+        tx.forgotten_done("r1")
+        assert tx.forgotten_files() == {}

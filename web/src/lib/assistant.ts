@@ -9,7 +9,7 @@ import { isMacApp } from "./native";
 import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
 import { listFromRows, type ListBody } from "./lists";
-import type { RunFilter } from "./runList";
+import { deletedWords, type RunFilter } from "./runList";
 import { watchesApi, type WatchBody } from "./watches";
 import { browserZone, CATCHUP_LABELS, schedulesApi, type Catchup, type ScheduleBody } from "./schedules";
 
@@ -108,6 +108,7 @@ export type MoreAction = (
   | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry"; title?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
+  | { type: "run_delete"; runs: string[] }
   | { type: "compare_runs"; runs: [string, string] }
   | { type: "find_runs"; search?: string; pipeline?: string; show?: string }
   | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string; edits?: Record<string, unknown> }
@@ -300,6 +301,8 @@ export function actionTitle(a: AssistantAction): string {
       if (a.archived !== undefined) return a.archived ? `Archive ${what}` : `Bring back ${what} from the archive`;
       return `${a.pinned ? "Pin" : "Unpin"} ${what}`;
     }
+    case "run_delete":
+      return a.runs.length === 1 ? "Delete a run for good" : `Delete ${a.runs.length} runs for good`;
     case "compare_runs":
       return "Compare two runs";
     case "find_runs":
@@ -396,6 +399,8 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.title !== undefined && a.pinned !== undefined ? [a.pinned ? "also pinned" : "also unpinned"] : []),
         ...(a.archived ? ["hidden from the Runs list; nothing is deleted"] : []),
       ];
+    case "run_delete":
+      return [...a.runs.map((id) => `run ${id}`), "input, results, notes and messages are removed; this can't be undone"];
     case "ask_changes":
       return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes"];
     case "gate":
@@ -529,6 +534,7 @@ const OWN_CLICK = new Set([
   "try_step",
   "delete_pipeline",
   "deleted_pipeline",
+  "run_delete",
   "schedule",
   "watch_folder",
   "chat_app",
@@ -622,6 +628,7 @@ export interface ApplyDeps {
   askChanges(id: string, feedback: string): Promise<{ run_id: string }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
   editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
+  deleteRuns(ids: string[]): Promise<{ deleted: string[]; skipped: { id: string; reason: string }[] }>;
   archiveRuns(ids: string[], archived: boolean): Promise<{ changed: string[]; skipped: { id: string; reason: string }[] }>;
   openRuns(filter: RunFilter): void;
   openCompare(a: string, b: string): void;
@@ -915,6 +922,11 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "try_again": {
       const r = await deps.tryAgain(a.run, a.feedback);
       return { run: r.run_id, result: `Started a new run with the feedback: ${r.feedback}` };
+    }
+    case "run_delete": {
+      const got = await deps.deleteRuns(a.runs);
+      if (!got.deleted.length) throw new Error(got.skipped[0].reason);
+      return { result: deletedWords(got.deleted.length, got.skipped) };
     }
     case "run_edit": {
       const { runs, title, pinned, archived } = a;

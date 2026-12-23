@@ -455,6 +455,8 @@ export const api = {
   latestRuns: () => call<{ runs: RunRow[] }>("GET", "/runs/latest"),
   editRun: (id: string, body: { title?: string; pinned?: boolean; archived?: boolean }) =>
     call<{ run: RunRow }>("PATCH", `/runs/${encodeURIComponent(id)}`, body),
+  /** for good (spec 029) */
+  deleteRuns: (runs: string[]) => call<{ deleted: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/delete", { runs }),
   archiveRuns: (runs: string[], archived: boolean) =>
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),

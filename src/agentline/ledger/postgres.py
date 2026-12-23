@@ -45,6 +45,7 @@ from agentline.ledger.base import (
     TaskRecord,
 )
 from agentline.ledger.batches import BatchOps
+from agentline.ledger.forget import ForgetOps
 from agentline.ledger.runinfo import RunInfoOps
 
 log = logging.getLogger(__name__)
@@ -303,7 +304,10 @@ BATCHES: tuple[str, ...] = (
     "CREATE INDEX IF NOT EXISTS batch_rows_queued ON batch_rows (batch_id, idx)"
     " WHERE state = 'queued'",
 )
-MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS, RUN_INFO, BATCHES)
+# Version 5 (phase 100): deleted runs (ledger.forget).
+DELETED = ("ALTER TABLE runs ADD COLUMN IF NOT EXISTS deleted_at DOUBLE PRECISION",)
+
+MIGRATIONS: tuple[tuple[str, ...], ...] = (tuple(SCHEMA), JOBS, RUN_INFO, BATCHES, DELETED)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 _EXEC_COLUMNS = [f.name for f in fields(Execution)]
@@ -563,7 +567,7 @@ class _PgJobs:
         return int(cur.rowcount)
 
 
-class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps, BatchOps):
+class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps, BatchOps, ForgetOps):
     def __init__(self, conn: Any, lock_key: int, *, read_only: bool = False) -> None:
         self.conn = conn  # not `c`: callers probe `tx.c` for SQLite-only fast paths
         self._lock_key = lock_key
@@ -616,7 +620,8 @@ class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps, BatchOps):
         )
 
     def get_run(self, run_id: str) -> Run | None:
-        return self._run(self._q("SELECT * FROM runs WHERE id = %s", (run_id,)).fetchone())
+        sql = "SELECT * FROM runs WHERE id = %s AND deleted_at IS NULL"
+        return self._run(self._q(sql, (run_id,)).fetchone())
 
     def get_run_by_dedupe(self, dedupe_key: str) -> Run | None:
         row = self._q("SELECT * FROM runs WHERE dedupe_key = %s", (dedupe_key,)).fetchone()
@@ -629,14 +634,16 @@ class PostgresTx(_PgJournalTasks, _PgJobs, RunInfoOps, BatchOps):
         cols = ", ".join(f"{k} = %s" for k in fields_)
         self._q(f"UPDATE runs SET {cols} WHERE id = %s", (*fields_.values(), run_id))
 
-    def list_runs(self, status: str | None = None, limit: int = 100) -> list[Run]:
-        if status:
-            cur = self._q(
-                "SELECT * FROM runs WHERE status = %s ORDER BY created_at DESC, id LIMIT %s",
-                (status, limit),
-            )
-        else:
-            cur = self._q("SELECT * FROM runs ORDER BY created_at DESC, id LIMIT %s", (limit,))
+    def list_runs(
+        self, status: str | None = None, limit: int = 100, *, deleted: bool = False
+    ) -> list[Run]:
+        where = [] if deleted else ["deleted_at IS NULL"]
+        where += ["status = %s"] if status else []
+        cur = self._q(
+            f"SELECT * FROM runs{' WHERE ' if where else ''}{' AND '.join(where)}"
+            " ORDER BY created_at DESC, id LIMIT %s",
+            (*([status] if status else []), limit),
+        )
         return [r for r in (self._run(x) for x in cur.fetchall()) if r]
 
     def add_cost(

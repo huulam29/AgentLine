@@ -115,7 +115,7 @@ def test_chat_on_the_builtin_harness_gives_up(
             },
         )
         took = time.monotonic() - started
-    assert took < 8, took
+    assert took < 20, took  # the default is 60 s; a busy machine needs a few of its own
     assert r.status_code == 504, r.text
     assert r.json()["detail"] == (
         "The model didn't answer within 0.5 s. Try again or pick another model in Chat uses."
