@@ -17,7 +17,7 @@ from agentline.errors import ValidationError
 from agentline.registry import EffectPolicy, WorkspaceSpec
 
 NODE_TYPES = ("agent", "action", "router", "gate", "wait", "chat")
-COMMON_FIELDS = {"type", "in", "out", "max_attempts", "budget_usd", "description"}
+COMMON_FIELDS = {"type", "title", "in", "out", "max_attempts", "budget_usd", "description"}
 TIMEOUT_TYPES = ("agent", "action")  # what waits for a person or an event has no timeout
 TYPE_FIELDS: dict[str, set[str]] = {
     "agent": {
@@ -66,6 +66,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 TOP_FIELDS = {
     "version",
     "name",
+    "title",
     "description",
     "trigger",
     "start",
@@ -85,6 +86,7 @@ DEFAULTS_FIELDS = {"harness", "agent", "model", "max_turns"}
 OLD_FIELDS = {"agent"}  # read as `harness` (its name before phase 35); never offered
 ROUTER_MODES = ("switch", "llm")
 SUPPORTED_VERSIONS = (1,)
+MAX_TITLE = 120
 _DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h)?\s*$")
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 _FORM_NAME = re.compile(r"^[A-Za-z_]\w*$", re.ASCII)
@@ -175,6 +177,7 @@ class StartSpec:
 class NodeSpec:
     id: str
     type: str
+    title: str = ""  # what people read instead of the id; nothing refers to it
     inputs: tuple[str, ...] = ()
     out: str | None = None
     max_attempts: int = 3
@@ -238,6 +241,7 @@ class DefaultsSpec:
 class PipelineSpec:
     name: str
     version: int = 1
+    title: str = ""  # what people read instead of the name; nothing refers to it
     description: str = ""
     trigger: TriggerSpec = field(default_factory=TriggerSpec)
     start: StartSpec = field(default_factory=StartSpec)
@@ -324,6 +328,7 @@ class _Parser:
         spec = PipelineSpec(
             name=name,
             version=version if isinstance(version, int) else 1,
+            title=self._title(data, "title"),
             description=str(data.get("description", "")),
             budget_usd=self._number(data, "budget_usd", "budget_usd"),
             path=self.path,
@@ -482,6 +487,16 @@ class _Parser:
                     setattr(f, k, value)
             out[name] = f
         return out
+
+    def _title(self, m: Any, path: str) -> str:
+        v = m.get("title")
+        if v is None:
+            return ""
+        if not isinstance(v, str) or not v.strip() or "\n" in v or len(v) > MAX_TITLE:
+            self.issue(path, f"a title is one line of text, at most {MAX_TITLE} characters",
+                       self.key_pos(m, "title"))  # fmt: skip
+            return ""
+        return v.strip()
 
     def _number(self, m: Any, key: str, path: str) -> float | None:
         if key not in m or m[key] is None:
@@ -682,6 +697,7 @@ class _Parser:
             except ValueError as e:
                 self.issue(f"{p}.timeout", str(e), self.key_pos(raw, "timeout"))
         node.budget_usd = self._number(raw, "budget_usd", f"{p}.budget_usd")
+        node.title = self._title(raw, f"{p}.title")
         node.description = str(raw.get("description", ""))
         if "with" in raw:
             if isinstance(raw["with"], dict):
