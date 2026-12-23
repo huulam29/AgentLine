@@ -269,20 +269,23 @@ def _plain_issue(issue: dict[str, Any], fields: dict[str, dict[str, Any]]) -> st
 
 def _files_of(path: Path, root: Path) -> list[tuple[Path, str]]:
     """The files a pipeline uses besides itself, with their paths in the copy's folder."""
-    base = path.parent
-    if base == root or path.name != "pipeline.yaml":
-        from agentline.bundle import referenced_files
+    from agentline.bundle import referenced_files
 
-        found = referenced_files(path.read_text(encoding="utf-8"), base, root)
-    else:
+    base = path.parent
+    used = referenced_files(path.read_text(encoding="utf-8"), base, root)
+    found = used
+    if base != root and path.name == "pipeline.yaml":
         found = [p for p in sorted(base.rglob("*")) if p.is_file()]
+    kept = {p.resolve() for p in used}
     skip = {path.resolve(), lessons.path_for(path).resolve()}
     out = []
     for p in found:
         rel = p.relative_to(base)
         hidden = any(x in SKIP_DIRS or x.startswith(".") for x in rel.parts)
         inside = p.resolve().is_relative_to(base.resolve())
-        if not hidden and inside and p.resolve() not in skip and p.suffix not in (".yaml", ".yml"):
+        # another pipeline in the folder isn't part of this one; a schema it names is
+        other = p.suffix in (".yaml", ".yml") and p.resolve() not in kept
+        if not hidden and inside and p.resolve() not in skip and not other:
             out.append((p, rel.as_posix()))
     return out
 

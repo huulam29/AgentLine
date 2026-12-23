@@ -32,7 +32,7 @@ from agentline import paths, runtitles
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
-from agentline.pipeline.spec import SpecError, parse_spec
+from agentline.pipeline.spec import MAX_TITLE, SpecError, parse_spec
 from agentline.pipeline.validate import validate_spec
 from agentline.secrets import secret_status
 from agentline.skills import SUGGESTED, SkillLibrary
@@ -75,6 +75,8 @@ ACTION_TYPES = (
     "dry_run",
     "restore",
     "delete_pipeline",
+    "duplicate_pipeline",  # a copy with its own files, started by hand (Pipelines, card menu)
+    "rename_pipeline",  # the name people see; `name:` stays (Pipelines, card menu)
     "schedule",  # set | pause | resume | clear when a pipeline runs by itself (Scheduled page)
     # runs
     "start_run",
@@ -282,6 +284,10 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "routes": {"<router>": ["<label per pass>"]}},
     {"type": "restore", "pipeline": "<pipeline file name>", "commit": "<HISTORY commit>"},
     {"type": "delete_pipeline", "pipeline": "<pipeline file name>"},
+    {"type": "duplicate_pipeline", "pipeline": "<pipeline file name>", "title": "<optional>"} (a
+     copy with its own files; it never starts by itself),
+    {"type": "rename_pipeline", "pipeline": "<pipeline file name>", "title": "<new name, any
+     language>"} (what people see: the file and its `name:` stay, so runs and schedules hold),
     {"type": "schedule", "pipeline": "<pipeline file name>", "op": "set" | "pause" | "resume" |
      "clear", and for set: "cron": "0 8 * * 1-5" (minute hour day month weekday), "timezone":
      "<IANA name; left out: kept, or the user's own>", "input": {<the start fields of the
@@ -347,6 +353,9 @@ RULES = """\
   {type: poll, source: jira, jql, every}, {type: schedule, schedule: "<cron>",
   timezone, input: {<what its runs start with>}, enabled: false when paused}), budget_usd, defaults
   ({harness, model, max_turns}), nodes (a mapping id -> node), edges.
+- `title:` (optional; on the pipeline and on any node): the name people see, in any language, one
+  line. Without it the name or id is shown in words. To rename a step or pipeline set `title`;
+  never change `name:` or a node id for that, runs and templates refer to them.
 - Every node has `type`. `in: [artifact, other?]` lists the artifacts it reads (a trailing ?
   marks an optional one, e.g. review feedback on the first pass); `out: name` the one it writes.
   Use an optional input ONLY inside a block: {{#review?}} ... {{review.comments}} ... {{/review?}}
@@ -980,6 +989,16 @@ def _check_schedule(a: dict[str, Any], live: Live) -> list[str]:
     return []
 
 
+def _check_title(a: dict[str, Any], *, optional: bool) -> list[str]:
+    title = a.get("title")
+    if title is None and optional:
+        return []
+    if not isinstance(title, str) or not title.strip() or len(title) > MAX_TITLE:
+        return [f"title must be one line of text, at most {MAX_TITLE} characters"]
+    a["title"] = " ".join(title.split())
+    return []
+
+
 def live_text(live: Live) -> str:
     lines = []
     if live.me is not None:
@@ -1281,13 +1300,16 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if "path" in a and not (isinstance(a["path"], str) and a["path"].strip()):
             return ["path must be a full folder path"]
         return []
-    if kind in ("export", "dry_run", "restore", "delete_pipeline", "schedule"):
+    if kind in ("export", "dry_run", "restore", "delete_pipeline", "schedule",
+                "duplicate_pipeline", "rename_pipeline"):  # fmt: skip
         issues = _pipeline_known(a.get("pipeline"), root)
         if issues:
             return issues
         a["pipeline"] = str(a["pipeline"]).removesuffix(".yaml")
         if kind == "schedule":
             return _check_schedule(a, live)
+        if kind in ("duplicate_pipeline", "rename_pipeline"):
+            return _check_title(a, optional=kind == "duplicate_pipeline")
         if kind == "dry_run":
             if "routes" in a and not isinstance(a["routes"], dict):
                 return ["routes must map a router to a list of labels"]
@@ -1616,6 +1638,8 @@ def title(a: dict[str, Any]) -> str:
         "dry_run": f"dry run {a.get('pipeline')}",
         "restore": f"restore {a.get('pipeline')} to {str(a.get('commit'))[:8]}",
         "delete_pipeline": f"delete pipeline {a.get('pipeline')}",
+        "duplicate_pipeline": f"copy pipeline {a.get('pipeline')}",
+        "rename_pipeline": f"rename {a.get('pipeline')} to {a.get('title')}",
         "schedule": {
             "set": f"run {a.get('pipeline')} on a schedule",
             "clear": f"turn off the schedule of {a.get('pipeline')}",
@@ -1680,7 +1704,8 @@ def json_text(reply: dict[str, Any]) -> str:
 REPAIRABLE = ("pipeline", "start_run", "gate", "issue", "restore", "mcp_import", "delete_skill",
               "install_skills",
               "delete_setting", "incident", "dry_run", "export", "report_issue",
-              "delete_pipeline", "conversation", "schedule")  # fmt: skip
+              "delete_pipeline", "duplicate_pipeline", "rename_pipeline",
+              "conversation", "schedule")  # fmt: skip
 
 
 def repair_note(actions: list[dict[str, Any]]) -> str | None:
