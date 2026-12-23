@@ -124,12 +124,26 @@ short summary, and you approve it.
 
 1. On **You're connected**, choose **Try the starter pipeline**. If you closed that window, go
    to **Pipelines** and choose **Run** on the summarize-and-approve card.
-2. **Start a run** opens. Under **What should this run do?**, paste any text: an email, meeting
-   notes, an article.
+2. **Start a run** opens. In **Text to summarize**, paste any text: an email, meeting notes, an
+   article. No text at hand? Choose **Fill in an example**.
 3. Choose **Start** (or press ⌘Return).
 
 The app goes to **Runs** and shows the run. Each step shows its status as it goes: the
 summarize step runs, then the run stops at the approval step.
+
+### Use a file instead of pasting
+
+Any large text box in **Start a run** takes files: choose **Add a file**, or drop one or more
+files on the box. Their text appears in the box, so you can check it and remove what the AI
+shouldn't see. Below the box you see each file's name and how many words were read. Several
+files go in one after the other, each under its name.
+
+- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), text, Markdown, CSV, JSON, web pages
+  (`.html`) and saved emails (`.eml`), up to 10 MB each.
+- It can't read PDF, pictures or older Office files (`.doc`, `.xls`). For a PDF, open it, copy
+  the text and paste it in the box.
+- The file is read on your own computer (or your server) and isn't stored. The text in the box
+  is saved with the run and goes to your AI provider, like text you type.
 
 ## 4. Approve
 
@@ -165,7 +179,13 @@ from the notification.
 ## 5. Read the result
 
 Open **Runs** and pick the run. When it has finished, the **Result** section shows what it
-produced, laid out for reading. Use **Copy** to copy it or **Save** to save it as a file.
+produced, laid out for reading; lists of things, such as tasks with an owner and a date, show as
+a table.
+
+- **Copy** copies everything as plain text. Longer parts, such as an email, have their own
+  **Copy**.
+- **Save** offers a Word document, plain text, Markdown, and each table as a file for Excel or
+  Google Sheets.
 
 More on the run page:
 
@@ -216,10 +236,31 @@ needs setup, no run starts. Instead one entry appears under **More > Problems**,
 
 ## 7. Make more pipelines
 
-On **Pipelines**, choose **New pipeline**. Each template card says what it needs: "Works with
-any AI provider", or for example "Needs Claude Code, GitHub and Jira". Pick one, give it a name,
-and choose **Create**. The pipeline opens in the editor, where you can see its steps as a
-diagram.
+On **Pipelines**, choose **New pipeline**. Each card says what you give and what you get. Search
+to find one, then choose:
+
+- **Try it with an example** to see what it does: it makes the pipeline and opens **Start a run**
+  with a sample filled in. Nothing runs until you choose **Start**.
+- **Use this** to give it a name and choose **Create**. The pipeline opens in the editor, where
+  you can see its steps as a diagram.
+
+The **Everyday** templates need only an AI provider, and each stops for your approval:
+
+| Template | You give | You get |
+| --- | --- | --- |
+| Summarize and approve | Any text | A short summary with key points and actions |
+| Meeting notes | Rough notes | Decisions, tasks with owners and dates, a follow-up email |
+| Reply drafter | A message and a few words on what to say | A reply, and what to check before sending |
+| Weekly update | Loose notes from your week | A short update with a subject line |
+| Content review | A draft and who reads it | What to fix, worst first, and an improved version |
+| Compare options | Your options and what matters | A side-by-side table and a recommendation |
+| Feedback themes | Comments, one per line | The themes, how often each comes up, and quotes |
+
+Nothing is sent for you: a reply or an email is text to copy. AI can make mistakes, so check
+names, dates and numbers before you approve. The counts in Feedback themes are the AI's own.
+
+The templates **For software teams** say what else they need, for example "Needs Claude Code,
+GitHub and Jira".
 
 The **Team** template is a small software team for one repository: a manager turns your task
 list into briefs and a checklist for each task, two developers build the tasks at the same time
