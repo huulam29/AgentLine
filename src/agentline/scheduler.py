@@ -33,6 +33,7 @@ E = ExecStatus
 
 MAX_LIMIT_WAITS = 12  # usage-limit waits per execution before it counts as a failed attempt
 MAX_LIMIT_WAIT_S = 8 * 24 * 3600  # a weekly limit can reset up to 7 days later
+MAX_RETRY_IN_S = 120.0  # the longest wait between two tries that a cause can ask for
 LIMIT_WAIT_SLACK_S = 60.0  # start a minute after the stated reset
 
 
@@ -182,14 +183,25 @@ class Scheduler:
         self.refresh_run(tx, run.id)
 
     def fail(
-        self, tx: LedgerTx, ex: Execution, error: str, *, retryable: bool, fence: Fence
+        self,
+        tx: LedgerTx,
+        ex: Execution,
+        error: str,
+        *,
+        retryable: bool,
+        fence: Fence,
+        retry_in: float = 0.0,
     ) -> ExecStatus:
+        """`retry_in`: seconds that the cause needs (a provider's limit, a lost connection);
+        three times as long after each further try, unless backing off is off (tests)."""
         error = self.redactor.redact(error)
         run = self._run(tx, ex.run_id)
         node = self.graphs(run.flow, run).nodes[ex.node_id]
         now = self.clock()
         if retryable and ex.attempt < node.max_attempts:
             delay = self.backoff(ex.attempt)
+            if self.backoff_base:
+                delay = max(delay, min(MAX_RETRY_IN_S, retry_in * 3 ** (ex.attempt - 1)))
             self._transition(
                 tx,
                 ex,

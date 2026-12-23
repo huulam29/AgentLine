@@ -62,11 +62,25 @@ class RunnerError(RuntimeError):
         cost_usd: float = 0.0,
         transcript: str = "",
         meta: dict[str, Any] | None = None,
+        retry_in: float = 0.0,
     ) -> None:
         super().__init__(message)
+        self.retry_in = retry_in  # seconds before the next try makes sense
         self.cost_usd = cost_usd
         self.transcript = transcript
         self.meta = meta or {}
+
+
+RETRY_BUSY, RETRY_AWAY = 15.0, 5.0  # seconds: too many requests; server trouble or no connection
+
+
+def retry_in(status: int, headers: Any = None) -> float:
+    """How long to leave an AI provider alone after this HTTP error: what it asks for in
+    Retry-After (seconds), else a wait that suits limits counted per minute."""
+    asked = str((headers or {}).get("Retry-After") or "")
+    if status in (429, 503, 529) and asked.isdigit():
+        return min(max(float(asked), 1.0), 120.0)
+    return RETRY_BUSY if status == 429 else RETRY_AWAY if status >= 500 else 0.0
 
 
 class ProcessTimeout(TimeoutError):

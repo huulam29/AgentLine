@@ -145,6 +145,7 @@ async def fan_out(
     results: list[Any] = [None] * len(items)
     failed: list[tuple[int, str]] = []
     limited: list[float] = []  # reset times of tasks stopped by a usage limit
+    waits: list[float] = []  # what the failed tasks' causes need before another try
     sem = asyncio.Semaphore(max(1, n.max_parallel))
 
     def journal(tx: Any, idx: int, message: str, detail: dict[str, Any] | None = None) -> None:
@@ -201,6 +202,7 @@ async def fan_out(
                 failed.append((idx, rec.error))
                 if isinstance(e, RateLimited):
                     limited.append(e.resume_at)
+                waits.append(float(getattr(e, "retry_in", 0.0)))
                 return
             out = clean(out)  # successors see the redacted value anyway
             rec.status, rec.result, rec.finished_at = "done", out, time.time()
@@ -221,7 +223,9 @@ async def fan_out(
         )
     if failed:
         first = "; ".join(f"task {i}: {err[:200]}" for i, err in sorted(failed)[:3])
-        raise RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")
+        error = RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")
+        error.retry_in = max(waits)  # type: ignore[attr-defined]
+        raise error
     return results
 
 
