@@ -8,6 +8,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **The same problem shows once** in Problems, with how often it happened and a link to each run. Setting it to
+  Fixed closes all of them.
+- **Search your pipelines** by name or description, once you have more than nine.
 - **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
   key from another provider, and goes straight on once it works, without choosing among hundreds of models.
 - **AI provider errors in plain words**: no credit left, a refused key, too many requests. The run shows

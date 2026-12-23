@@ -345,7 +345,7 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "comment": "...", "edits": {"<AI step before the gate>": <its whole corrected output>}
      (optional, approve only, when the user gave the correction)},
     {"type": "issue", "number": 3, "status": "open" | "in_progress" | "fixed" | "wont_fix",
-     "note": "..."},
+     "note": "...", "same": true (optional: the status for every repeat of the same problem)},
     {"type": "incident", "op": "delete" | "seen", "id": "<crash report id>"} or
     {"type": "incident", "op": "clear"},
     {"type": "budget", "monthly_usd": 50 (null removes it)},
@@ -746,6 +746,22 @@ def check_pipeline(a: dict[str, Any], root: Path, registry: Any, cfg: Config | N
         ]
 
 
+def _issue_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Problems page's rows: the same problem once, with the numbers of its repeats."""
+    from agentline.issues import group_of
+
+    rows: dict[str, dict[str, Any]] = {}
+    for i in items:  # newest activity first
+        row = rows.setdefault(
+            group_of(i),
+            {"number": i["number"], "status": i.get("status"), "title": i.get("title"),
+             "times": 0, "numbers": []},
+        )  # fmt: skip
+        row["times"] += 1
+        row["numbers"].append(i["number"])
+    return list(rows.values())
+
+
 def _setup_fields(issues: list[Any]) -> list[dict[str, Any]]:
     """The values the pipeline's Fix forms ask for, each once."""
     out: dict[str, dict[str, Any]] = {}
@@ -888,10 +904,7 @@ def gather_live(
             live.schedules = _schedules_live(files)
     if issues is not None:
         with contextlib.suppress(Exception):
-            live.issues = [
-                {"number": i["number"], "status": i.get("status"), "title": i.get("title")}
-                for i in issues.list()[:40]
-            ]
+            live.issues = _issue_rows(issues.list())
     if incidents is not None:
         with contextlib.suppress(Exception):
             live.incidents = [str(r.get("id")) for r in incidents.list(limit=40)]
@@ -1176,7 +1189,8 @@ def live_text(live: Live) -> str:
         lines.append("Issues (Problems):")
         lines += [
             f"  #{i['number']} [{i.get('status')}] {str(i.get('title') or '')[:120]}"
-            for i in live.issues
+            + (f" (the same {i['times']} times)" if i.get("times", 1) > 1 else "")
+            for i in live.issues[:40]
         ] or ["  none"]
     if live.incidents is not None:
         lines.append("Crash reports: " + (", ".join(live.incidents[:20]) or "none"))
@@ -1572,10 +1586,15 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         n = a.get("number")
         if not isinstance(n, int) or isinstance(n, bool):
             return ["number must be the issue number"]
-        if live.issues is not None and n not in {i["number"] for i in live.issues}:
+        known = {k for i in live.issues or [] for k in i.get("numbers", [i["number"]])}
+        if live.issues is not None and n not in known:
             return [f"no issue #{n}"]
         if a.get("status") is None and not str(a.get("note") or "").strip():
             return ["change the status, add a note, or both"]
+        if not isinstance(a.get("same", False), bool):
+            return ["same must be true or false"]
+        if a.get("same") and a.get("status") is None:
+            return ["same goes with a status: it sets it for every repeat of the problem"]
         if a.get("status") is not None and a["status"] not in STATUSES:
             return [f"status must be one of {', '.join(STATUSES)}"]
         return [] if len(str(a.get("note") or "")) <= MAX_NOTE else ["the note is too long"]

@@ -31,6 +31,16 @@ const go = (path: string) => {
   window.location.hash = path;
 };
 
+/** a search box appears above this many pipelines */
+const SEARCH_FROM = 9;
+
+/** Every word of the search is in the pipeline's name or description, accents and case aside. */
+export function pipelineMatches(p: PipelineSummary, query: string): boolean {
+  const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d");
+  const text = plain(`${pipelineTitle(p.pipeline ?? p.name)} ${p.pipeline ?? ""} ${p.name} ${p.description ?? ""}`);
+  return plain(query).split(/\s+/).every((w) => text.includes(w));
+}
+
 /** Opens the Start run dialog (it lives in the run list: #/runs/new), with `pipeline` chosen. */
 export const startRun = (pipeline?: string) => {
   if (pipeline) rememberStartPipeline(pipeline);
@@ -84,6 +94,9 @@ export function PipelinesHome({
   const [renaming, setRenaming] = useState<PipelineSummary | null>(null);
   const [copying, setCopying] = useState<PipelineSummary | null>(null);
   const last = new Map(runs.map((r) => [r.flow, r]));
+  const [query, setQuery] = useState("");
+  const searchable = pipelines.length > SEARCH_FROM;
+  const shown = searchable ? pipelines.filter((p) => pipelineMatches(p, query)) : pipelines;
   const schedules = useSchedules();
   const created = (name: string, example?: boolean) => {
     setGallery(false);
@@ -122,8 +135,16 @@ export function PipelinesHome({
       </div>
       <div className="page-body home">
         {!loaded && <p className="muted">Loading…</p>}
+        {searchable && (
+          <label className="gallery-search">
+            <span className="sr-only">Search pipelines</span>
+            <Icon name="search" />
+            <input type="search" value={query} placeholder={`Search ${pipelines.length} pipelines`} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        )}
+        {searchable && !shown.length && <p className="muted">No pipeline has that in its name or description.</p>}
         <div className="home-grid">
-          {pipelines.map((p) => {
+          {shown.map((p) => {
             const flow = p.pipeline ?? p.name;
             const r = last.get(flow);
             return (

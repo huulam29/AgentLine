@@ -125,7 +125,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | compare two runs (phase 90) | `compare_runs` (opens them side by side) |
 | | search and filter the Runs list (phase 81) | `find_runs` (opens the list with the filter) |
 | Approvals | approve / reject a gate | `gate` decision approve (with `edits`) / reject |
-| Problems | issue status, add a note | `issue` |
+| Problems | issue status (of every repeat: `same`), add a note | `issue` |
 | | delete a crash report / all | `incident` op delete / clear |
 | App reports | export every report as a .zip (phase 54) | `engine` op export_reports |
 | | dismiss the "quit unexpectedly" banner (phase 54) | `incident` op seen |

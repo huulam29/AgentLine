@@ -627,6 +627,7 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 | 105 | Changing a result is a new run with `feedback` and `last_result` in its input, not an edit of the old run. The engine adds both to the AI step that wrote the result, so existing pipelines need no change | same | Phase 98 |
 | 106 | A person can correct what an AI step wrote before approving: a new artifact becomes that step's output in the approval's own transaction (fenced by the hash it was made from), with an `edited` lineage link; the step's own version is kept. Outputs of actions and `for_each` steps can't be edited | same | Phase 99 |
 | 107 | A run can be deleted for good, once it has ended. Its row stays as a stub (ledger migration 5, `deleted_at`) so numbers, costs, dedupe keys and the audit log hold; free text in its audit rows goes. No recycle bin: archiving is for putting aside | same | Phase 100 |
+| 108 | Problems with one title and one plain summary are one row, and a status goes to all of them. Not grouped by raw error (paths and times differ). A later failure opens a new row, also after "Won't fix" | same | Phase 108 |
 
 ## 13. Open questions
 
