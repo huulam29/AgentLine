@@ -402,6 +402,16 @@ export interface ImportResult {
 
 const enc = (name: string) => name.split("/").map(encodeURIComponent).join("/");
 
+/** A pipeline in Recently deleted (agentline.trash) */
+export interface DeletedPipeline {
+  id: string;
+  name: string;
+  pipeline: string;
+  title?: string | null;
+  deleted_at: number;
+  by?: string;
+}
+
 export const api = {
   pipelines: () => call<{ dir: string; pipelines: PipelineSummary[] }>("GET", "/pipelines"),
   pipeline: (name: string) =>
@@ -557,6 +567,9 @@ export const api = {
       "/skills",
     ),
   /** Delete a pipeline (its own folder goes with it; history keeps it). */
+  deletedPipelines: () => call<{ pipelines: DeletedPipeline[] }>("GET", "/deleted-pipelines"),
+  restorePipeline: (id: string) => call<DeletedPipeline>("POST", `/deleted-pipelines/${encodeURIComponent(id)}/restore`),
+  purgePipeline: (id: string) => call<DeletedPipeline>("DELETE", `/deleted-pipelines/${encodeURIComponent(id)}`),
   deletePipeline: (name: string) =>
     call<{ deleted: string; removed: string }>("DELETE", `/pipelines/${enc(name)}`),
   /** The pipeline and its files as a .zip (agentline/bundle.py). */

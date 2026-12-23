@@ -8,12 +8,14 @@ checked the same way. `allow_local=True` (written in the pipeline file) turns th
 
 from __future__ import annotations
 
+import contextlib
 import html.parser
 import http.client
 import ipaddress
 import re
 import socket
 import ssl
+import threading
 import time
 import xml.etree.ElementTree as ET
 from typing import Any
@@ -109,8 +111,12 @@ def _get(url: str, allow_local: bool, deadline: float) -> tuple[str, str, bytes]
             )
         else:
             conn = http.client.HTTPConnection(parts.hostname, port, timeout=TIMEOUT)
+        # a server that sends its headers a byte at a time never runs into the socket's own timeout
+        late = threading.Timer(max(0.1, deadline - time.monotonic()), _hang_up, (conn,))
+        late.daemon = True
         conn._create_connection = _connect(allow_local)  # type: ignore[attr-defined]
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        late.start()
         try:
             conn.request("GET", path, headers={"User-Agent": USER_AGENT, "Accept": "*/*",
                                                "Accept-Encoding": "identity"})  # fmt: skip
@@ -141,8 +147,15 @@ def _get(url: str, allow_local: bool, deadline: float) -> tuple[str, str, bytes]
         except (UnicodeError, ValueError):  # e.g. a control character in the path
             raise PageError(f"{url[:200]!r} isn't a web address.") from None
         finally:
+            late.cancel()
             conn.close()
     raise PageError("The page keeps sending on to another address.")
+
+
+def _hang_up(conn: http.client.HTTPConnection) -> None:
+    with contextlib.suppress(OSError, AttributeError):
+        # not SSLSocket.shutdown: that would drop TLS under the thread that is reading
+        socket.socket.shutdown(conn.sock, socket.SHUT_RDWR)
 
 
 class _Text(html.parser.HTMLParser):

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import socket
 import socketserver
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
@@ -105,6 +108,24 @@ def test_reads_a_feed(site: str) -> None:
         "title": "One", "link": "https://x.test/1", "date": "Mon", "text": "First story",
     }  # fmt: skip
     assert "## Two" in got["text"]
+
+
+def test_a_server_that_trickles_its_headers_is_hung_up_on() -> None:
+    lines = socket.create_server(("127.0.0.1", 0))
+
+    def trickle() -> None:
+        conn, _ = lines.accept()
+        with conn, contextlib.suppress(OSError):
+            conn.sendall(b"HTTP/1.1 200 OK\r\nX: ")
+            for _ in range(200):
+                conn.sendall(b"a")
+                time.sleep(0.05)
+
+    threading.Thread(target=trickle, daemon=True).start()
+    start = time.monotonic()
+    with lines, pytest.raises(webpage.PageRetry, match=r"Couldn't read|too long"):
+        webpage._get(f"http://127.0.0.1:{lines.getsockname()[1]}/", True, start + 0.3)
+    assert time.monotonic() - start < 3
 
 
 def test_reads_a_pdf(site: str) -> None:

@@ -76,6 +76,7 @@ ACTION_TYPES = (
     "try_step",  # run one AI step once and show its answer (Pipelines > Try this step)
     "restore",
     "delete_pipeline",
+    "deleted_pipeline",  # restore | purge one from Recently deleted (Pipelines page)
     "duplicate_pipeline",  # a copy with its own files, started by hand (Pipelines, card menu)
     "rename_pipeline",  # the name people see; `name:` stays (Pipelines, card menu)
     "watch_folder",  # set | pause | resume | clear: start for each new file in a folder
@@ -291,7 +292,9 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      {"<what it reads, like payload.text or summary.points>": <value>}} (one real AI call with
      the saved instructions; left out inputs come from the newest run that has them),
     {"type": "restore", "pipeline": "<pipeline file name>", "commit": "<HISTORY commit>"},
-    {"type": "delete_pipeline", "pipeline": "<pipeline file name>"},
+    {"type": "delete_pipeline", "pipeline": "<pipeline file name>"} (it goes to Recently deleted),
+    {"type": "deleted_pipeline", "op": "restore" | "purge", "id": "<DELETED PIPELINES id>"} (purge:
+     for good, only when the user asked for exactly that),
     {"type": "duplicate_pipeline", "pipeline": "<pipeline file name>", "title": "<optional>"} (a
      copy with its own files; it never starts by itself),
     {"type": "rename_pipeline", "pipeline": "<pipeline file name>", "title": "<new name, any
@@ -792,6 +795,7 @@ class Live:
     reviews: list[dict[str, Any]] | None = None  # recent run reviews (agentline.review)
     lessons: dict[str, str] = field(default_factory=dict)  # pipeline -> its lesson library
     github: dict[str, Any] | None = None  # GitHub reporting setup (github_setup.status)
+    deleted: list[dict[str, Any]] | None = None  # agentline.trash: Recently deleted
     conversations: list[dict[str, Any]] | None = None  # the Chat's past conversations
     me: dict[str, Any] | None = None  # who is chatting: {kind, name, admin} (api.identity)
     people: list[dict[str, Any]] | None = None  # {name, admin}; only for an admin `me`
@@ -939,6 +943,10 @@ def gather_live(
                 active = tx.list_jobs("running", 20) + tx.list_jobs("queued", 20)
             live.jobs = [{k: getattr(j, k) for k in ("id", "kind", "subject", "status")}
                          for j in active]  # fmt: skip
+    with contextlib.suppress(Exception):
+        from agentline import trash
+
+        live.deleted = trash.list_all()[:30]
     with contextlib.suppress(Exception):
         from agentline import conversations
 
@@ -1248,6 +1256,9 @@ def live_text(live: Live) -> str:
             f"{d['repo']} ({d['where']}, {d['protocol']})" for d in g.get("detected") or []
         )
         lines.append(f"  DETECTED remotes: {det or 'none'}")
+    if live.deleted:
+        lines.append("DELETED PIPELINES (Pipelines > Recently deleted, newest first):")
+        lines += [f"  {d['id']}: {d.get('title') or d['pipeline']}" for d in live.deleted]
     if live.conversations is not None:
         import time
 
@@ -1609,6 +1620,15 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             if not repo and "auto" not in a:
                 return ["give the repo (owner/name), auto, or both"]
         return []
+    if kind == "deleted_pipeline":
+        if a.get("op") not in ("restore", "purge"):
+            return ["op must be restore or purge"]
+        found = next((d for d in live.deleted or [] if d["id"] == a.get("id")), None)
+        if live.deleted is not None and found is None:
+            return [f"no deleted pipeline {a.get('id')!r} (see DELETED PIPELINES)"]
+        if found is not None:  # what the card says
+            a["title"] = found.get("title") or found["pipeline"]
+        return []
     if kind == "conversation":
         if a.get("op") not in ("archive", "unarchive"):
             return ["op must be archive or unarchive"]
@@ -1772,6 +1792,8 @@ def title(a: dict[str, Any]) -> str:
         "try_step": f"try the step {a.get('node')} of {a.get('pipeline')}",
         "restore": f"restore {a.get('pipeline')} to {str(a.get('commit'))[:8]}",
         "delete_pipeline": f"delete pipeline {a.get('pipeline')}",
+        "deleted_pipeline": f"{'restore' if a.get('op') == 'restore' else 'delete for good'}"
+        f" {a.get('title') or a.get('id')}",
         "duplicate_pipeline": f"copy pipeline {a.get('pipeline')}",
         "rename_pipeline": f"rename {a.get('pipeline')} to {a.get('title')}",
         "schedule": {
@@ -1852,7 +1874,8 @@ REPAIRABLE = ("pipeline", "start_run", "run_list", "list", "gate", "issue", "res
               "install_skills",
               "delete_setting", "incident", "dry_run", "try_step", "export", "report_issue",
               "delete_pipeline", "duplicate_pipeline", "rename_pipeline",
-              "conversation", "schedule", "watch_folder")  # fmt: skip
+              "conversation", "schedule", "watch_folder",
+              "deleted_pipeline")  # fmt: skip
 
 
 def repair_note(actions: list[dict[str, Any]]) -> str | None:

@@ -41,6 +41,7 @@ from agentline.api.bundles import create_bundles_router
 from agentline.api.chat import create_chat_router
 from agentline.api.connections import create_connections_router
 from agentline.api.costs import create_costs_router
+from agentline.api.deleted import create_deleted_router
 from agentline.api.dryrun import create_dryrun_router
 from agentline.api.editor import PipelineFiles, create_editor_router
 from agentline.api.feedback import create_feedback_router
@@ -273,6 +274,7 @@ def create_server(
     server.include_router(create_jobs_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_steps_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_feedback_router(app, files), prefix="/api", dependencies=auth)
+    server.include_router(create_deleted_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_makepipeline_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_templates_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_files_router(), prefix="/api", dependencies=auth)

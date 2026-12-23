@@ -123,3 +123,12 @@
   justify-content: center;
   flex-wrap: wrap;
 }
+.deleted-pipelines {
+  margin-top: var(--space-5);
+}
+.deleted-pipelines .schedule-list {
+  margin-top: var(--space-2);
+}
+.deleted-row {
+  flex-wrap: wrap;
+}

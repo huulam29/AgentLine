@@ -46,7 +46,7 @@ def create_issues_router(
     def list_issues(status: str | None = None) -> dict[str, Any]:
         from agentline.triage import TriageStore
 
-        synced = issues.sync(incidents.list(limit=1000), failed_runs())
+        synced = issues.sync(incidents.list(limit=1000), failed_runs(), app)
         # runs triaged as infrastructure are app problems too, even if the issue missed the link
         infra = {
             r["run"]

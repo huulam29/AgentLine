@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Recently deleted.** A deleted pipeline goes to a list at the end of **Pipelines**, where you can restore
+  it with its steps and instructions, or delete it for good.
 - **Start on new files.** Choose a folder for a pipeline (**More > Scheduled > Watch a folder**), and each
   file you put in it starts a run with the file's text. Files already there are left alone, files that
   can't be read are listed with the reason, and it stops by itself after five failed runs in a row.
@@ -91,6 +93,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- Problems and messages in Telegram, Slack and Discord use the names you gave pipelines and steps.
+- **Read a web page** gives up in time on a site that answers very slowly.
 - A long answer with many spaces, empty lines or unclosed marks no longer freezes the page.
 - An Excel file made to fill memory is now cut short, and a list that is too large says which rows were
   read.

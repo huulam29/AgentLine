@@ -969,7 +969,7 @@ def cmd_issues(env: CliEnv, args: argparse.Namespace) -> int:
         with env.app.ledger.tx() as tx:
             for s in FAILED_RUN_STATUSES:
                 runs += [asdict(r) for r in tx.list_runs(s, 500)]
-        store.sync(incidents.list(1000), runs)
+        store.sync(incidents.list(1000), runs, env.app)
         items = store.list(None if args.all else "active")
         if args.json:
             env.out_json({"dir": str(store.root), "issues": items})

@@ -132,6 +132,8 @@ export const deps: ApplyDeps = {
   openRuns,
   openCompare,
   deletePipeline: api.deletePipeline,
+  restorePipeline: api.restorePipeline,
+  purgePipeline: api.purgePipeline,
   duplicatePipeline: api.duplicatePipeline,
   renamePipeline: api.renamePipeline,
   createFromTemplate: api.createFromTemplate,

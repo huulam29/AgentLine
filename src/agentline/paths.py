@@ -68,6 +68,7 @@ WORKTREES = "worktrees"
 PROBES = "probes"
 PIPELINES = "pipelines"
 FILES = "files"
+DELETED = "deleted"
 
 # What is in the data folder, and whether a backup takes it. Rebuildable or per-process
 # entries (git mirrors, checkouts, locks, the run marker) are left out of backups.
@@ -240,6 +241,11 @@ def worktrees_dir() -> Path:
 
 def files_dir() -> Path:
     return home() / FILES
+
+
+def deleted_dir() -> Path:
+    """Deleted pipelines, until someone deletes them for good (agentline.trash)."""
+    return home() / DELETED
 
 
 def probes_dir() -> Path:

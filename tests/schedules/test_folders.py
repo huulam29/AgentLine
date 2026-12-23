@@ -59,7 +59,7 @@ class Desk:
         self.open()
 
     def open(self) -> None:
-        self.app = App(SqliteLedger(self.tmp / "l.db"))
+        self.app = App(SqliteLedger(self.tmp / "l.db"), backoff_base=0.01, backoff_max=0.02)
         p = build_pipeline(parse_spec(spec(self.folder, **self.kw)), default_registry())
         self.app.register_pipeline(p)
         self.loop = FolderLoop(self.app, watches([p]), clock=lambda: self.now)
