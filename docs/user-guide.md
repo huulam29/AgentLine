@@ -218,8 +218,20 @@ needs setup, no run starts. Instead one entry appears under **More > Problems**,
 
 On **Pipelines**, choose **New pipeline**. Each template card says what it needs: "Works with
 any AI provider", or for example "Needs Claude Code, GitHub and Jira". Pick one, give it a name,
-and choose **Create**. The pipeline opens in the editor, where you can see its steps as a
-diagram.
+and choose **Create**. The pipeline opens in the editor.
+
+The **Steps** tab lists the pipeline's steps in order, in plain words:
+
+- Choose a step to change it on the right.
+- **Add a step** between two steps offers three kinds: ask AI to do something, wait for approval,
+  or do something in another app. An AI step already reads what the step before it made; you
+  write what to do with it.
+- The arrows move a step, and × removes it. An arrow that can't be used says why when you point
+  at it, for example "Approve uses what Summarize makes".
+- **Save** keeps your changes, then **Run** starts a run.
+
+The **Graph** tab shows the same pipeline as a diagram. Use it for decisions, loops and steps
+that run at the same time.
 
 The **Team** template is a small software team for one repository: a manager turns your task
 list into briefs and a checklist for each task, two developers build the tasks at the same time

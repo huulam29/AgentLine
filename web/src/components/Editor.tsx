@@ -56,9 +56,18 @@ import { ExportButton } from "./ImportExport";
 import { EdgePanel, NodePanel } from "./Panels";
 import { FitReadable } from "./FitReadable";
 import { nodeTypes } from "./PipelineNode";
+import { startRun } from "./Home";
+import { pipelineTitle } from "../lib/approvals";
 import { SetupBadge } from "./Preflight";
+import { StepsView } from "./StepsView";
+import { insertStep, isChain, removeStep } from "../lib/steps";
+import { prefs } from "../lib/prefs";
 
 const DND_TYPE = "application/x-agentline-node";
+
+type Tab = "steps" | "graph" | "yaml" | "lessons";
+/** Steps or Graph, as last chosen; else Steps for a simple line of steps. */
+const VIEW_KEY = "agentline.editorView";
 
 type Selection = { kind: "node"; id: string } | { kind: "edge"; index: number } | null;
 
@@ -91,11 +100,12 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState<"graph" | "yaml" | "lessons">("graph");
+  const [tab, setTab] = useState<Tab>("steps");
   const [yaml, setYaml] = useState<string | null>(null); // unsaved YAML tab edits
   const [selection, setSelection] = useState<Selection>(null);
   const [nodes, setNodes] = useState<FlowNode[]>([]);
   const seq = useRef(0);
+  const opened = useRef(false); // the first load picks the tab
   const canvasRef = useRef<HTMLDivElement>(null);
   const reveal = useRef<string | null>(null); // a just-added node to pan to once laid out
   const inspectorCollapsed = usePanelCollapsed("inspector");
@@ -125,6 +135,11 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
       setPreview(p.source);
       setModel(p.model);
       setLoadedName(name);
+      if (!opened.current) {
+        opened.current = true;
+        const last = prefs.get(VIEW_KEY);
+        setTab(last === "steps" || last === "graph" ? last : isChain(p.model) ? "steps" : "graph");
+      }
       setIssues(p.model.issues);
       setDirty(false);
       setYaml(null);
@@ -204,9 +219,14 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   const focus = (id: string) => {
     const n = nodes.find((x) => x.id === id);
     setSelection({ kind: "node", id });
-    setTab("graph");
+    if (tab !== "steps") setTab("graph");
     setNodes((ns) => ns.map((x) => ({ ...x, selected: x.id === id })));
     if (n) flow.setCenter(n.position.x + 100, n.position.y + 32, { zoom: 1.2, duration: 300 });
+  };
+
+  const show = (t: "steps" | "graph") => {
+    prefs.set(VIEW_KEY, t);
+    setTab(t);
   };
 
   const add = (type: NodeType) => {
@@ -282,10 +302,12 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
   return (
     <div className="editor">
       <div className="toolbar">
-        <strong>{model.name ?? name}</strong>
-        <span className="muted">{name}.yaml</span>
+        <strong title={`${name}.yaml`}>{pipelineTitle(model.name ?? name)}</strong>
         <div className="tabs">
-          <button className={tab === "graph" ? "on" : ""} onClick={() => setTab("graph")}>
+          <button className={tab === "steps" ? "on" : ""} aria-pressed={tab === "steps"} onClick={() => show("steps")}>
+            Steps
+          </button>
+          <button className={tab === "graph" ? "on" : ""} aria-pressed={tab === "graph"} onClick={() => show("graph")}>
             Graph
           </button>
           <button className={tab === "yaml" ? "on" : ""} onClick={() => setTab("yaml")}>
@@ -301,7 +323,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
         </div>
         <span className="spacer" />
         {issues.length > 0 ? (
-          <span className="badge badge-issue">{issues.length} issues</span>
+          <span className="badge badge-issue">{issues.length === 1 ? "1 issue" : `${issues.length} issues`}</span>
         ) : (
           <span className="badge badge-ok">valid</span>
         )}
@@ -332,7 +354,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
               Discard
             </button>
             <button
-              className="primary"
+              className={dirty ? "primary" : ""}
               disabled={!dirty || saving || yaml !== null}
               onClick={() => void save()}
             >
@@ -353,6 +375,15 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
             </button>
           </>
         )}
+        <button
+          type="button"
+          className={dirty || yaml !== null ? "" : "primary"}
+          disabled={!model.name || dirty || yaml !== null || saving || issues.length > 0}
+          title={issues.length ? "Fix the issues first" : dirty || yaml !== null ? "Save your changes first" : "Start a run of this pipeline"}
+          onClick={() => startRun(model.name ?? undefined)}
+        >
+          Run
+        </button>
       </div>
       {conflict && (
         <div className="banner banner-error">
@@ -372,14 +403,43 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
           <button onClick={() => setWarnings([])}>Dismiss</button>
         </div>
       )}
-      {tab === "graph" && yaml !== null && (
+      {(tab === "graph" || tab === "steps") && yaml !== null && (
         <div className="banner banner-warn">
-          The YAML tab has unsaved edits; save or discard them before editing the graph.
+          The YAML tab has unsaved edits; save or discard them before editing here.
         </div>
       )}
       <div className="editor-body">
-        {tab === "graph" ? (
+        {tab === "graph" || tab === "steps" ? (
           <>
+            {tab === "steps" ? (
+              <StepsView
+                model={model}
+                ai={types.ai}
+                issues={idx.byNode}
+                selected={selectedNode?.id}
+                disabled={yaml !== null}
+                onSelect={(id) => {
+                  setSelection({ kind: "node", id });
+                  panels.set("inspector", false);
+                }}
+                onInsert={(type, after) => {
+                  const r = insertStep(model, type, after);
+                  edit(r.model);
+                  setSelection({ kind: "node", id: r.id });
+                  panels.set("inspector", false);
+                }}
+                onRemove={(id) => {
+                  edit(removeStep(model, id));
+                  if (selection?.kind === "node" && selection.id === id) setSelection(null);
+                }}
+                onChange={edit}
+                onPipeline={() => {
+                  setSelection(null);
+                  panels.set("inspector", false);
+                }}
+                onGraph={() => show("graph")}
+              />
+            ) : (
             <div
               className="canvas"
               ref={canvasRef}
@@ -456,6 +516,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                 <FitReadable fitKey={loadedName} />
               </ReactFlow>
             </div>
+            )}
             <SidePanel
               name="inspector"
               side="right"
@@ -479,7 +540,7 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
                     }
                   }}
                   onDelete={() => {
-                    edit(removeNode(model, selectedNode.id));
+                    edit(tab === "steps" ? removeStep(model, selectedNode.id) : removeNode(model, selectedNode.id));
                     setSelection(null);
                   }}
                 />

@@ -35,6 +35,7 @@ import { startNotifier } from "./lib/notify";
 import { onRunsChanged } from "./lib/live";
 import { Help } from "./components/Help";
 import { Shortcuts } from "./components/Shortcuts";
+import { pipelineTitle } from "./lib/approvals";
 import { helpHref } from "./lib/help";
 import { Toasts } from "./components/Toasts";
 
@@ -405,13 +406,12 @@ function Studio() {
                   onClick={() => go(`/pipelines/${p.name}`)}
                 >
                   <span className="grow">
-                    <span>{p.pipeline ?? p.name}</span>
-                    <span className="muted small">{p.path}</span>
+                    <span title={p.path}>{pipelineTitle(p.pipeline ?? p.name)}</span>
                   </span>
                   {p.issues > 0 ? (
                     <span className="badge badge-issue">{p.issues}</span>
                   ) : (
-                    <span className="small muted">{p.nodes} nodes</span>
+                    <span className="small muted">{p.nodes === 1 ? "1 step" : `${p.nodes} steps`}</span>
                   )}
                 </button>
               ))}

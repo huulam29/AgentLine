@@ -8,6 +8,10 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Edit a pipeline as a list of steps.** The editor opens simple pipelines on a new **Steps** tab:
+  a numbered list in plain words, where you add a step between two others, move or remove one.
+  A new AI step already reads what the step before it made. The graph is one click away.
+- **Run from the editor.** A **Run** button starts the pipeline you're looking at.
 - **Help inside the app.** The `?` in the top bar opens the guide at the part about the page you're
   on. You can search it, and it works offline. Press `?` anywhere to see the keyboard shortcuts.
 - **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
