@@ -1,0 +1,90 @@
+/* Tables and nested lists in Markdown and results, and the Save menu (spec 015) */
+.md li > ul,
+.md li > ol {
+  margin: var(--space-0-5) 0 var(--space-1);
+}
+.table-box {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0 0 var(--space-2);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-control);
+}
+.table-box:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.table-box table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-base);
+}
+.table-box th,
+.table-box td {
+  padding: var(--space-1-5) var(--space-2-5);
+  text-align: left;
+  vertical-align: top;
+  min-width: var(--size-input-sm);
+  overflow-wrap: break-word;
+}
+.table-box th {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--surface-raised);
+}
+.table-box tbody tr + tr td {
+  border-top: var(--border-width) solid var(--border-hairline);
+}
+.table-box .align-center {
+  text-align: center;
+}
+.table-box .align-right {
+  text-align: right;
+}
+.table-box .result-list {
+  padding-left: var(--space-4);
+}
+.table-box .md p:last-child {
+  margin-bottom: 0;
+}
+.result-field dt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.copy-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 400;
+}
+.save-menu {
+  position: relative;
+}
+.save-list {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: var(--size-add-menu);
+  padding: var(--space-1);
+  background: var(--surface-raised);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+}
+.result .row .save-list button {
+  justify-content: space-between;
+  gap: var(--space-3);
+  text-align: left;
+  border-color: transparent;
+  background: none;
+}
+.result .row .save-list button:hover,
+.result .row .save-list button:focus-visible {
+  background: var(--surface-panel);
+}

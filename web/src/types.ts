@@ -8,6 +8,20 @@ export interface StartPoint {
   node?: string;
   input?: "json" | "text";
   template?: Record<string, unknown>;
+  /** the Start a run form: name -> label, help, kind, choices, required, default, example */
+  fields?: Record<string, Partial<Omit<FormQuestion, "name">>>;
+}
+
+/** One question of a pipeline's Start a run form (`start.fields`). */
+export interface FormQuestion {
+  name: string;
+  kind: "text" | "long" | "choice" | "number" | "yes-no" | "list";
+  required: boolean;
+  label?: string;
+  help?: string;
+  choices?: string[];
+  default?: unknown;
+  example?: unknown;
 }
 
 export type StartInput = "json" | "text" | "chat";
@@ -18,6 +32,8 @@ export interface StartInfo {
   input: StartInput;
   template: Record<string, unknown> | null;
   fields: string[];
+  /** the form the pipeline describes, in order; absent when it describes none */
+  form?: FormQuestion[];
   /** what this computer still needs before a run can start (agentline.preflight) */
   setup?: PreflightStatus;
 }

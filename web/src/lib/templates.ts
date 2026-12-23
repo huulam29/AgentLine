@@ -15,6 +15,15 @@ export interface TemplateInfo {
   ready?: boolean | null;
   /** the `needs` still to set up here (plus "an AI provider") */
   missing?: string[];
+  /** "everyday" (anyone, with only an AI provider) or "software"; absent from older servers */
+  group?: string;
+  /** a nicer title than the name gives */
+  title?: string | null;
+  /** what you put in, and what comes out */
+  give?: string;
+  get?: string;
+  /** its start form has a sample to try it with */
+  example?: boolean;
 }
 
 export interface TemplateCard {
@@ -26,6 +35,33 @@ export interface TemplateCard {
   /** ready to use here (or, without a live check, needs only an AI provider) */
   simple: boolean;
   starter: boolean;
+  group: string;
+  give: string;
+  get: string;
+  example: boolean;
+}
+
+/** The gallery's groups, in order. */
+const GROUPS = [
+  { id: "everyday", title: "Everyday", help: "For anyone. They only need an AI provider." },
+  { id: "software", title: "For software teams", help: "For people who work on code. Some need GitHub, Jira or Claude Code." },
+];
+
+export interface TemplateGroup {
+  id: string;
+  title: string;
+  help: string;
+  cards: TemplateCard[];
+}
+
+/** The cards that hold every typed word (title, description, what goes in and out), by group. */
+export function templateGroups(cards: TemplateCard[], query = ""): TemplateGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (c: TemplateCard) => {
+    const hay = `${c.title} ${c.name} ${c.description} ${c.give} ${c.get}`.toLowerCase();
+    return words.every((w) => hay.includes(w));
+  };
+  return GROUPS.map((g) => ({ ...g, cards: cards.filter((c) => c.group === g.id && hit(c)) })).filter((g) => g.cards.length);
 }
 
 /** The template's own description without the "(needs Claude Code)" the card already says. */
@@ -56,11 +92,15 @@ export function needsLine(t: TemplateInfo): string {
 export function templateCards(list: TemplateInfo[]): TemplateCard[] {
   const cards = list.map((t) => ({
     name: t.name,
-    title: templateTitle(t.name),
+    title: t.title || templateTitle(t.name),
     description: plainDescription(t.description),
     needsLine: needsLine(t),
     simple: t.ready === true || (t.ready == null && t.needs.length === 0),
     starter: t.starter,
+    group: t.group === "everyday" || (t.group === undefined && t.starter) ? "everyday" : "software",
+    give: t.give ?? "",
+    get: t.get ?? "",
+    example: t.example === true,
   }));
   // the starter first, then the ones that need nothing else, then the rest (stable)
   const rank = (c: TemplateCard) => (c.starter ? 0 : c.simple ? 1 : 2);

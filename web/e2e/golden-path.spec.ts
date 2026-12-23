@@ -18,7 +18,7 @@ async function startRun(page: Page): Promise<void> {
   await page.goto(`${url()}/#/runs/new`);
   const dialog = page.getByRole("dialog", { name: "Start a run" });
   await expect(dialog.getByRole("combobox")).toHaveValue("summarize-and-approve");
-  await dialog.getByRole("textbox", { name: "Input" }).fill(TEXT);
+  await dialog.getByRole("textbox", { name: "Text to summarize" }).fill(TEXT);
   await dialog.getByRole("button", { name: "Start" }).click();
   await expect(dialog).toBeHidden();
 }
@@ -39,7 +39,7 @@ test("first use: set up, create the starter, run it and approve", async ({ page 
   await expect(done).toBeHidden();
 
   // The gallery: the starter, named as suggested.
-  await page.getByRole("listitem").filter({ hasText: "Summarize and approve" }).click();
+  await page.getByRole("button", { name: "Use this: Summarize and approve" }).click();
   await expect(page.getByRole("textbox", { name: "Name your pipeline" })).toHaveValue("summarize-and-approve");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page).toHaveURL(/#\/pipelines\/summarize-and-approve/);

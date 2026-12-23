@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Model } from "../types";
-import { emptyFields, initialText, setStart, startBody, startInput, startNode, startNodes } from "./start";
+import { emptyFields, formQuestions, initialText, setStart, startBody, startInput, startNode, startNodes } from "./start";
 
 function model(extra: Partial<Model> = {}): Model {
   return {
@@ -61,4 +61,14 @@ describe("start body", () => {
   it("lists template fields left empty", () => {
     expect(emptyFields({ task: "", repo: { name: "", owner: "me" } })).toEqual(["task", "repo.name"]);
   });
+});
+
+it("formQuestions lists the start form in words, and text input drops the form", () => {
+  const m = {
+    name: "x", nodes: [{ id: "a", type: "agent", fields: {} }], edges: [],
+    start: { fields: { notes: { label: "Your notes", required: true }, tone: { choices: ["Warm", "Cool"] }, due_by: {} } },
+  } as unknown as Model;
+  expect(formQuestions(m)).toEqual(["Your notes (needed)", "Tone: Warm, Cool", "Due by"]);
+  expect(setStart(m, "input", "text").start).toEqual({ input: "text" });
+  expect(formQuestions({ ...m, start: null })).toEqual([]);
 });

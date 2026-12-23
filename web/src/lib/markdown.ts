@@ -1,7 +1,7 @@
 // A small Markdown reader for Chat replies and run results (phase 56). It turns text into a
 // tree that components/Markdown.tsx renders as React elements, so no HTML from a model ever
 // reaches the page. Covers paragraphs, headings, bold, italic, inline code, code blocks,
-// bullet and numbered lists, quotes, rules and links (https only).
+// bullet and numbered lists (nested), tables, quotes, rules and links (https only).
 
 export type Inline =
   | { t: "text"; v: string }
@@ -13,14 +13,19 @@ export type Inline =
 
 export interface ListItem {
   c: Inline[];
+  /** 0 for the outer list; `listTree` turns the levels into lists inside items */
   depth: number;
+  ordered: boolean;
 }
+
+export type Align = "center" | "right" | null;
 
 export type Block =
   | { t: "p"; c: Inline[] }
   | { t: "h"; level: number; c: Inline[] }
   | { t: "code"; lang: string; v: string }
   | { t: "list"; ordered: boolean; start: number; items: ListItem[] }
+  | { t: "table"; align: Align[]; head: Inline[][]; rows: Inline[][][] }
   | { t: "quote"; c: Inline[] }
   | { t: "hr" };
 
@@ -104,6 +109,118 @@ const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 
+const width = (indent: string) => indent.replace(/\t/g, "    ").length;
+
+/** A list from line `from`: every item with its level and its own kind (bullet or number), so
+ * bullets under a numbered step stay bullets and the numbering goes on after them. Ends at the
+ * other kind of list on the outer level, or at text that isn't part of an item. */
+function readList(lines: string[], from: number): { list: Block & { t: "list" }; next: number } {
+  const first = ITEM.exec(lines[from])!;
+  const ordered = /\d/.test(first[2]);
+  const list: Block & { t: "list" } = { t: "list", ordered, start: ordered ? parseInt(first[2], 10) : 1, items: [] };
+  const levels = [width(first[1])]; // the indent each open level started at
+  let cur: { text: string[]; depth: number; ordered: boolean } | null = null;
+  const push = () => {
+    if (cur) list.items.push({ c: parseInline(cur.text.join("\n")), depth: cur.depth, ordered: cur.ordered });
+  };
+  let i = from;
+  while (i < lines.length) {
+    let l = lines[i];
+    let skipped = 0;
+    if (!l.trim()) {
+      // blank lines between items (or before an item's indented text) don't end the list
+      while (i + skipped < lines.length && !lines[i + skipped].trim()) skipped += 1;
+      l = lines[i + skipped] ?? "";
+      if (!l.trim() || (!ITEM.test(l) && !/^(\t| {2,})/.test(l))) break;
+    }
+    if (FENCE.test(l)) break; // a code block: the numbering after it starts from its own number
+    const m = RULE.test(l) ? null : ITEM.exec(l);
+    if (m) {
+      const at = width(m[1]);
+      while (levels.length > 1 && at < levels[levels.length - 1]) levels.pop();
+      if (at >= levels[levels.length - 1] + 2 && levels.length < 4) levels.push(at);
+      const depth = levels.length - 1;
+      const num = /\d/.test(m[2]);
+      if (depth === 0 && num !== ordered) break;
+      push();
+      cur = { text: [m[3]], depth, ordered: num };
+    } else if (cur && /^(\t| {2,})/.test(l)) {
+      cur.text.push(l.trim());
+    } else {
+      break;
+    }
+    i += skipped + 1;
+  }
+  push();
+  return { list, next: i };
+}
+
+export interface ListNode {
+  c: Inline[];
+  /** the lists inside this item, in order */
+  lists: ListTree[];
+}
+export interface ListTree {
+  ordered: boolean;
+  start: number;
+  items: ListNode[];
+}
+
+/** A list block's flat items as lists inside items, one <ul> or <ol> per level. */
+export function listTree(b: Extract<Block, { t: "list" }>): ListTree {
+  const root: ListTree = { ordered: b.ordered, start: b.start, items: [] };
+  const open: ListTree[] = [root]; // the list being filled at each level
+  for (const it of b.items) {
+    const depth = Math.min(it.depth, open.length);
+    open.length = Math.min(open.length, depth + 1);
+    if (depth > 0) {
+      const parents = open[depth - 1].items;
+      if (!open[depth] || open[depth].ordered !== it.ordered) {
+        open[depth] = { ordered: it.ordered, start: 1, items: [] };
+        parents[parents.length - 1].lists.push(open[depth]);
+      }
+    }
+    open[depth].items.push({ c: it.c, lists: [] });
+  }
+  return root;
+}
+
+const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** A table line's cells. `\\|` is a pipe inside a cell. */
+export function splitRow(line: string): string[] {
+  const s = line.trim();
+  const cells: string[] = [];
+  let cur = "";
+  for (let i = s.startsWith("|") ? 1 : 0; i < s.length; i++) {
+    if (s[i] === "\\" && s[i + 1] === "|") {
+      cur += "|";
+      i += 1;
+    } else if (s[i] === "|") {
+      cells.push(cur.trim());
+      cur = "";
+    } else {
+      cur += s[i];
+    }
+  }
+  if (cur.trim() || !s.endsWith("|")) cells.push(cur.trim());
+  return cells;
+}
+
+function cellInline(cell: string): Inline[] {
+  return parseInline(cell.replace(/<br\s*\/?>/gi, "\n"));
+}
+
+/** The header of a table when `line` and the divider under it make one. */
+function tableHead(line: string, under: string | undefined): { cells: string[]; align: Align[] } | null {
+  if (!under || !under.includes("|") || !DIVIDER.test(under)) return null;
+  const cells = splitRow(line);
+  const marks = splitRow(under);
+  if (cells.length !== marks.length) return null;
+  const align = marks.map((m): Align => (/^:-+:$/.test(m) ? "center" : /-:$/.test(m) ? "right" : null));
+  return { cells, align };
+}
+
 export function parseMarkdown(src: string): Block[] {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
@@ -150,35 +267,23 @@ export function parseMarkdown(src: string): Block[] {
       blocks.push({ t: "quote", c: parseInline(q.join("\n")) });
       continue;
     }
-    const item = ITEM.exec(line);
-    if (item) {
+    if (ITEM.test(line)) {
       endPara();
-      const ordered = /\d/.test(item[2]);
-      const list: Block & { t: "list" } = { t: "list", ordered, start: ordered ? parseInt(item[2], 10) : 1, items: [] };
-      const base = item[1].length;
-      let cur: string[] | null = null;
-      let depth = 0;
-      const push = () => {
-        if (cur) list.items.push({ c: parseInline(cur.join("\n")), depth });
-      };
-      while (i < lines.length) {
-        const l = lines[i];
-        const m = ITEM.exec(l);
-        if (m && (/\d/.test(m[2]) === ordered || m[1].length > base)) {
-          push();
-          depth = Math.min(3, Math.max(0, Math.floor((m[1].length - base) / 2)));
-          cur = [m[3]];
-        } else if (m && m[1].length <= base) {
-          break; // the other kind of list starts
-        } else if (l.trim() && /^\s{2,}/.test(l) && cur) {
-          cur.push(l.trim()); // continuation of the item
-        } else {
-          break;
-        }
-        i += 1;
+      const r = readList(lines, i);
+      blocks.push(r.list);
+      i = r.next;
+      continue;
+    }
+    const head = line.includes("|") ? tableHead(line, lines[i + 1]) : null;
+    if (head) {
+      endPara();
+      i += 2;
+      const rows: Inline[][][] = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|") && !FENCE.test(lines[i])) {
+        const cells = splitRow(lines[i++]);
+        rows.push(head.cells.map((_, n) => cellInline(cells[n] ?? "")));
       }
-      push();
-      blocks.push(list);
+      blocks.push({ t: "table", align: head.align, head: head.cells.map(cellInline), rows });
       continue;
     }
     para.push(line);
@@ -205,5 +310,5 @@ export function inlineText(c: Inline[]): string {
 
 /** Does this text use Markdown worth rendering (or saving as .md)? */
 export function looksLikeMarkdown(s: string): boolean {
-  return /(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```)|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:/.test(s);
+  return /(^|\n)\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```)|\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:|\n\s*\|?\s*:?-+:?\s*\|[\s:|-]*(\n|$)/.test(s);
 }

@@ -2,8 +2,8 @@
 // stopped at, and the gates waiting for approval. Pure functions over GET /runs/{id}.
 
 import type { Execution, LineageItem, RunDetail } from "../types";
-import { looksLikeMarkdown } from "./markdown";
 import { latestByNode } from "./runs";
+import { asTable, tableMarkdown } from "./table";
 import { fieldLabel, plainError } from "./words";
 
 export interface ResultSource {
@@ -157,13 +157,15 @@ export function gateInputs(detail: RunDetail, gate: string): ResultSource[] {
 }
 
 /** A value as readable text (Markdown): strings as they are, fields as labelled sections,
- * lists as bullets. What Copy and Save give. */
+ * lists as bullets, lists of flat objects as tables. What Save and (without the marks) Copy give. */
 export function valueToText(value: unknown, depth = 0): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
   if (typeof value !== "object") return String(value);
   const pad = "  ".repeat(depth);
   if (Array.isArray(value)) {
+    const table = asTable(value);
+    if (table) return tableMarkdown(table);
     return value
       .map((v) => {
         const t = valueToText(v, depth + 1);
@@ -181,20 +183,35 @@ export function valueToText(value: unknown, depth = 0): string {
     .join("\n\n");
 }
 
-/** The file Save writes: Markdown when the text uses it, plain text otherwise. */
-export function resultFile(name: string, text: string): { filename: string; type: string } {
-  const base = name.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "result";
-  return looksLikeMarkdown(text)
-    ? { filename: `${base}.md`, type: "text/markdown" }
-    : { filename: `${base}.txt`, type: "text/plain" };
+interface Shape {
+  properties?: Record<string, Shape>;
+  items?: Shape;
 }
 
-/** The field order a step declared (its `output_schema` properties), for showing its output:
- * artifacts are stored as canonical JSON with sorted keys, so the declared order is lost. */
-export function schemaOrder(detail: RunDetail, node: string): string[] {
+/** What a step declared about its output (`output_schema` in the pipeline), when it is known. */
+export function outputShape(detail: RunDetail, node: string): Shape | undefined {
   const n = detail.pipeline?.model?.nodes.find((x) => x.id === node);
-  const schema = n?.fields?.output_schema as { properties?: Record<string, unknown> } | undefined;
-  return schema?.properties && typeof schema.properties === "object" ? Object.keys(schema.properties) : [];
+  return n?.fields?.output_schema as Shape | undefined;
+}
+
+/** `value` with the fields at every level in the order its step declared, so a table of tasks
+ * reads task, owner, due and not due, owner, task. */
+export function inDeclaredOrder(value: unknown, shape: Shape | undefined, top = true): unknown {
+  if (Array.isArray(value)) return value.map((v) => inDeclaredOrder(v, shape?.items, false));
+  if (!value || typeof value !== "object") return value;
+  const props = shape && typeof shape === "object" && shape.properties ? shape.properties : {};
+  const keys = Object.keys(props);
+  const obj = value as Record<string, unknown>;
+  const ordered = (top || keys.length ? orderFields(obj, keys) : obj) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(ordered).map(([k, v]) => [k, inDeclaredOrder(v, props[k], false)]));
+}
+
+/** Titles for the parts of a result: the output's name in words, with the step's name when two
+ * parts would read the same. None for a single part. */
+export function partTitles(parts: { node: string; name: string }[]): string[] {
+  if (parts.length < 2) return parts.map(() => "");
+  const words = parts.map((p) => fieldLabel(p.name));
+  return parts.map((p, i) => (words.indexOf(words[i]) === words.lastIndexOf(words[i]) ? words[i] : `${words[i]} (${fieldLabel(p.node)})`));
 }
 
 /** `value` with its top-level fields in `order` first (then title/name/summary, then the rest). */

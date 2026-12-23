@@ -15,6 +15,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from demo.studio.examples import answer_for
+
 MODELS = [
     {"id": "demo/swift", "name": "Demo Swift"},
     {"id": "demo/careful", "name": "Demo Careful"},
@@ -58,6 +60,8 @@ def _skeleton(prompt: str) -> Any:
 
 def answer(prompt: str) -> Any:
     pick = int(hashlib.sha256(prompt.encode()).hexdigest(), 16)
+    if (known := answer_for(prompt)) is not None:
+        return known
     low = prompt.lower()
     if "summarize the text" in low:
         return SUMMARIES[pick % len(SUMMARIES)]

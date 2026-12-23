@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findStarter, lastRuns, nameProblem, needsLine, slugName, suggestName, takenNames, templateCards, templateTitle } from "./templates";
+import { findStarter, lastRuns, nameProblem, needsLine, slugName, suggestName, takenNames, templateCards, templateGroups, templateTitle } from "./templates";
 
 const T = (name: string, needs: string[] = [], starter = false, description = "Does a thing") => ({ name, needs, starter, description });
 
@@ -85,5 +85,25 @@ describe("live readiness on template cards", () => {
   });
   it("falls back to the fixed list without a live check", () => {
     expect(needsLine(t)).toBe("Needs Claude Code and Jira");
+  });
+});
+
+describe("templateGroups", () => {
+  const cards = templateCards([
+    { ...T("summarize-and-approve", [], true), group: "everyday", give: "Any text", get: "A summary", example: true },
+    { ...T("reply-drafter"), group: "everyday", title: "Reply drafter", give: "A message", get: "A reply" },
+    { ...T("pr-review", ["GitHub"]), group: "software" },
+    T("from-an-older-server"),
+  ]);
+  it("everyday first, developer templates after", () => {
+    expect(templateGroups(cards).map((g) => [g.title, g.cards.map((c) => c.name)])).toEqual([
+      ["Everyday", ["summarize-and-approve", "reply-drafter"]],
+      ["For software teams", ["from-an-older-server", "pr-review"]],
+    ]);
+    expect(cards[0].example).toBe(true);
+  });
+  it("searches every word in the card, and drops empty groups", () => {
+    expect(templateGroups(cards, " MESSAGE  reply ").map((g) => g.cards.map((c) => c.title))).toEqual([["Reply drafter"]]);
+    expect(templateGroups(cards, "zebra")).toEqual([]);
   });
 });

@@ -48,7 +48,7 @@ import {
   usePanelCollapsed,
 } from "./Chrome";
 import { JsonField, NumberField, SelectField } from "./fields";
-import { setStart, startInput, startNode, startNodes } from "../lib/start";
+import { formQuestions, setStart, startInput, startNode, startNodes } from "../lib/start";
 import { DryRunButton } from "./DryRun";
 import { HistoryButton } from "./History";
 import { LessonsTab } from "./Review";
@@ -653,6 +653,7 @@ function StartFields({
   const node = startNode(model);
   const input = startInput(model);
   const chat = model.nodes.find((n) => n.type === "chat");
+  const questions = formQuestions(model);
   const sIssues = issues.filter((i) => i.path === "start" || i.path.startsWith("start."));
   return (
     <fieldset className="group" aria-label="start point">
@@ -689,7 +690,18 @@ function StartFields({
               : "chat: a conversation; the first message is {{payload.text}}"}
         </span>
       </div>
-      {input === "json" && (
+      {questions.length > 0 && (
+        <div className="field" role="group" aria-label="start form">
+          <span className="field-name">Start form asks for</span>
+          <ul className="result-list">
+            {questions.map((q) => (
+              <li key={q}>{q}</li>
+            ))}
+          </ul>
+          <span className="help">To change the questions, tell the Chat, for example &quot;also ask for the date&quot;.</span>
+        </div>
+      )}
+      {input === "json" && !questions.length && (
         <div className="field" role="group" aria-label="start template">
           <span className="field-name">Template</span>
           <JsonField

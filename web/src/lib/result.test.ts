@@ -4,10 +4,11 @@ import {
   canTryAgain,
   tryAgainError,
   gateInputs,
+  inDeclaredOrder,
   orderFields,
+  partTitles,
   rejectionOf,
   rejectionSentence,
-  resultFile,
   resultSources,
   runFailure,
   runRejection,
@@ -176,16 +177,15 @@ describe("runFailure and waitingGates", () => {
   });
 });
 
-describe("valueToText and resultFile", () => {
+describe("valueToText", () => {
   it("renders values as readable text", () => {
     expect(valueToText("hello\nworld")).toBe("hello\nworld");
     expect(valueToText({ title: "Fix", next_steps: ["a", "b"] })).toBe("**Title:** Fix\n\n## Next steps\n\n- a\n- b");
     expect(valueToText([{ a: 1 }])).toBe("- **A:** 1");
   });
 
-  it("picks .md for Markdown and .txt otherwise", () => {
-    expect(resultFile("p #3", "**x**")).toEqual({ filename: "p-3.md", type: "text/markdown" });
-    expect(resultFile("p #3", "plain")).toEqual({ filename: "p-3.txt", type: "text/plain" });
+  it("renders lists of flat objects as a table", () => {
+    expect(valueToText({ tasks: [{ task: "Call", owner: "Ana" }] })).toBe("## Tasks\n\n| Task | Owner |\n| --- | --- |\n| Call | Ana |");
   });
 });
 
@@ -215,4 +215,20 @@ describe("try again with feedback (phase 72)", () => {
     );
     expect(tryAgainError(409, { detail: "run r1 is done, not rejected" }, "run r1 is done")).toBe("run r1 is done");
   });
+});
+
+describe("inDeclaredOrder", () => {
+  it("orders the fields of nested objects as the step declared them", () => {
+    const shape = { properties: { title: {}, tasks: { items: { properties: { task: {}, owner: {}, due: {} } } } } };
+    const stored = { tasks: [{ due: "Fri", owner: "Ana", task: "Call" }], title: "t" };
+    expect(JSON.stringify(inDeclaredOrder(stored, shape))).toBe('{"title":"t","tasks":[{"task":"Call","owner":"Ana","due":"Fri"}]}');
+    expect(inDeclaredOrder([1, "a"], undefined)).toEqual([1, "a"]);
+    expect(inDeclaredOrder({ a: null }, { properties: { a: {} } })).toEqual({ a: null });
+  });
+});
+
+it("partTitles names parts in words", () => {
+  expect(partTitles([{ node: "a", name: "x" }])).toEqual([""]);
+  expect(partTitles([{ node: "find-problems", name: "review" }, { node: "improve", name: "improved_text" }])).toEqual(["Review", "Improved text"]);
+  expect(partTitles([{ node: "a", name: "x" }, { node: "b", name: "x" }])).toEqual(["X (A)", "X (B)"]);
 });
