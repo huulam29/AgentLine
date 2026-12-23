@@ -1,0 +1,209 @@
+/* One run (phase 90; components/RunView.tsx, RunSteps.tsx) */
+.run-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-5) var(--space-4) var(--space-12);
+}
+.run-main,
+.run-steps {
+  max-width: var(--size-run-page);
+  margin: 0 auto;
+}
+.run-main,
+.run-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.run-steps {
+  margin-top: var(--space-8);
+  gap: var(--space-3);
+}
+.run-steps.as-graph {
+  max-width: var(--size-home);
+}
+.run-rest {
+  margin-top: var(--space-6);
+  gap: var(--space-2);
+}
+.run-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
+}
+.run-card h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--fs-lg);
+}
+.run-card p {
+  margin: 0;
+}
+.run-card .row {
+  flex-wrap: wrap;
+}
+.run-failed h3 {
+  color: var(--status-failed);
+}
+.run-stuck,
+.run-card.gate-decision {
+  border-color: var(--status-attention);
+}
+.run-stuck h3 .icon,
+.run-card.gate-decision .gate-head .icon {
+  color: var(--status-attention);
+}
+.run-progress h3 .icon {
+  color: var(--status-running);
+}
+.run-card.result {
+  line-height: var(--lh-body);
+}
+.run-card.result .md,
+.run-card.result .result-field dd {
+  font-size: var(--fs-md);
+}
+.run-after {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+}
+.run-after > * {
+  max-width: 100%;
+}
+.run-steps-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2-5);
+}
+.run-steps-head h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.run-steps .step-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.run-steps .step {
+  flex-direction: column;
+  align-items: stretch;
+}
+.run-steps .step-main {
+  width: 100%;
+}
+.step-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.run-steps .step-meta {
+  flex-wrap: wrap;
+}
+.step-open {
+  flex: none;
+  align-self: center;
+  color: var(--text-secondary);
+}
+.step-open.up {
+  transform: rotate(180deg);
+}
+.run-step-alone {
+  padding-top: var(--space-3);
+}
+.run-step-alone > .step-n,
+.run-step-alone > .step-text {
+  margin: 0 var(--space-4);
+}
+.step-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: var(--border-width) solid var(--border-hairline);
+}
+.step-detail p {
+  margin: 0;
+}
+.step-detail h4 {
+  margin: 0 0 var(--space-2);
+}
+.step-error {
+  color: var(--status-failed);
+  overflow-wrap: anywhere;
+}
+.run-graph .canvas {
+  height: var(--size-run-graph);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
+}
+.run-graph-key {
+  margin-bottom: var(--space-2);
+}
+.run-fold > summary {
+  padding: var(--space-2) 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.run-fold > summary:hover {
+  color: var(--text-primary);
+}
+.run-metrics {
+  overflow-x: auto;
+}
+.elapsed {
+  font-variant-numeric: tabular-nums;
+}
+.print-only {
+  display: none;
+}
+@media (max-width: 640px) {
+  .run-page {
+    padding: var(--space-3) var(--space-3) var(--space-12);
+  }
+  .run-card {
+    padding: var(--space-3);
+  }
+}
+
+/* "Print or save as PDF": the result alone, on white */
+@media print {
+  html:has(.print-result),
+  html:has(.print-result) body,
+  html:has(.print-result) #root,
+  html:has(.print-result) :is(.app, .main, .content, .run, .run-page, .run-main) {
+    display: block;
+    height: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+  html:has(.print-result) :is(.topbar, .toolbar, .side-panel, .run-steps, .run-rest, .run-after, .toasts, .assistant, .banner, .result-tools, .copy-field, .deliveries, .modal-backdrop) {
+    display: none;
+  }
+  .print-result {
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+  .print-result .print-only {
+    display: block;
+  }
+  .print-result tr,
+  .print-result li {
+    break-inside: avoid;
+  }
+}

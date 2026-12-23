@@ -17,6 +17,7 @@ class Example:
     key: str  # words of the input that no other example of this pipeline has
     payload: dict[str, Any] | None  # None: the template's own example
     answers: dict[str, Any] = field(default_factory=dict)  # words of the prompt -> the answer
+    seed: bool = True  # False: not run by itself at the start (it would open a real web page)
 
 
 _NOTES = "You turn rough meeting notes"
@@ -26,6 +27,7 @@ _IMPROVE = "You rewrite a draft"
 _COMPARE = "You help someone decide"
 _UPDATE = "You turn rough notes into a short weekly update"
 _THEMES = "You sort feedback comments"
+_DIGEST = "You write a short news digest"
 
 EXAMPLES = [
     Example(
@@ -168,6 +170,32 @@ EXAMPLES = [
                 ],
             }
         },
+    ),
+    Example(
+        "news-digest",
+        "New missions and what they found",
+        None,
+        {
+            _DIGEST: {
+                "title": "The demo's digest, not real news",
+                "summary": "The demo studio has no real AI, so this is an example of the layout."
+                " The pages themselves were read.",
+                "news": [
+                    {
+                        "headline": "An example headline",
+                        "what_happened": "One or two sentences on what happened and why it"
+                        " matters to you.",
+                        "link": "https://www.nasa.gov/",
+                    },
+                    {
+                        "headline": "A second example",
+                        "what_happened": "Each item links to where it was found.",
+                        "link": "https://www.nasa.gov/news/",
+                    },
+                ],
+            }
+        },
+        seed=False,
     ),
     Example(
         "content-review",

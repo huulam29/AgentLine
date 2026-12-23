@@ -1,0 +1,107 @@
+/* Two runs side by side (phase 90; components/ComparePage.tsx) */
+.compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+.compare h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.compare h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-lg);
+}
+.compare-says {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.compare-sides,
+.compare-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.compare-run {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
+  overflow-wrap: anywhere;
+}
+.compare-run a {
+  font-weight: 600;
+}
+.compare-field + .compare-field {
+  margin-top: var(--space-4);
+}
+.compare-field h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1-5);
+  font-size: var(--fs-base);
+}
+.compare-text {
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.compare-text.whole {
+  grid-column: 1 / -1;
+}
+.compare-text mark {
+  background: var(--surface-raised);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: var(--border-width-strong);
+  text-decoration-color: var(--accent-action);
+  text-underline-offset: var(--space-1);
+}
+.compare-facts {
+  width: 100%;
+}
+.compare-facts th {
+  text-align: left;
+}
+.compare-facts .differs td {
+  font-weight: 600;
+}
+.compare-side-name {
+  display: none;
+}
+.compare-choices {
+  display: grid;
+  gap: var(--space-2);
+  max-height: var(--size-palette-list);
+  margin: 0;
+  padding: var(--space-0-5);
+  overflow: auto;
+  list-style: none;
+}
+.compare-choices button {
+  display: grid;
+  gap: var(--space-0-5);
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+}
+@media (max-width: 640px) {
+  .compare-sides,
+  .compare-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compare-side-name {
+    display: block;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+  }
+}

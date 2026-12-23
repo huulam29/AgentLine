@@ -1,0 +1,73 @@
+# Reads the pages or news feeds you name and writes a short digest of what matters to you.
+# Needs only an AI provider. Good on a schedule: it saves the digest as a file and asks nothing.
+version: 1
+name: news-digest
+description: Reads web pages or news feeds and saves a short digest of what matters to you
+trigger: { type: manual }
+start:
+  fields:
+    pages:
+      label: Which pages?
+      help: Addresses of public pages or news feeds (RSS), up to 10.
+      kind: list
+      required: true
+      example: [https://www.nasa.gov/feed/]
+    interests:
+      label: What do you care about?
+      help: The digest picks news that fits this and skips the rest.
+      kind: text
+      required: true
+      example: New missions and what they found. Skip staff news and events.
+    length:
+      label: How many news items at most?
+      kind: choice
+      choices: ["3", "5", "10"]
+      default: "5"
+      example: "5"
+budget_usd: 0.3
+
+nodes:
+  read-pages:
+    type: action
+    uses: web.read
+    description: Gets the text of the pages
+    with:
+      url: "{{payload.pages}}"
+      max_chars: 30000          # of each page
+    out: pages
+
+  write-digest:
+    type: agent
+    description: Picks what matters to you and says it in a few words
+    in: [pages]
+    prompt: prompts/digest.md
+    out: digest
+    with: { max_tokens: 4000 }
+    output_schema:
+      type: object
+      required: [title, summary, news]
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        news:
+          type: array
+          items:
+            type: object
+            required: [headline, what_happened, link]
+            properties:
+              headline: { type: string }
+              what_happened: { type: string }
+              link: { type: string }
+    timeout: 5m
+
+  save-digest:
+    type: action
+    uses: file.save
+    description: Saves the digest on this computer, a new file each time
+    in: [digest]
+    with:
+      content: "{{digest}}"
+      name: "{{digest.title}}.md"
+
+edges:
+  - read-pages -> write-digest -> save-digest

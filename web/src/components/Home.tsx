@@ -46,7 +46,6 @@ export function PipelinesHome({
   onChanged: () => void;
 }) {
   const [gallery, setGallery] = useState(() => /[?&]new\b/.test(window.location.hash));
-  const [descriptions, setDescriptions] = useState<Record<string, string>>({});
   const [runs, setRuns] = useState<RunRow[]>([]);
   // #/pipelines?new (the command palette's New Pipeline…) opens the gallery
   useEffect(() => {
@@ -60,19 +59,6 @@ export function PipelinesHome({
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
-  useEffect(() => {
-    let live = true;
-    for (const p of pipelines) {
-      if (descriptions[p.name] !== undefined) continue;
-      api
-        .pipeline(p.name)
-        .then((r) => live && setDescriptions((d) => ({ ...d, [p.name]: r.model.description ?? "" })))
-        .catch(() => {});
-    }
-    return () => {
-      live = false;
-    };
-  }, [pipelines]);
   useEffect(() => {
     let live = true;
     const load = () =>
@@ -133,13 +119,12 @@ export function PipelinesHome({
           {pipelines.map((p) => {
             const flow = p.pipeline ?? p.name;
             const r = last.get(flow);
-            const desc = descriptions[p.name];
             return (
               <section key={p.name} className="card home-card">
                 <a className="home-card-title" href={`#/pipelines/${p.name}`} title={flow}>
                   {pipelineTitle(flow)}
                 </a>
-                <p className="muted home-card-desc">{desc === undefined ? " " : desc || "No description yet."}</p>
+                <p className="muted home-card-desc">{p.description || "No description yet."}</p>
                 <ScheduleLine name={p.name} loaded={schedules.loaded} row={schedules.rows.find((s) => s.name === p.name)} />
                 <div className="home-card-foot">
                   {r ? (

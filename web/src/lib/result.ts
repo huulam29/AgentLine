@@ -18,26 +18,70 @@ function outputs(detail: RunDetail, x: Execution): LineageItem[] {
   return (lin?.writes ?? []).filter((w) => !(w.name in attachments));
 }
 
+/** Actions that hand a result on instead of making one (src/agentline/runtitles.py DELIVERIES). */
+const DELIVERIES = new Set(["file.save", "email.send", "chat.send"]);
+
+function isDelivery(n: { type: string | null; fields?: Record<string, unknown> }): boolean {
+  return n.type === "action" && DELIVERIES.has(String(n.fields?.uses));
+}
+
+/** The finished steps that saved or sent the result, first to last, with what they recorded. */
+export function deliveries(detail: RunDetail): { node: string; uses: string; hash: string }[] {
+  const nodes = new Map((detail.pipeline?.model?.nodes ?? []).filter(isDelivery).map((n) => [n.id, String(n.fields.uses)]));
+  return [...latestByNode(detail.executions).values()]
+    .map((s) => s.latest)
+    .filter((x) => x.status === "done" && nodes.has(x.node_id))
+    .sort((a, b) => (a.finished_at ?? 0) - (b.finished_at ?? 0))
+    .flatMap((x) => outputs(detail, x).slice(0, 1).map((it) => ({ node: x.node_id, uses: nodes.get(x.node_id)!, hash: it.hash })));
+}
+
+export interface DeliveryLine {
+  text: string;
+  /** the saved file, on the engine's computer */
+  path?: string;
+}
+
+/** What a save or send step did, in a line. */
+export function deliveryLine(uses: string, output: unknown): DeliveryLine {
+  const o = (output && typeof output === "object" ? output : {}) as Record<string, unknown>;
+  if (uses === "file.save") {
+    return { text: `Saved as ${String(o.name ?? "a file")}`, ...(typeof o.path === "string" ? { path: o.path } : {}) };
+  }
+  if (uses === "email.send") {
+    const to = Array.isArray(o.to) ? o.to.join(", ") : String(o.to ?? "");
+    return { text: to ? `Emailed to ${to}` : "Emailed" };
+  }
+  return { text: "Sent to your chat app" };
+}
+
 /** The outputs that make up a finished run's result: the last steps of the graph (no way on)
  * that wrote something; when none did, the step that finished last with an output. Approval
- * steps don't count while another step wrote something: a run that ends "summarize → approve"
- * shows the summary that was approved, not the approval record. */
+ * steps and steps that only hand the result on (save, send) don't count while another step wrote
+ * something: a run that ends "summarize → approve → save" shows the summary, not the file's size. */
 export function resultSources(detail: RunDetail): ResultSource[] {
   const model = detail.pipeline?.model;
-  const gates = new Set((model?.nodes ?? []).filter((n) => n.type === "gate").map((n) => n.id));
+  const aside = new Set((model?.nodes ?? []).filter((n) => n.type === "gate" || isDelivery(n)).map((n) => n.id));
   const done = [...latestByNode(detail.executions).values()]
     .map((s) => s.latest)
     .filter((x) => x.status === "done")
     .map((x) => ({ node: x.node_id, execution: x, items: outputs(detail, x) }))
     .filter((s) => s.items.length > 0);
-  const content = done.filter((s) => !gates.has(s.node));
+  const content = done.filter((s) => !aside.has(s.node));
   const latest = content.length ? content : done;
   if (!latest.length) return [];
   if (model) {
+    const forward = model.edges.filter((e) => e.max_loops == null);
     const leaves = new Set(model.nodes.map((n) => n.id));
-    for (const e of model.edges) if (e.max_loops == null) leaves.delete(e.src);
-    // an approval step that ends the run passes "last" back to the steps that lead into it
-    for (const e of model.edges) if (e.max_loops == null && gates.has(e.dst) && leaves.has(e.dst)) leaves.add(e.src);
+    for (const e of forward) leaves.delete(e.src);
+    // a step that doesn't count and ends the run passes "last" back to the steps that lead into it
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const e of forward) {
+        if (!aside.has(e.dst) || !leaves.has(e.dst) || leaves.has(e.src)) continue;
+        leaves.add(e.src);
+        grew = true;
+      }
+    }
     const ends = latest.filter((s) => leaves.has(s.node));
     if (ends.length) return ends.sort((a, b) => (a.execution.finished_at ?? 0) - (b.execution.finished_at ?? 0));
   }

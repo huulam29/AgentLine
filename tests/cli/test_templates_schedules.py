@@ -20,6 +20,7 @@ TEMPLATES = (
     "feedback-themes",
     "helpdesk",
     "meeting-notes",
+    "news-digest",
     "nightly-tests",
     "pr-review",
     "reply-drafter",

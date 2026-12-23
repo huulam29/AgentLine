@@ -113,13 +113,14 @@ async def _seed(home: Path, runs: int) -> None:
     for name, problem in live.last.get("problems", {}).items():
         print(f"demo pipeline not loaded: {name}: {problem}", file=sys.stderr)
     rng = random.Random(7)
+    examples = [e for e in EXAMPLES if e.seed]
     ids: list[str] = []
     everyday = 0
     for i in range(runs):
         if i % 6 == 4:
             sub = await app.submit("import-orders", {"file": "orders.csv"})
         elif i % 3:  # two of three from the everyday templates, the rest summaries
-            e = EXAMPLES[everyday % len(EXAMPLES)]
+            e = examples[everyday % len(examples)]
             everyday += 1
             fields = app.graph(e.pipeline).meta["spec"].start.fields
             payload = e.payload or {f.name: f.example for f in fields.values()}
