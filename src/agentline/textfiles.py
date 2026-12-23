@@ -446,10 +446,30 @@ class _Styles:
         return str(int(n)) if n == int(n) and abs(n) < 1e15 else f"{n:.12g}"
 
 
+def _one_line(s: str) -> str:
+    return " ".join(s.split())
+
+
+def _keep_lines(s: str) -> str:
+    """A cell's text with its own line breaks (Excel writes them as `_x000D_` or a newline)."""
+    return "\n".join(_one_line(x) for x in s.replace("_x000D_", "").splitlines()).strip()
+
+
 class _Sheet:
-    def __init__(self, strings: list[str], styles: _Styles, base: dt.datetime) -> None:
+    """The rows of a sheet that have something in them, at most `max_rows` and `max_chars`."""
+
+    def __init__(
+        self,
+        strings: list[str],
+        styles: _Styles,
+        base: dt.datetime,
+        max_rows: int = MAX_ROWS,
+        max_chars: int = MAX_CHARS,
+        tidy: Callable[[str], str] = _one_line,
+    ) -> None:
         self.strings, self.styles, self.base = strings, styles, base
-        self.lines: list[str] = []
+        self.max_rows, self.max_chars, self.tidy = max_rows, max_chars, tidy
+        self.rows: list[list[str]] = []
         self.size = 0
         self.row: dict[int, str] = {}
         self.col = -1
@@ -487,13 +507,13 @@ class _Sheet:
             elif v:
                 self.row[self.col] = v
         elif tag == "row" and self.row:
-            if len(self.lines) >= MAX_ROWS:
+            if len(self.rows) >= self.max_rows:
                 self.cut = True
                 raise _Enough
-            line = " | ".join(self.row.get(i, "") for i in range(max(self.row) + 1))
-            self.lines.append(line)
-            self.size += len(line)
-            if self.size > MAX_CHARS:
+            cells = [self.row.get(i, "") for i in range(max(self.row) + 1)]
+            self.rows.append(cells)
+            self.size += sum(map(len, cells)) + 3 * (len(cells) - 1)
+            if self.size > self.max_chars:
                 raise _Enough
 
     def shown(self, raw: str) -> str:
@@ -503,14 +523,15 @@ class _Sheet:
         if self.type == "b":
             return "Yes" if raw == "1" else "No"
         if self.type in ("str", "inlineStr", "e", "d"):
-            return " ".join(raw.split())
+            return self.tidy(raw)
         return self.styles.show(raw, self.style, self.base) if raw else ""
 
 
 class _Strings:
     """`xl/sharedStrings.xml`: one entry per <si>, phonetic hints (<rPh>) left out."""
 
-    def __init__(self) -> None:
+    def __init__(self, tidy: Callable[[str], str] = _one_line) -> None:
+        self.tidy = tidy
         self.all: list[str] = []
         self.cur: list[str] = []
         self.on = False
@@ -526,7 +547,7 @@ class _Strings:
 
     def end(self, tag: str) -> None:
         if tag == "si":
-            self.all.append(" ".join("".join(self.cur).split()))
+            self.all.append(self.tidy("".join(self.cur)))
         elif tag == "rPh":
             self.hint = False
         elif tag == "t":
@@ -537,62 +558,97 @@ class _Strings:
             self.cur.append(s)
 
 
-def _xlsx(data: bytes, notes: list[str]) -> str:
-    z = _Zip(data, "Excel")
-    book = z.read("xl/workbook.xml")
-    if book is None:
-        raise z.broken()
-    sheets: list[tuple[str, str, bool]] = []  # name, relation id, hidden
-    targets: dict[str, str] = {}
-    base = dt.datetime(1899, 12, 30)
+class _Book:
+    """An .xlsx file: `shown` are its visible sheets (name, relation id)."""
 
-    def on_book(tag: str, a: dict[str, str]) -> None:
-        nonlocal base
-        if tag == "sheet":
-            sheets.append((a.get("name", ""), a.get("id", ""), a.get("state", "") != ""
-                           and a.get("state") != "visible"))  # fmt: skip
-        elif tag == "workbookPr" and a.get("date1904") in ("1", "true"):
-            base = dt.datetime(1904, 1, 1)
+    def __init__(self, data: bytes, tidy: Callable[[str], str] = _one_line) -> None:
+        self.tidy = tidy
+        z = self.z = _Zip(data, "Excel")
+        book = z.read("xl/workbook.xml")
+        if book is None:
+            raise z.broken()
+        sheets: list[tuple[str, str, bool]] = []  # name, relation id, hidden
+        self.targets: dict[str, str] = {}
+        self.base = dt.datetime(1899, 12, 30)
 
-    def on_rel(tag: str, a: dict[str, str]) -> None:
-        if tag == "Relationship":
-            targets[a.get("Id", "")] = a.get("Target", "")
+        def on_book(tag: str, a: dict[str, str]) -> None:
+            if tag == "sheet":
+                sheets.append((a.get("name", ""), a.get("id", ""), a.get("state", "") != ""
+                               and a.get("state") != "visible"))  # fmt: skip
+            elif tag == "workbookPr" and a.get("date1904") in ("1", "true"):
+                self.base = dt.datetime(1904, 1, 1)
 
-    def nothing(*_: object) -> None:
-        return None
+        def on_rel(tag: str, a: dict[str, str]) -> None:
+            if tag == "Relationship":
+                self.targets[a.get("Id", "")] = a.get("Target", "")
 
-    _parse_part(z, book, on_book, nothing, nothing)
-    if (rels := z.read("xl/_rels/workbook.xml.rels")) is not None:
-        _parse_part(z, rels, on_rel, nothing, nothing)
-    strings, styles = _Strings(), _Styles()
-    if (raw := z.read("xl/sharedStrings.xml")) is not None:
-        _parse_part(z, raw, strings.start, strings.end, strings.text)
-    if (raw := z.read("xl/styles.xml")) is not None:
-        _parse_part(z, raw, styles.start, styles.end, nothing)
+        def nothing(*_: object) -> None:
+            return None
 
-    shown = [s for s in sheets if not s[2]]
-    out: list[str] = []
-    for name, rid, _ in shown[:MAX_SHEETS]:
-        target = targets.get(rid, "")
+        _parse_part(z, book, on_book, nothing, nothing)
+        if (rels := z.read("xl/_rels/workbook.xml.rels")) is not None:
+            _parse_part(z, rels, on_rel, nothing, nothing)
+        self.strings, self.styles = _Strings(tidy), _Styles()
+        if (raw := z.read("xl/sharedStrings.xml")) is not None:
+            strings = self.strings
+            _parse_part(z, raw, strings.start, strings.end, strings.text)
+        if (raw := z.read("xl/styles.xml")) is not None:
+            _parse_part(z, raw, self.styles.start, self.styles.end, nothing)
+        self.shown = [(name, rid) for name, rid, hidden in sheets if not hidden]
+        self.hidden = len(sheets) - len(self.shown)
+
+    def sheet(self, rid: str, max_rows: int = MAX_ROWS, max_chars: int = MAX_CHARS) -> _Sheet:
+        sheet = _Sheet(
+            self.strings.all, self.styles, self.base, max_rows, max_chars, tidy=self.tidy
+        )
+        target = self.targets.get(rid, "")
         part = target.lstrip("/") if target.startswith("/") else f"xl/{target}"
-        if (raw := z.read(part)) is None:
-            continue
-        sheet = _Sheet(strings.all, styles, base)
-        with contextlib.suppress(_Enough):
-            _parse_part(z, raw, sheet.start, sheet.end, sheet.text)
-        if sheet.lines:
-            title = [f"## {name}"] if len(shown) > 1 else []
-            out.append("\n".join([*title, *sheet.lines]))
+        if (raw := self.z.read(part)) is not None:
+            with contextlib.suppress(_Enough):
+                _parse_part(self.z, raw, sheet.start, sheet.end, sheet.text)
+        return sheet
+
+
+def _xlsx(data: bytes, notes: list[str]) -> str:
+    book = _Book(data)
+    out: list[str] = []
+    for name, rid in book.shown[:MAX_SHEETS]:
+        sheet = book.sheet(rid)
+        if sheet.rows:
+            title = [f"## {name}"] if len(book.shown) > 1 else []
+            out.append("\n".join([*title, *(" | ".join(r) for r in sheet.rows)]))
         if sheet.cut:
             notes.append(
                 f"Sheet {name} is big: only its first {MAX_ROWS:,} rows and {MAX_COLS} columns"
                 " were added."
             )
-    if len(shown) > MAX_SHEETS:
-        notes.append(f"Only the first {MAX_SHEETS} of {len(shown)} sheets were added.")
-    if len(shown) < len(sheets):
+    if len(book.shown) > MAX_SHEETS:
+        notes.append(f"Only the first {MAX_SHEETS} of {len(book.shown)} sheets were added.")
+    if book.hidden:
         notes.append("Hidden sheets were left out.")
     return "\n\n".join(out)
 
 
-__all__ = ["KINDS", "MAX_BYTES", "MAX_CHARS", "FileProblem", "FileText", "read_file"]
+def sheet_rows(data: bytes, max_rows: int, max_chars: int) -> tuple[list[list[str]], list[str]]:
+    """The rows of an .xlsx file's first visible sheet that has any (line breaks in a cell are
+    kept), and notes about what wasn't read. A caller that must know whether there was more asks
+    for one row more than it needs."""
+    book = _Book(data, tidy=_keep_lines)
+    for name, rid in book.shown[:MAX_SHEETS]:
+        sheet = book.sheet(rid, max_rows, max_chars)
+        if sheet.rows:
+            others = len(book.shown) - 1
+            notes = [f"Only the sheet {name} was read."] if others else []
+            return sheet.rows, notes
+    return [], []
+
+
+__all__ = [
+    "KINDS",
+    "MAX_BYTES",
+    "MAX_CHARS",
+    "FileProblem",
+    "FileText",
+    "read_file",
+    "sheet_rows",
+]
