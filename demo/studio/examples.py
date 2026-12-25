@@ -17,7 +17,7 @@ class Example:
     key: str  # words of the input that no other example of this pipeline has
     payload: dict[str, Any] | None  # None: the template's own example
     answers: dict[str, Any] = field(default_factory=dict)  # words of the prompt -> the answer
-    seed: bool = True  # False: not run by itself at the start (it would open a real web page)
+    seed: bool = True  # False: not run by itself at the start (e.g. it opens a real web page)
 
 
 _NOTES = "You turn rough meeting notes"
@@ -28,6 +28,9 @@ _COMPARE = "You help someone decide"
 _UPDATE = "You turn rough notes into a short weekly update"
 _THEMES = "You sort feedback comments"
 _DIGEST = "You write a short news digest"
+_LETTER = "You explain an official letter"
+_RECEIPTS = "You put receipts and invoices"
+_TRANSLATE = "You translate a text"
 
 EXAMPLES = [
     Example(
@@ -352,6 +355,122 @@ EXAMPLES = [
                 "comments_read": 14,
             }
         },
+    ),
+    Example(
+        "explain-letter",
+        "Westbrook Borough Council",
+        None,
+        {
+            _LETTER: {
+                "title": "Residents' parking permit renewal",
+                "in_short": "The council says that your parking permit for zone C ends on 31 March."
+                " To keep parking there, you renew it online by 24 March.",
+                "answer": "For the car you sold, no. The letter says that no action is required"
+                " if you no longer need a permit. For the car you still have, you do renew.",
+                "what_to_do": [
+                    {
+                        "step": "Renew the permit online",
+                        "by_when": "24 March",
+                        "the_letter_says": "complete the application online no later than 24 March",
+                    },
+                    {
+                        "step": "Upload a proof of address that is at most three months old",
+                        "by_when": "24 March",
+                        "the_letter_says": "upload proof of address dated within the last three"
+                        " months",
+                    },
+                ],
+                "costs": [
+                    "85.00 for the first vehicle",
+                    "140.00 for a second one",
+                    "70.00 penalty for parking without a permit, 35.00 if paid within 14 days",
+                ],
+                "if_you_do_nothing": "The permit ends on 31 March, and parking in zone C can then"
+                " cost a penalty of 70.00.",
+                "not_clear": [
+                    "Whether you should tell the council that the second car is sold. Ask Parking"
+                    " Services."
+                ],
+            }
+        },
+        seed=False,
+    ),
+    Example(
+        "receipts-table",
+        "Single Westbrook - Harbour",
+        None,
+        {
+            _RECEIPTS: {
+                "title": "Receipts of March 2026",
+                "receipts": [
+                    {
+                        "date": "2026-03-10",
+                        "seller": "Print & Paper Ltd",
+                        "what": "500 flyers A5",
+                        "category": "Printing",
+                        "amount": "78.00",
+                        "currency": "EUR",
+                        "tax": "",
+                        "number": "2041",
+                    },
+                    {
+                        "date": "2026-03-12",
+                        "seller": "City Rail",
+                        "what": "Train ticket, Westbrook to Harbour",
+                        "category": "Travel",
+                        "amount": "18.40",
+                        "currency": "EUR",
+                        "tax": "",
+                        "number": "",
+                    },
+                    {
+                        "date": "2026-03-12",
+                        "seller": "Harbour Kitchen",
+                        "what": "Lunch",
+                        "category": "Food",
+                        "amount": "15.50",
+                        "currency": "EUR",
+                        "tax": "1.41",
+                        "number": "",
+                    },
+                ],
+                "totals": ["EUR 111.90 in 3 receipts"],
+                "check": [
+                    "Print & Paper Ltd: the items add up to 68.00, but the total says 78.00",
+                    "Harbour Kitchen: no currency is printed; EUR is taken from the others",
+                ],
+            }
+        },
+        seed=False,
+    ),
+    Example(
+        "translate-text",
+        "autumn bake sale",
+        None,
+        {
+            _TRANSLATE: {
+                "title": "Autumn bake sale",
+                "translation": "Hola a todos:\n\nNuestra venta de pasteles de otoño es el sábado"
+                " 10 de octubre, de 9 a 12, en el patio del colegio. Todavía nos falta gente para"
+                " el puesto de café entre las 10 y las 11, y unos cuantos pasteles más. Sin frutos"
+                " secos, por favor, porque dos niños tienen alergia.\n\nPodéis dejar el pastel"
+                " antes de las 8:45. Si llueve a cántaros, nos vamos al gimnasio.\n\n¡Nos vemos"
+                " allí!\nDana",
+                "choices": [
+                    {
+                        "original": "rains cats and dogs",
+                        "translated": "llueve a cántaros",
+                        "why": "The usual saying in Spanish for heavy rain",
+                    },
+                    {
+                        "original": "drop your cake off",
+                        "translated": "Podéis dejar el pastel",
+                        "why": "Informal plural, as is usual in Spain among parents",
+                    },
+                ],
+            }
+        },
+        seed=False,
     ),
     Example(
         "summarize-and-approve",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "./markdown";
-import { asTable, tableMarkdown, tablesIn, toCsv } from "./table";
+import { asTable, isFigure, tableMarkdown, tablesIn } from "./table";
 
 const tasks = [
   { task: "Pay | sign", owner: "Marcus", due: "13 March" },
@@ -34,8 +34,8 @@ it("tablesIn finds structured and Markdown tables with their titles", () => {
   expect(found[1].rows).toEqual([["a", "b"], ["1", "2"]]);
 });
 
-it("toCsv quotes, keeps numbers and disarms formulas", () => {
-  expect(toCsv([["a", 'say "hi", ok'], ["-3.5", "=HYPERLINK(1)"], ["+1 555", "x\ny"]])).toBe(
-    '\uFEFFa,"say ""hi"", ok"\r\n-3.5,\'=HYPERLINK(1)\r\n\'+1 555,"x\ny"\r\n',
-  );
+
+it("keeps dates and amounts on one line", () => {
+  expect(["2026-03-10", "1,234.50", "7:41", "12 %", 5].every(isFigure)).toBe(true);
+  expect(["Print & Paper", "", "-", "12 March", "1234567890 1234567890", null].some(isFigure)).toBe(false);
 });

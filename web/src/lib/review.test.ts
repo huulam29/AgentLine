@@ -79,7 +79,7 @@ describe("run reviews", () => {
       "agent node plan finished with an empty result",
       "cost spike: $0.40 vs a median of $0.10",
       "duration spike: 5.0 min vs a median of 60 s",
-      "triage of build: external",
+      "cause of the failure of build: external",
     ]);
     expect(signalLines(null)).toEqual([]);
   });

@@ -3,6 +3,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api } from "../api";
 import { FILE_TYPES, addFileText, addedText, tooBig, wordsText, type FileText } from "../lib/files";
+import { isPicture } from "../lib/picture";
 import { Icon } from "./Icon";
 import "../styles/start.css";
 
@@ -27,7 +28,7 @@ export function LongText({
 }) {
   const [files, setFiles] = useState<FileText[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
-  const [reading, setReading] = useState<string | null>(null);
+  const [reading, setReading] = useState<{ name: string; picture: boolean } | null>(null);
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const latest = useRef(value); // typing goes on while a file is read
@@ -44,15 +45,16 @@ export function LongText({
         wrong.push(big);
         continue;
       }
-      setReading(f.name);
+      const picture = isPicture(f);
+      setReading({ name: f.name, picture });
       try {
-        const t = await api.fileText(f);
+        const t = await (picture ? api.pictureText(f) : api.fileText(f));
         const next = addFileText(latest.current, t, got.length === 1 ? got[0] : null);
         latest.current = next;
         onChange(next);
         got.push(t);
       } catch (e) {
-        wrong.push(`${f.name}: ${e instanceof ApiError ? e.message : "the file couldn't be read. Is the engine running?"}`);
+        wrong.push(`${f.name}: ${e instanceof ApiError ? e.message : picture && e instanceof Error && !(e instanceof TypeError) ? e.message : "the file couldn't be read. Is the engine running?"}`);
       }
     }
     setReading(null);
@@ -86,6 +88,13 @@ export function LongText({
         aria-describedby={describedBy}
         aria-invalid={invalid || undefined}
         placeholder={placeholder}
+        onPaste={(e) => {
+          // a screenshot; text copied from Word or Excel brings a picture of itself along
+          const pictures = [...e.clipboardData.files].filter(isPicture);
+          if (!pictures.length || e.clipboardData.types.includes("text/plain")) return;
+          e.preventDefault();
+          void add(pictures);
+        }}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -93,7 +102,7 @@ export function LongText({
         <button type="button" className="link" disabled={reading !== null} onClick={() => picker.current?.click()}>
           <Icon name="paperclip" /> Add a file
         </button>
-        <span className="help">{over ? "Drop it here" : "or drop one on the box: Word, Excel, PDF, text, email"}</span>
+        <span className="help">{over ? "Drop it here" : "or drop one on the box: Word, Excel, PowerPoint, PDF, text, email, or a photo (your AI provider reads it)"}</span>
         <input
           ref={picker}
           type="file"
@@ -108,7 +117,7 @@ export function LongText({
         />
       </div>
       <div role="status" className="file-text-status">
-        {reading && <span className="help">Reading {reading}…</span>}
+        {reading && <span className="help">{reading.picture ? `The AI is reading ${reading.name}…` : `Reading ${reading.name}…`}</span>}
         {!reading && shown.length > 0 && <span className="sr-only">{addedText(shown)}</span>}
       </div>
       {shown.length > 0 && (
@@ -116,6 +125,7 @@ export function LongText({
           {shown.map((f, i) => (
             <li key={i}>
               <Icon name="check" /> <strong>{f.name}</strong> <span className="muted">{wordsText(f.words)}</span>
+              {f.by && <span className="file-note">Read by {f.by}: check names and numbers.</span>}
               {f.notes.map((n) => (
                 <span key={n} className="file-note">
                   <Icon name="alert" /> {n}

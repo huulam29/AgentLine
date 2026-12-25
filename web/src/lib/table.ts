@@ -40,6 +40,11 @@ export function cellText(v: unknown, join = "; "): string {
   return Array.isArray(v) ? v.map(String).join(join) : String(v);
 }
 
+/** A date, time, amount or number: it stays on one line. */
+export function isFigure(v: unknown): boolean {
+  return typeof v === "number" || (typeof v === "string" && v.length <= 16 && /\d/.test(v) && /^[\d\s.,:/%$€£¥+-]+$/.test(v));
+}
+
 /** A table as Markdown, for Copy and Save. */
 export function tableMarkdown(t: DataTable): string {
   const line = (cells: string[]) => `| ${cells.map((c) => c.trim().replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>")).join(" | ")} |`;
@@ -64,14 +69,4 @@ export function tablesIn(value: unknown, title = "Table"): NamedTable[] {
   if (Array.isArray(value)) return value.flatMap((v) => tablesIn(v, title));
   if (!value || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([k, v]) => tablesIn(v, fieldLabel(k)));
-}
-
-/** RFC 4180 with a byte order mark, so Excel reads accents. Text that a spreadsheet would run as
- * a formula gets a leading apostrophe: results can quote text from strangers. */
-export function toCsv(rows: string[][]): string {
-  const cell = (v: string) => {
-    const s = /^[=+\-@\t\r]/.test(v) && !/^[+-]?[\d.,]+%?$/.test(v) ? `'${v}` : v;
-    return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return `\uFEFF${rows.map((r) => r.map(cell).join(",")).join("\r\n")}\r\n`;
 }

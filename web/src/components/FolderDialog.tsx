@@ -172,7 +172,7 @@ function FolderForm({ detail, onClose, onSaved }: { detail: WatchDetail; onClose
         </fieldset>
       )}
       <p className="help">
-        It reads the same files as Start a run: Word, Excel, PDF, text, web pages and saved emails. Their text goes to
+        It reads the same files as Start a run: Word, Excel, PowerPoint, PDF, text, web pages and saved emails. Their text goes to
         your AI provider.
       </p>
       <p className="help schedule-open">

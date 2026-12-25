@@ -209,12 +209,12 @@ function OneList({ id }: { id: string }) {
           disabled={!ended && !c.needs_you}
           onClick={() => {
             api
-              .listCsv(id)
-              .then((b) => saveBlob(b, `${l.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "list"}.csv`))
+              .listExcel(id)
+              .then((b) => saveBlob(b, `${l.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "list"}.xlsx`))
               .catch((e: Error) => toast(e.message, "error"));
           }}
         >
-          <Icon name="download" /> Save as a spreadsheet
+          <Icon name="download" /> Save as an Excel file
         </button>
       </div>
       <div className="list-filter">

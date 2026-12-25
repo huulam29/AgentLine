@@ -223,5 +223,5 @@ export function takePendingReport(runId: string): ReportFormat | null {
 
 /** The Insights page's first line (phase 72: the rejected runs counted, one article). */
 export function insightsIntro(days: number): string {
-  return `Finished runs (done, failed, rejected or stopped for review) started in the last ${days} days. Rate runs in the Run view: a "Not good" rating or a comment gets the run reviewed, and reviews propose fixes on the`;
+  return `How your pipelines did in the last ${days} days. Rate a result Good or Not good on its page, and it counts here. What was learned from the bad ones is on the`;
 }

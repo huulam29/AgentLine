@@ -1,0 +1,4 @@
+- [x] T001 reading, automatic choice, tests
+- [x] T002 endpoint
+- [x] T003 text box
+- [x] T004 docs

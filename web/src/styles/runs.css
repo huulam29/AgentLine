@@ -39,6 +39,7 @@
 .run-filters,
 .run-picking {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -52,7 +53,7 @@
   flex: none;
 }
 .run-picking > :first-child {
-  flex: 1;
+  flex: 1 0 100%;
 }
 .run-day {
   display: flex;
@@ -252,4 +253,27 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-2);
+}
+/* the versions of one result, at the top of its page */
+.run-versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.run-versions .row {
+  flex-wrap: wrap;
+}
+.run-versions p {
+  margin: 0;
+}
+.run-versions a {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+}
+.run-versions a[aria-current] {
+  border-color: var(--accent-action);
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: none;
 }

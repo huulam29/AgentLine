@@ -1,0 +1,81 @@
+# Puts receipts and invoices into one table, ready for a spreadsheet.
+# Needs only an AI provider. Photos work: each one's text goes into the box first.
+version: 1
+name: receipts-table
+description: Puts receipts and invoices into one table with dates, sellers and amounts
+trigger: { type: manual }
+start:
+  fields:
+    receipts:
+      label: The receipts
+      help: Add photos or files, or paste the text. Several at once are fine.
+      kind: long
+      required: true
+      example: |-
+        ## station.jpg
+
+        CITY RAIL
+        12/03/2026 07:41
+        Single Westbrook - Harbour   18.40 EUR
+        Card payment
+
+        ## lunch.jpg
+
+        Harbour Kitchen, 12 March 2026
+        2 x Soup of the day   13.00
+        1 x Water              2.50
+        TOTAL                 15.50
+        incl. VAT 1.41
+        CASH
+
+        ## invoice-2041.pdf
+
+        Print & Paper Ltd   Invoice 2041   10 March 2026
+        500 flyers A5                      62.00
+        Delivery                            6.00
+        Total EUR                          78.00
+    categories:
+      label: Which categories do you use?
+      help: Separated by commas. Empty means the AI picks simple ones.
+      example: Travel, Food, Printing, Other
+budget_usd: 0.5
+
+nodes:
+  read:
+    type: agent
+    description: Reads each receipt and puts it into one row
+    prompt: prompts/receipts.md
+    out: table
+    with: { max_tokens: 8000 }
+    output_schema:
+      type: object
+      required: [title, receipts, totals, check]
+      properties:
+        title: { type: string }
+        receipts:
+          type: array
+          items:
+            type: object
+            required: [date, seller, what, category, amount, currency, tax, number]
+            properties:
+              date: { type: string }
+              seller: { type: string }
+              what: { type: string }
+              category: { type: string }
+              amount: { type: string }
+              currency: { type: string }
+              tax: { type: string }
+              number: { type: string }
+        totals: { type: array, items: { type: string } }
+        check: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You check the amounts, and correct them if needed
+    in: [table]
+    prompt: |
+      **Do the dates and amounts match your receipts?** Choose **Edit** to correct one. After you approve, save the table as a spreadsheet file.
+
+edges:
+  - read -> approve

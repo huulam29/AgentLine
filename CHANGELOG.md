@@ -8,6 +8,32 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Three new templates**: Explain a letter, Translate a text, and Receipts to a table. All three take photos.
+- **Versions.** When you ask for changes, the page lists Version 1, 2, 3 with what you asked for. Go back to an earlier
+  one with a click, or compare two.
+- **Several runs in one spreadsheet.** In Runs, choose **Select**, tick the runs, then **Save as table**. Receipts of ten
+  runs become one list.
+- **New email** in a result's **Save** menu opens your own mail app with the text filled in.
+- **PowerPoint, OpenDocument and RTF files** can be added in Start a run, like Word and PDF files. A list can start from
+  an OpenDocument spreadsheet.
+- **A backup every day** (Settings > General > Backup), into a folder you choose. The last 7 are kept.
+- **Send an email** can attach a step's result as a file, for example a table as an Excel file.
+- **Real Excel files.** Tables are saved as .xlsx, with numbers and dates you can add up and sort. Before, Excel put
+  every row into one cell in countries that use a decimal comma. The step **Save a file** writes .xlsx too.
+- Spreadsheet columns are in the order the step gives them, not in alphabetical order.
+- **Teach a step from your correction.** After you edit a draft and approve it, **Teach this step** suggests one rule
+  from your edit. Read it, change it, and add it to the step's instructions, so the next run gets it right.
+- **At an approval, the whole text is there to read**, without "Show all". Dates and amounts in tables stay on one line.
+- **Ask for changes is faster and costs less**: the steps before the one that wrote the result keep what they had. Tick
+  "Do the earlier steps again too" for newer facts.
+- **Pictures**: drop or paste a photo or screenshot on a text box of Start a run, and the AI writes its text into the
+  box for you to check.
+- **About you and your work** (Settings > General): write once who you are and how you like things written, and every
+  AI step reads it. Ask for changes can add a line to it ("Remember this for every pipeline").
+- **Run again** starts a run with an earlier run's answers, ready to change.
+- **How long and how much, before you start**: Start a run says what the pipeline usually takes, and the run page says it
+  for the step that works.
+- **Use in another pipeline** hands a finished result to the pipeline you pick, without copy and paste.
 - **The same problem shows once** in Problems, with how often it happened and a link to each run. Setting it to
   Fixed closes all of them.
 - **Setup help for Ollama**: where to get it, how to get a model, and what is missing when it doesn't work. Slow
@@ -115,6 +141,13 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- On a phone, the **Chat** fills the page (it was too small to see), and **Settings > General** and **Insights** fit its
+  width.
+- **Problems** opens the first problem at once, with **Find the cause** next to it. The word "triage" is gone from the
+  app.
+- The Lessons page no longer says that runs are reviewed by themselves when that is turned off.
+- An action that finished in the moment its step ran out of time is recorded, so it isn't done a second time. The same
+  goes for background AI jobs that finish while the engine stops: their result is kept and not paid for again.
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
 - When an AI provider says "too many requests", has trouble or can't be reached, the tries of a step are spaced over
   20 to 60 seconds or as long as the provider asks. They were used up within 3 seconds. Meanwhile the run says why and shows a neutral "Retrying", not a red cross. A list starts no new rows in that time.

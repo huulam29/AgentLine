@@ -146,9 +146,12 @@ files on the box. Their text appears in the box, so you can check it and remove 
 shouldn't see. Below the box you see each file's name and how many words were read. Several
 files go in one after the other, each under its name.
 
-- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), PDF, text, Markdown, CSV, JSON, web pages
+- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), PowerPoint (`.pptx`, with the speaker
+  notes), OpenDocument (`.odt`, `.ods`, `.odp`), RTF, PDF, text, Markdown, CSV, JSON, web pages
   (`.html`) and saved emails (`.eml`), up to 10 MB each.
-- It can't read pictures or older Office files (`.doc`, `.xls`). A scanned PDF is made of pictures
+- **A photo or screenshot** works too, and you can paste one. Your AI provider reads it and its text goes into the box:
+  check names and numbers. If no AI that sees pictures is found, choose one in **Settings > Chat apps**, under **Images**.
+- It can't read older Office files (`.doc`, `.xls`, `.ppt`). A scanned PDF is made of pictures
   too: if you can't select its text, type or paste what you need. Check tables from a PDF, since
   their columns can run together.
 - The file is read on your own computer (or your server) and isn't stored. The text in the box
@@ -181,6 +184,10 @@ When only a word or a number is wrong, open the run, choose **Edit** above the b
 choose **Approve with my edits**. The next steps use your version. The result says who edited it, and keeps
 what the AI had written. You can edit what AI steps wrote, not what was read from a page or a file.
 
+If you make the same kind of correction every time, choose **Teach this step** under the result. The AI compares
+the two versions and suggests one rule. Read it, change it if you like, then choose **Add to the
+instructions**. It counts from the next run on.
+
 ### Ask for changes
 
 When a result is nearly right, write what should be different ("shorter, and mention Friday") and
@@ -189,7 +196,9 @@ result as you asked. If your pipeline asks for approval, it asks you again. On a
 same button is under the result.
 
 - The earlier run stays as it is, and **Compare** shows the two side by side.
-- The whole pipeline runs again. When it has steps that save or send, the page says which.
+- Steps before the one that wrote the result keep what they had, so changes come faster and cost less. For newer facts,
+  tick **Do the earlier steps again too**.
+- Steps that save or send run again, and approvals ask again. The page says which steps do.
 - You can ask as often as you like; the AI also sees what you said before.
 - It works with every pipeline that has an AI step. It isn't offered on the runs of a list.
 
@@ -197,7 +206,8 @@ same button is under the result.
 
 Reject is a normal answer, not a failure: the run stops there and shows **Rejected**, with who
 rejected it and your comment. It doesn't open a Problem or start any AI work. If you change your
-mind, **Try again with this feedback** on the rejected run does the same as Ask for changes.
+mind, **Try again with this feedback** on the rejected run starts a new one with your words, from
+the first step.
 
 You can decide where an instruction puts your words by naming them in an optional block, which a
 first run leaves out:
@@ -224,9 +234,10 @@ of things, such as tasks with an owner and a date, show as a table.
 
 - **Copy** copies everything as plain text. Longer parts, such as an email, have their own
   **Copy**.
-- **Save** offers a Word document, plain text, Markdown, and each table as a file for Excel or
-  Google Sheets.
+- **Save** offers a Word document, plain text and Markdown, and an Excel file when the result has tables. It
+  opens in Numbers and Google Sheets too.
 
+- **Save > New email** opens your own mail app with the text filled in. Nothing is sent until you send it.
 - **Print or save as PDF** prints the result alone, on white. (In the Mac app, save a Word document
   instead.)
 
@@ -241,11 +252,29 @@ The rest of the page, from the top:
 - **Details: time, cost and report** has the numbers. **Report** gives a summary of the whole run
   that you can download or share. Secrets are removed from it.
 
+### Say it once: About you and your work
+
+If you keep asking for the same change, tick **Remember this for every pipeline** when you ask. It goes into **About you
+and your work** in **Settings > General**: a short text that every AI step reads, such as who you are, how you like things
+written, and facts that keep coming back. It is sent to your AI provider, so leave out passwords.
+
+### Go on from a run
+
+- **Run again** opens **Start a run** with the answers you gave last time. Change what you like, then start. It is also
+  in the **...** menu of every run.
+- **Use in another pipeline** opens it with this result filled in: pick the pipeline, and check the box it went into.
+
+Nothing starts until you choose **Start**.
+
 ## 7. Compare two runs
 
-To see whether a second try is any better, choose **Compare with the earlier try** on its page. For
-any two runs, open the **...** menu of a run and choose **Compare with...**, or choose **Select** in
+After **Ask for changes** or **Try again**, the top of the page lists the versions: **Version 1**,
+**Version 2**, with what you asked for. Choose one to go back to it, or **Compare with version 1** to see
+whether the new one is any better. For any two runs, open the **...** menu of a run and choose **Compare with...**, or choose **Select** in
 the Runs list, tick two runs and choose **Compare**.
+
+To put several results into one spreadsheet, choose **Select** in the Runs list, tick the runs, then **Save as
+table**. When every result has the same kind of table (receipts, for example), their rows are joined into one list.
 
 One sentence says what differs. Below it are both results and both inputs side by side, with the
 words only one of them has underlined, then time, cost, AI model and rating. If the pipeline was
@@ -308,10 +337,13 @@ stops for your approval. News digest only saves a file, so it can run on a sched
 | Summarize and approve | Any text | A short summary with key points and actions |
 | Meeting notes | Rough notes | Decisions, tasks with owners and dates, a follow-up email |
 | Reply drafter | A message and a few words on what to say | A reply, and what to check before sending |
+| Explain a letter | A letter, contract or form, also as a photo | What it says, what to do and by when |
+| Translate a text | A text and the language you need | A translation, and the words worth checking |
 | Weekly update | Loose notes from your week | A short update with a subject line |
 | News digest | Web pages or news feeds, and what you care about | A short digest with links, saved as a file |
 | Content review | A draft and who reads it | What to fix, worst first, and an improved version |
 | Compare options | Your options and what matters | A side-by-side table and a recommendation |
+| Receipts to a table | Receipts or invoices, as photos or files | One table for your spreadsheet, and what to check |
 | Feedback themes | Comments, one per line | The themes, how often each comes up, and quotes |
 
 These templates send nothing to anyone: a reply or an email is text to copy. AI can make mistakes, so check
@@ -391,10 +423,11 @@ that list until you choose **Delete for good**.
   address per line to read several. Pages that need a sign-in, or that build their text with
   JavaScript, can't be read this way.
 - **Save a file** keeps a result on this computer. The name's ending picks the kind: `.md` or
-  `.txt` for a document, `.csv` for a table that opens in Excel or Numbers. With no folder, files go
+  `.txt` for a document, `.xlsx` for a table in Excel, Numbers or Google Sheets. With no folder, files go
   to the `files` folder in Agentline's data folder. A file that's already there is kept: the new one
   gets `-2` in its name, unless you choose otherwise.
-- **Send an email** sends from your own account. The first time, **Needs setup** asks for your
+- **Send an email** sends from your own account. With **Attach as a file**, a step's result goes along as
+  a file, for example a table as an Excel file. The first time, **Needs setup** asks for your
   address and an *app password*, which your mail provider gives you in its security settings (it
   isn't the password you sign in with). Put a **Wait for approval** step before it to read every
   email before it goes out. If Agentline is stopped at the very moment it sends, it asks you
@@ -461,7 +494,7 @@ decide on each one yourself.
 - A list pauses by itself when five runs in a row fail, the month's budget is used up, or the
   pipeline needs setup. Its page says why.
 - **Try the failed again** repeats only the rows that failed.
-- **Save as a spreadsheet** gives a CSV file with your rows, what became of each, and the results.
+- **Save as an Excel file** gives a file with your rows, what became of each, and the results.
 
 In Runs, Today, Approvals and notifications a list is one entry, however many rows it has. To see its
 runs in Runs, search for them or use the filter.
@@ -491,8 +524,8 @@ AI providers charge per use (a local server is free). Agentline records what eac
 - **More > Costs** shows the spend over the last 7, 30 or 90 days, and this month. Set a
   **Monthly budget (USD)** there to see how much of it you have used.
 
-Some AI work can happen in the background, without you starting it. **Automatic triage** looks
-at a failed run and says what went wrong. **Automatic reviews** look at finished runs for
+Some AI work can happen in the background, without you starting it. It can look
+into each failed run and say what went wrong, and it can review finished runs for
 lessons. Both are off unless you turn them on, so no AI money is spent that you didn't ask
 for. (A failure caused by a missing setting is still explained at once, for free, without AI.)
 You control both in **Settings > General > Background AI**:
@@ -502,10 +535,10 @@ You control both in **Settings > General > Background AI**:
   would appear. A job stopped before its AI answered (each gets 3 minutes) still counts, at an
   estimate marked as such, because the provider may charge for it.
   Set it to 0 to turn paid background AI off.
-- **Turn automatic triage on/off** and **Turn automatic reviews on/off** switch each one.
+- **Look into every failure** and **Review runs by itself** turn each one on.
 - **Recent jobs** lists what ran, with **Cancel** for a job that is waiting or running.
 
-Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
+Work you ask for yourself, such as **Find the cause** or a review you click, or a Chat reply, never counts
 against the daily budget.
 
 ## 15. Get help and send a report
@@ -554,6 +587,10 @@ ended, and it can't be undone.
 **Settings > General > Back up now** saves one .zip file. It has your run history, settings,
 people, chat app links, Chat conversations, artifacts, pipelines and lessons. Your API keys are
 not in it, so you can keep the file anywhere. You can take a backup while runs are going.
+
+**Back up every day…**, below it, does this by itself once a day while Agentline is open, and keeps the last
+7. Choose a folder that also lives somewhere else, such as iCloud Drive, Dropbox or a second disk. If no
+backup could be saved for two days, **Today** says so.
 
 To put a backup back, go to **Settings > General > Restore from backup…** and choose the .zip.
 A window says what happens before anything changes; choose **Restore and restart** to go ahead.

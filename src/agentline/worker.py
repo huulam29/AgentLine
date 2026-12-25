@@ -18,6 +18,7 @@ from agentline.ledger.base import Execution
 from agentline.results import Route, Wait
 from agentline.scheduler import Fence
 from agentline.states import ExecStatus
+from agentline.writes import written
 
 if TYPE_CHECKING:
     from agentline.app import App
@@ -223,7 +224,7 @@ class Worker:
                 fn(tx)
 
         try:
-            await asyncio.to_thread(_do)
+            await written(_do)
         except StaleLease as e:
             log.warning("commit rejected, lease lost: %s", e)
 

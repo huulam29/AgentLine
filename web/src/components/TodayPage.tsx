@@ -2,7 +2,7 @@
 // Until something has run or is planned, it's the Pipelines page, where a first run begins.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Approval } from "../api";
-import { ago, pipelineTitle, promptSummary } from "../lib/approvals";
+import { ago, pipelineTitle, promptSummary, waitingFor } from "../lib/approvals";
 import { onRunsChanged } from "../lib/live";
 import { PAGE, runLabel, runTitle, searchParams, NO_FILTER } from "../lib/runList";
 import { formatTime, shownStatusOf } from "../lib/runs";
@@ -43,6 +43,10 @@ export function TodayPage({
   const [latest, setLatest] = useState<RunRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const schedules = useSchedules();
+  const [noBackup, setNoBackup] = useState(false);
+  useEffect(() => {
+    void api.dailyBackup().then((b) => setNoBackup(b.late), () => undefined);
+  }, []);
   const load = useCallback(
     () =>
       Promise.all([api.approvals(), of([...GOING, "waiting", "needs-review"], PAGE), of(FINISHED, 6), api.latestRuns(), api.lists()])
@@ -80,12 +84,12 @@ export function TodayPage({
   const next = comingUp(schedules.rows);
   const quiet = !latest.length && !today.asked.length && !today.lists.length && !today.halted.length && !today.going.length && !today.stuck.length && !today.finished.length;
   if (quiet && schedules.loaded && !schedules.rows.length) return <>{fallback}</>;
-  const needs = needing(today) + problems;
+  const needs = needing(today) + problems + (noBackup ? 1 : 0);
   return (
     <div className="page">
       <div className="page-body home today">
         <header className="today-head">
-          <h1>{headline(today, problems)}</h1>
+          <h1>{headline(today, problems + (noBackup ? 1 : 0))}</h1>
           <button type="button" className={needs ? "" : "primary"} onClick={() => startRun()}>
             <Icon name="plus" />
             Start a run
@@ -132,6 +136,18 @@ export function TodayPage({
                     <span className="muted small">Something in a pipeline didn't work</span>
                   </span>
                   <a className="button-link" href="#/problems" aria-label="Open Problems">
+                    Look
+                  </a>
+                </li>
+              )}
+              {noBackup && (
+                <li className="today-ask">
+                  <Icon name="alert" />
+                  <span className="grow">
+                    <a href="#/settings?tab=general">No backup for two days</a>
+                    <span className="muted small">The daily backup can't be saved in its folder</span>
+                  </span>
+                  <a className="button-link" href="#/settings?tab=general" aria-label="Open the backup settings">
                     Look
                   </a>
                 </li>
@@ -219,7 +235,7 @@ function Asked({ a }: { a: Approval }) {
       <span className="grow">
         <a href={`#/runs/${a.run_id}`}>{title}</a>
         <span className="muted small">
-          {promptSummary(a.prompt)} · waiting {ago(a.waiting_since)}
+          {promptSummary(a.prompt)} · {waitingFor(a.waiting_since)}
         </span>
       </span>
       <a className="button-link" href={`#/runs/${a.run_id}`} aria-label={`Read and decide: ${title}`}>

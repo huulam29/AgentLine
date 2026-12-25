@@ -11,6 +11,7 @@ Routes (under `/api`):
 - `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
                               archive; 409 for archiving a run that hasn't ended
 - `POST /runs/archive`        `{runs: [ids], archived}` -> `{changed, skipped: [{id, reason}]}`
+- `POST /runs/table`          `{runs: [ids]}` -> `{name, rows, left_out}` (agentline.runtable)
 - `POST /runs/delete`         `{runs: [ids]}` -> `{deleted, skipped: [{id, reason}]}`: for good
                               (agentline.runforget)
 - `GET /runs/{id}`            run (+ its list row's fields) + executions + lineage + effects +
@@ -21,13 +22,16 @@ Routes (under `/api`):
                               node_id, decision (approved|rejected), by, comment, at, via, title,
                               number}`; `GET /approvals` has `title` and `number` too
 - `GET /artifacts/{hash}`     metadata + value; text over 1 MiB is cut (`truncated: true`)
-- `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
+- `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup,
+                              usual}`; `usual`: what its last runs took, or null
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
                               issues, setup}}` when this computer isn't set up for it (preflight)
-- `POST /runs/{id}/changes`    `{feedback, node?}`: ask for changes on a run that waits at an
+- `POST /runs/{id}/changes`    `{feedback, node?, fresh?}`: ask for changes on a run at an
                               approval (rejects it) or is done; a NEW run (agentline.tryagain)
 - `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
                               plus `feedback` (agentline.tryagain); 409 like `POST /runs`
+- `GET /runs/{id}/versions`   `{versions}`: the runs made from each other by Ask for changes or
+                              Try again, oldest first (agentline.tryagain.versions)
 - `GET /runs/{id}/compare-with`  `{suggested}`: the run to compare it with, a list row plus
                               `why` (`tried-again` | `previous`), or null
 - `GET /runs/{id}/messages?after=`  the conversation with the chat start node + `thinking`
@@ -49,7 +53,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, gateedits, restart, runforget, runtitles, tryagain
+from agentline import __version__, gateedits, restart, runforget, runtable, runtitles, tryagain
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -58,6 +62,8 @@ from agentline.errors import ValidationError
 from agentline.ledger.base import Execution, Run
 from agentline.scheduler import is_limit_wait, limit_wait_until
 from agentline.states import TERMINAL_RUN
+from agentline.usual import Usual
+from agentline.usual import usual as typical
 from agentline.words import known_failure
 
 ARTIFACT_CAP = 1024 * 1024
@@ -232,7 +238,7 @@ class RetryBody(BaseModel):
     node: str | None = None
 
 
-class DeleteRunsBody(BaseModel):
+class RunsBody(BaseModel):
     runs: list[str]
 
 
@@ -254,6 +260,7 @@ class TryAgainBody(BaseModel):
 class ChangesBody(BaseModel):
     feedback: str
     node: str | None = None  # which approval, when several wait
+    fresh: bool = False  # do every step again (else the steps before keep their results)
 
 
 class StartBody(BaseModel):
@@ -288,6 +295,8 @@ def create_runs_router(
 ) -> APIRouter:
     router = APIRouter()
 
+    usuals = Usual(app)
+
     @router.get("/runs/start-info")
     def start_info(pipeline: str) -> dict[str, Any]:
         from agentline.pipeline.start import start_info as info
@@ -299,8 +308,9 @@ def create_runs_router(
         setup = preflight.status(preflight.for_flow(app, pipeline))  # what a start would refuse
         spec = app.graph(pipeline).meta.get("spec")
         if spec is None:  # a flow written in Python: JSON in, nothing known about it
-            return {"node": None, "input": "json", "template": {}, "fields": [], "setup": setup}
-        return {**info(spec), "setup": setup}
+            nothing = {"node": None, "input": "json", "template": {}, "fields": []}
+            return {**nothing, "setup": setup, "usual": typical(app, pipeline)}
+        return {**info(spec), "setup": setup, "usual": typical(app, pipeline)}
 
     @router.get("/runs/{run_id}/messages")
     def messages(run_id: str, after: int = 0) -> dict[str, Any]:
@@ -381,8 +391,16 @@ def create_runs_router(
         except ValidationError as e:
             raise HTTPException(422, str(e)) from None
 
+    @router.post("/runs/table")
+    def runs_table(body: RunsBody) -> dict[str, Any]:
+        """One table of these runs' results (agentline.runtable)."""
+        try:
+            return runtable.spreadsheet(app, body.runs)
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
     @router.post("/runs/delete")
-    def delete_runs(body: DeleteRunsBody, request: Request) -> dict[str, Any]:
+    def delete_runs(body: RunsBody, request: Request) -> dict[str, Any]:
         try:
             return runforget.forget(app, body.runs, actor=actor_of(request))
         except ValidationError as e:
@@ -433,7 +451,9 @@ def create_runs_router(
             "failure": known_failure(run.error) if run.status == "dead" else None,
             "retry_reason": retry_reason(execs) if run.status == "failed" else None,
             "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
-            "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
+            # what this pipeline usually takes, while the run can still use it (agentline.usual)
+            "usual": usuals.of(run.flow) if run.status not in TERMINAL_RUN else None,
+            "changes": changes,  # Ask for changes: {again, kept} or None (agentline.tryagain)
         }
 
     @router.get("/runs/{run_id}/journal")
@@ -489,7 +509,12 @@ def create_runs_router(
         try:
             return asyncio.run(
                 tryagain.ask(
-                    app, run_id, body.feedback, actor=actor_of(request), node=body.node or None
+                    app,
+                    run_id,
+                    body.feedback,
+                    actor=actor_of(request),
+                    node=body.node or None,
+                    fresh=body.fresh,
                 )
             )
         except preflight.SetupNeeded as e:
@@ -498,6 +523,13 @@ def create_runs_router(
             raise HTTPException(403, str(e)) from None
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+
+    @router.get("/runs/{run_id}/versions")
+    def versions(run_id: str) -> dict[str, Any]:
+        try:
+            return {"versions": tryagain.versions(app, run_id)}
+        except ValidationError as e:
+            raise HTTPException(404, str(e)) from None
 
     @router.get("/runs/{run_id}/compare-with")
     def compare_with(run_id: str) -> dict[str, Any]:

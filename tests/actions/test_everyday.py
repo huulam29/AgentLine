@@ -253,6 +253,63 @@ def test_a_table_and_modes(h: Harness, tmp_path: Path) -> None:
     assert not list((tmp_path / "out").glob(".agentline-*"))
 
 
+def test_an_excel_file_with_a_sheet_for_each_table(h: Harness, tmp_path: Path) -> None:
+    from agentline.tables import read_rows
+
+    where = f'folder: "{tmp_path / "out"}"'
+    rows = [{"name": "Ana", "tags": ["a", "b"]}, {"name": "=A1()", "total_eur": 3}]
+    got = save(h, f'name: "t.xlsx", {where}', {"title": "x", "people": rows})
+    data = Path(got["path"]).read_bytes()
+    assert read_rows("t.xlsx", data).rows == [
+        ["Name", "Tags", "Total eur"], ["Ana", "a, b", ""], ["=A1()", "", "3"],
+    ]  # fmt: skip
+    one = save(h, f'name: "u.xlsx", {where}', {"title": "Hi", "ok": True})
+    assert read_rows("u.xlsx", Path(one["path"]).read_bytes()).rows == [
+        ["Ok", "Title"],
+        ["Yes", "Hi"],
+    ]
+    text = save(h, f'name: "v.xlsx", {where}', "one\ntwo")
+    assert read_rows("v.xlsx", Path(text["path"]).read_bytes()).rows == [["Text"], ["one"], ["two"]]
+    said = FileSave().check_params({"name": "t.XLSX", "if_exists": "append"})
+    assert [p for p, _ in said] == ["if_exists"]
+
+
+async def _receipts(_request: Any) -> Any:
+    return {"receipts": [{"seller": "Rail", "amount": "18.40", "date": "2026-03-12"}]}
+
+
+@pytest.mark.parametrize("name", ["t.csv", "t.xlsx"])
+@pytest.mark.parametrize("what", ["doc", "doc.receipts"])
+def test_columns_come_in_the_order_of_the_steps_schema(h: Harness, name: str, what: str) -> None:
+    from agentline.tables import read_rows
+
+    h.pipeline(
+        """
+version: 1
+name: s
+nodes:
+  doc:
+    type: agent
+    runner: fn
+    prompt: x
+    output_schema:
+      type: object
+      properties:
+        receipts:
+          type: array
+          items: { type: object, properties: { date: {}, seller: {}, amount: {} } }
+  save: { type: action, uses: file.save, in: [doc], with: { content: "{{WHAT}}", name: NAME } }
+edges: [{ from: doc, to: save }]
+""".replace("WHAT", what).replace("NAME", name),
+        agent=_receipts,
+    )
+    run = h.submit("s", {})
+    h.drain()
+    assert h.status(run) == "done", h.app.get_run(run)
+    data = Path(h.app.result(run, "save")["path"]).read_bytes()
+    assert read_rows(name, data).rows[0] == ["Date", "Seller", "Amount"]
+
+
 async def _big(_request: Any) -> str:
     return "word " * 80_000
 
@@ -297,7 +354,7 @@ def test_file_names_from_templates_stay_in_the_folder(name: str, safe: str) -> N
 
 
 def test_what_file_save_refuses(tmp_path: Path) -> None:
-    with pytest.raises(PermanentError, match=r"not \.sh"):
+    with pytest.raises(PermanentError, match=r"not in \.sh"):
         file_name("run.sh")
     with pytest.raises(PermanentError, match="own data folder"):
         folder_for(str(paths.home() / "pipelines"))
@@ -385,6 +442,55 @@ def test_sends_one_email(h: Harness, mail: Any) -> None:
     head = sent.split("\r\n\r\n")[0]
     assert "Subject: News: a Bcc: evil@x.test" in head and "\nBcc:" not in head
     assert "From: me@bakery.test" in head and "app-password" not in sent
+
+
+ATTACH = """
+version: 1
+name: m
+nodes:
+  send:
+    type: action
+    uses: email.send
+    with: { to: ana@x.test, subject: News, text: Hi, attach: "{{payload.v}}", file_name: "NAME" }
+"""
+
+
+@pytest.mark.parametrize(
+    "name,value,sent_as",
+    [("Zoë.xlsx", {"rows": [{"a": "1"}]}, "Zoë.xlsx"), ("", {"rows": [{"a": "1"}]}, "Result.xlsx"),
+     ("", "Only text", "Result.txt"), ("../../n.csv", [{"a": "1"}], "n.csv"), ("x.md", "", None)],
+)  # fmt: skip
+def test_a_result_goes_along_as_a_file(
+    h: Harness, mail: Any, name: str, value: Any, sent_as: str | None
+) -> None:
+    from email import message_from_string
+    from email.policy import default
+
+    from agentline.tables import read_rows
+
+    h.pipeline(ATTACH.replace("NAME", name))
+    run = h.submit("m", {"v": value})
+    h.drain()
+    assert h.status(run) == "done", h.app.get_run(run)
+    (sent,) = mail.messages
+    m = message_from_string(sent, policy=default)
+    assert m.get_body().get_content().strip() == "Hi"  # type: ignore[union-attr]
+    files = list(m.iter_attachments())  # type: ignore[attr-defined]
+    assert [f.get_filename() for f in files] == ([sent_as] if sent_as else [])
+    if sent_as and sent_as.endswith(("xlsx", "csv")):
+        assert read_rows(sent_as, files[0].get_payload(decode=True)).rows == [["A"], ["1"]]
+
+
+def test_a_file_too_big_or_of_no_known_kind_sends_nothing(
+    h: Harness, mail: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("agentline.actions.everyday.MAX_ATTACHMENT", 10)
+    for name, said in (("a.txt", "too big for an email"), ("a.exe", "not in .exe")):
+        h.pipeline(ATTACH.replace("NAME", name))
+        run = h.submit("m", {"v": "word " * 20})
+        h.drain()
+        assert said in str(h.execution(run, "send#1").error)
+    assert mail.messages == []
 
 
 def test_a_crash_while_sending_asks_a_person(h: Harness, mail: Any) -> None:

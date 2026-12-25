@@ -69,7 +69,8 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
   const rows = useMemo(() => problemRows(issues), [issues]);
   const shown = rows.filter((r) => issueShown(filter, r.latest));
   const count = (f: Filter) => rows.filter((r) => issueShown(f, r.latest)).length;
-  const current = rows.find((r) => r.all.some((i) => i.number === picked)) ?? null;
+  // the first one is open until the person picks another: nobody has to click to see the only problem
+  const current = rows.find((r) => r.all.some((i) => i.number === picked)) ?? shown[0] ?? null;
   return (
     <div className="page">
       <div className="toolbar">
@@ -117,10 +118,8 @@ export function Problems({ onChanged, issue }: { onChanged?: () => void; issue?:
           ))}
         </ul>
         <div className="problem-detail">
-          {current ? (
+          {current && (
             <IssueDetail key={current.latest.number} row={current} onChanged={load} />
-          ) : (
-            <p className="muted pad">Pick a problem on the left.</p>
           )}
         </div>
       </div>
@@ -154,7 +153,7 @@ function IssueDetail({ row, onChanged }: { row: ProblemRow; onChanged: () => Pro
     [issue],
   );
   return (
-    <div className="pad">
+    <div className="pad problem-page">
       <div className="row">
         <h3>
           #{issue.number} {issueTitle(issue.title)}
@@ -188,6 +187,7 @@ function IssueDetail({ row, onChanged }: { row: ProblemRow; onChanged: () => Pro
         </button>
       </form>
       {error && <p className="issue">{error}</p>}
+      {issue.source.kind === "run" && <IssueTriage run={issue.source.ref} />}
       {many && (
         <details>
           <summary className="small">It happened in {row.all.length} runs</summary>
@@ -202,7 +202,7 @@ function IssueDetail({ row, onChanged }: { row: ProblemRow; onChanged: () => Pro
           </ul>
         </details>
       )}
-      <details open>
+      <details>
         <summary className="small">History ({timeline.length})</summary>
         <ol className="journal">
           {timeline.map((t, k) => (
@@ -218,7 +218,6 @@ function IssueDetail({ row, onChanged }: { row: ProblemRow; onChanged: () => Pro
           <pre className="mono small issue-text">{issue.detail}</pre>
         </details>
       )}
-      {issue.source.kind === "run" && <IssueTriage run={issue.source.ref} />}
     </div>
   );
 }

@@ -25,7 +25,7 @@ export type KeyAction = { type: "key"; name: string } & Why;
 export type FetchSkillsAction = { type: "fetch_skills" } & Why;
 export type SkillAction = { type: "skill"; name: string; description?: string; body: string } & Why;
 export type RetryAction = { type: "retry"; run: string; node?: string } & Why;
-export type AskChangesAction = { type: "ask_changes"; run: string; feedback: string } & Why;
+export type AskChangesAction = { type: "ask_changes"; run: string; feedback: string; fresh?: boolean } & Why;
 export type TryAgainAction = { type: "try_again"; run: string; feedback?: string } & Why;
 export type PipelineAction = {
   type: "pipeline";
@@ -61,12 +61,15 @@ export type MoreAction = (
   | { type: "chat_uses"; harness: string; model?: string | null }
   | { type: "chat_vision"; choice: string }
   | { type: "chat_instructions"; text: string }
+  | { type: "teach_step"; pipeline: string; node: string; rule: string }
+  | { type: "about_you"; text: string }
   | { type: "delete_skill"; name: string }
   | { type: "install_skills"; source: string; names?: string[] }
   | { type: "mcp_import"; items: { id: string; name?: string }[] }
   | { type: "chat_app"; platform: string; op: "pair" | "test" | "unlink" }
   | { type: "chat_notify"; gates?: boolean; failures?: boolean; done?: boolean; questions?: boolean; reviews?: boolean }
   | { type: "engine"; op: "restart" | "choose_folder" | "reveal" | "export_reports"; path?: string; target?: "data" | "pipelines" | "config" }
+  | { type: "auto_backup"; on: boolean; folder?: string }
   | { type: "backup" }
   | { type: "restore_backup" }
   | { type: "setup_fix"; pipeline: string; name: string; label?: string; secret?: boolean; value?: string; placeholder?: string; help?: string; link?: string }
@@ -217,6 +220,10 @@ export function actionTitle(a: AssistantAction): string {
       return `Images are read by ${a.choice === "@auto" ? "the automatic pick" : a.choice === "@claude-code" ? "Claude Code" : a.choice}`;
     case "chat_instructions":
       return "Change the Chat instructions";
+    case "teach_step":
+      return `Teach step ${a.node} of ${a.pipeline}`;
+    case "about_you":
+      return "Change what every AI step knows about you";
     case "fetch_skills":
       return "Download the skill library";
     case "skill":
@@ -241,6 +248,8 @@ export function actionTitle(a: AssistantAction): string {
             : a.path
               ? `Use ${a.path} as the pipelines folder`
               : "Choose the pipelines folder";
+    case "auto_backup":
+      return a.on ? "Back up every day" : "Stop the daily backup";
     case "backup":
       return "Back up the data folder";
     case "restore_backup":
@@ -316,7 +325,7 @@ export function actionTitle(a: AssistantAction): string {
     case "budget":
       return a.monthly_usd == null ? "Remove the monthly budget" : `Set the monthly budget to $${a.monthly_usd}`;
     case "triage":
-      return `Triage run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
+      return `Find the cause: run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
     case "lesson":
       return "Add a lesson to the Chat instructions";
     case "report_issue":
@@ -362,6 +371,8 @@ export function actionDetails(a: AssistantAction): string[] {
       return settingLines(a.body);
     case "source_models":
       return a.models;
+    case "auto_backup":
+      return a.on ? [...(a.folder ? [`into ${a.folder}`] : []), "keeps the last 7; no API keys in them"] : [];
     case "restore_backup":
       return [
         "replaces everything in the data folder with the backup",
@@ -373,8 +384,11 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.secret === false && a.value ? [`${a.label ?? a.name}: ${a.value}`] : []),
         "saved on this computer in the secrets file",
       ];
+    case "teach_step":
+      return [`new rule: ${a.rule}`, "it is added to the step's instructions and counts from the next run on"];
     case "chat_instructions":
-      return a.text.trimEnd().split("\n");
+    case "about_you":
+      return a.text.trimEnd() ? a.text.trimEnd().split("\n") : ["(empty)"];
     case "chat_notify":
       return (["gates", "failures", "done", "questions", "reviews"] as const)
         .filter((k) => a[k] !== undefined)
@@ -402,7 +416,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "run_delete":
       return [...a.runs.map((id) => `run ${id}`), "input, results, notes and messages are removed; this can't be undone"];
     case "ask_changes":
-      return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes"];
+      return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes", a.fresh ? "every step is done again" : "earlier steps keep their results where they can"];
     case "gate":
       return [
         ...(a.comment ? [`comment: ${a.comment}`] : []),
@@ -495,7 +509,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "background":
       return [
         ...(a.daily_budget_usd === 0 ? ["paid background AI stops: automatic triage, reviews, probes and the advisor are skipped"] : []),
-        ...(a.triage !== undefined ? [`automatic failure triage ${a.triage ? "on" : "off"}`] : []),
+        ...(a.triage !== undefined ? [`look into every failure: ${a.triage ? "on" : "off"}`] : []),
         ...(a.reviews !== undefined ? [`automatic run reviews ${a.reviews ? "on" : "off"}`] : []),
       ];
     case "background_job":
@@ -519,6 +533,7 @@ const OWN_CLICK = new Set([
   "import",
   "export",
   "engine",
+  "auto_backup",
   "backup",
   "restore_backup",
   "setup_fix",
@@ -559,6 +574,7 @@ export function needsOwnClick(a: AssistantAction): boolean {
 /** What applying needs from the user on the card: a key's value, or a .zip to import. */
 export function cardInput(a: AssistantAction): "secret" | "file" | "path" | "text" | null {
   if (a.type === "engine" && a.op === "choose_folder" && !a.path && !isMacApp()) return "path";
+  if (a.type === "auto_backup" && a.on && !a.folder) return "path";
   if (a.type === "restore_backup") return "file";
   if (a.type === "setup_fix") return a.secret === false ? (a.value ? null : "text") : "secret";
   return a.type === "key" ? "secret" : a.type === "import" ? "file" : null;
@@ -575,6 +591,8 @@ export interface ApplyDeps {
   deleteSecret(name: string): Promise<unknown>;
   setupChoice(harness: string, model?: string): Promise<unknown>;
   setVision(choice: string): Promise<unknown>;
+  putAboutYou(text: string): Promise<unknown>;
+  teachStep(pipeline: string, node: string, rule: string): Promise<{ added: boolean }>;
   putChatInstructions(text: string): Promise<unknown>;
   fetchSkills(): Promise<unknown>;
   putSkill(name: string, description: string, body: string): Promise<unknown>;
@@ -593,6 +611,7 @@ export interface ApplyDeps {
   reveal(where: { target: "data" | "pipelines" | "config" }): Promise<unknown>;
   exportReports(): Promise<unknown>;
   /** Settings > General > Back up now: the data folder as a .zip, saved like any download */
+  setDailyBackup(on: boolean, folder?: string): Promise<{ folder: string | null }>;
   backup(): Promise<{ filename: string; notes?: string }>;
   /** Restore from backup: stage the .zip, the engine restarts and restores it */
   restoreBackup?(file: Blob): Promise<{ result: string }>;
@@ -625,7 +644,7 @@ export interface ApplyDeps {
   openNewList(pipeline: string): void;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
-  askChanges(id: string, feedback: string): Promise<{ run_id: string }>;
+  askChanges(id: string, feedback: string, node?: string, fresh?: boolean): Promise<{ run_id: string }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
   editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
   deleteRuns(ids: string[]): Promise<{ deleted: string[]; skipped: { id: string; reason: string }[] }>;
@@ -728,6 +747,13 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "chat_vision":
       await deps.setVision(a.choice);
       return { changed: "settings" };
+    case "teach_step": {
+      const r = await deps.teachStep(a.pipeline, a.node, a.rule);
+      return { changed: "pipelines", result: r.added ? "Added to the step's instructions" : "The step already has this rule" };
+    }
+    case "about_you":
+      await deps.putAboutYou(a.text);
+      return { changed: "settings", result: "AI steps use it from now on" };
     case "chat_instructions":
       await deps.putChatInstructions(a.text);
       return { changed: "settings", result: "Used from the next message on" };
@@ -811,6 +837,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       }
       const tail = left === null ? "" : left === 0 ? ` ${a.pipeline} is ready to run.` : ` ${a.pipeline} still needs ${left} thing${left === 1 ? "" : "s"}.`;
       return { changed: "settings", result: `Saved the ${a.label ?? a.name}.${tail}` };
+    }
+    case "auto_backup": {
+      const r = await deps.setDailyBackup(a.on, a.on ? (a.folder ?? input.value ?? "").trim() || undefined : undefined);
+      return { changed: "settings", result: a.on ? `Backs up every day into ${r.folder}` : "No more daily backups. The ones that were made stay." };
     }
     case "backup": {
       const r = await deps.backup();
@@ -916,7 +946,7 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       return { run: a.run, result: `Retried ${r.retried} step${r.retried === 1 ? "" : "s"}` };
     }
     case "ask_changes": {
-      const r = await deps.askChanges(a.run, a.feedback);
+      const r = await (a.fresh ? deps.askChanges(a.run, a.feedback, undefined, true) : deps.askChanges(a.run, a.feedback));
       return { run: r.run_id, result: "A new run is making the changes" };
     }
     case "try_again": {
@@ -1029,7 +1059,7 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       if (a.triage !== undefined) body.triage = a.triage;
       if (a.reviews !== undefined) body.reviews = a.reviews;
       const r = await (deps.setBackground ?? jobsApi.save)(body);
-      return { changed: "settings", result: `Background AI: $${r.daily_budget_usd} a day, triage ${r.triage ? "on" : "off"}, reviews ${r.reviews ? "on" : "off"}` };
+      return { changed: "settings", result: `Background AI: $${r.daily_budget_usd} a day, look into every failure: ${r.triage ? "on" : "off"}, review runs by itself: ${r.reviews ? "on" : "off"}` };
     }
     case "background_job": {
       const r = await (deps.cancelJob ?? jobsApi.cancel)(a.id);

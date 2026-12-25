@@ -1,0 +1,7 @@
+{
+  "group": "everyday",
+  "order": 35,
+  "title": "Translate a text",
+  "give": "A text or a file, and the language you need",
+  "get": "A translation that reads naturally, and the words worth checking"
+}

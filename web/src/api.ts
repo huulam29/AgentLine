@@ -1,6 +1,7 @@
 // Thin fetch wrapper. The bearer token (when the server has AGENTLINE_API_TOKEN set) is kept in
 // localStorage; a 401 forgets it and fires AUTH_NEEDED_EVENT, and App shows the sign-in screen.
 
+import { smaller } from "./lib/picture";
 import type { ScratchBody } from "./components/StartFromScratch";
 import { forSave } from "./lib/graph";
 import type { ChatMessage, ChatReply } from "./lib/assistant";
@@ -34,6 +35,7 @@ import type {
   RunDetail,
   RunPage,
   RunRow,
+  RunVersion,
   RunMessage,
   StartInfo,
   Settings,
@@ -461,10 +463,14 @@ export const api = {
     call<{ run: RunRow }>("PATCH", `/runs/${encodeURIComponent(id)}`, body),
   /** for good (spec 029) */
   deleteRuns: (runs: string[]) => call<{ deleted: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/delete", { runs }),
+  /** One spreadsheet of several runs' results (agentline.runtable). */
+  runsTable: (runs: string[]) => call<{ name: string; rows: string[][]; left_out: number }>("POST", "/runs/table", { runs }),
   archiveRuns: (runs: string[], archived: boolean) =>
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
   /** The run worth comparing this one with: what it was tried again from, else the one before. */
+  /** The runs made from each other by asking for changes (agentline.tryagain.versions); [] for a single one. */
+  runVersions: (id: string) => call<{ versions: RunVersion[] }>("GET", `/runs/${encodeURIComponent(id)}/versions`),
   compareWith: (id: string) =>
     call<{ suggested: (RunRow & { why: "tried-again" | "previous" }) | null }>("GET", `/runs/${encodeURIComponent(id)}/compare-with`),
   journal: (id: string, node?: string) =>
@@ -478,8 +484,8 @@ export const api = {
   retryRun: (id: string, node?: string) =>
     call<{ retried: number }>("POST", `/runs/${encodeURIComponent(id)}/retry`, { node }),
   /** ask for changes: rejects a waiting approval, then starts the new run (agentline.tryagain) */
-  askChanges: (id: string, feedback: string, node?: string) =>
-    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>("POST", `/runs/${encodeURIComponent(id)}/changes`, { feedback, node }),
+  askChanges: (id: string, feedback: string, node?: string, fresh = false) =>
+    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>("POST", `/runs/${encodeURIComponent(id)}/changes`, { feedback, node, fresh }),
   /** a rejected run as a NEW run with the same input plus `feedback` (agentline.tryagain) */
   tryAgain: (id: string, feedback?: string) =>
     call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>(
@@ -613,6 +619,13 @@ export const api = {
     await call<{ sent: boolean }>("POST", `/chat/${platform}/test`);
   },
   chatUnlink: (platform = "telegram") => call<ChatStatus>("DELETE", `/chat/${platform}`),
+  /** What every AI step should know about the person (agentline.aboutyou). */
+  aboutYou: () => call<{ text: string; max: number }>("GET", "/about-you"),
+  putAboutYou: (text: string) => call<{ text: string; max: number }>("PUT", "/about-you", { text }),
+  /** The rule behind a person's edit (agentline.teach); null: a one-off. One AI call. */
+  teachSuggest: (run: string, node: string) => call<{ rule: string | null; cost_usd: number }>("POST", `/runs/${encodeURIComponent(run)}/teach`, { node }),
+  teachStep: (pipeline: string, node: string, rule: string) => call<{ added: boolean; rule: string }>("POST", "/teach", { pipeline, node, rule }),
+  addAboutYou: (line: string) => call<{ text: string; max: number }>("POST", "/about-you/add", { line }),
   /** What every Chat turn is told (agentline.chat_instructions); DELETE = the defaults. */
   chatInstructions: () => call<ChatInstructions>("GET", "/chat-instructions"),
   putChatInstructions: (text: string) => call<ChatInstructions>("PUT", "/chat-instructions", { text }),
@@ -721,6 +734,14 @@ export const api = {
     });
     return (await res.json()) as FileText;
   },
+  /** the text in a picture, read by the AI that reads images; made smaller here first */
+  pictureText: async (file: File): Promise<FileText> => {
+    const res = await raw("POST", "/files/picture", await smaller(file), {
+      "Content-Type": "image/jpeg",
+      "X-File-Name": encodeURIComponent(file.name),
+    });
+    return (await res.json()) as FileText;
+  },
   // lists: a pipeline run once per row (agentline/lists.py)
   readRows: async (from: File | string, how?: string): Promise<RowsRead> => {
     const file = typeof from !== "string";
@@ -736,7 +757,10 @@ export const api = {
   lists: () => call<{ lists: ListSummary[] }>("GET", "/lists"),
   list: (id: string) => call<ListPage>("GET", `/lists/${enc(id)}`),
   listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
-  listCsv: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/csv`)).blob(),
+  listExcel: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/xlsx`)).blob(),
+  /** An Excel file, one sheet per table (agentline.xlsxwrite). */
+  xlsx: async (sheets: { title: string; rows: string[][] }[]): Promise<Blob> =>
+    (await raw("POST", "/files/xlsx", JSON.stringify({ sheets }), { "Content-Type": "application/json" })).blob(),
   docx: async (blocks: DocxBlock[]): Promise<Blob> =>
     (await raw("POST", "/files/docx", JSON.stringify({ blocks }), { "Content-Type": "application/json" })).blob(),
   startInfo: (pipeline: string) =>
@@ -781,6 +805,9 @@ export const api = {
       notes: res.headers.get("x-agentline-notes") ?? "",
     };
   },
+  /** A backup every day (agentline.autobackup). */
+  dailyBackup: () => call<DailyBackup>("GET", "/app/autobackup"),
+  setDailyBackup: (on: boolean, folder?: string) => call<DailyBackup>("PUT", "/app/autobackup", { on, folder }),
   /** Stage a backup .zip; the engine restarts and restores it before it opens the data. */
   restoreBackup: async (file: Blob): Promise<RestoreStaged> => {
     const res = await raw("POST", "/app/restore", file);
@@ -909,3 +936,13 @@ export type SkillPreview = {
 
 // For feature modules that keep their client next to them (lib/feedback.ts).
 export { call as apiCall, raw as apiRaw };
+
+/** GET /app/autobackup. `late`: no good backup for two days. */
+export interface DailyBackup {
+  on: boolean;
+  folder: string | null;
+  keep: number;
+  last: { at: number; path: string; bytes: number } | null;
+  error: string | null;
+  late: boolean;
+}

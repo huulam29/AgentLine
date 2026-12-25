@@ -27,7 +27,12 @@
   min-width: var(--size-input-sm);
   overflow-wrap: break-word;
 }
+.table-box td.figure {
+  white-space: nowrap;
+  min-width: 0;
+}
 .table-box th {
+  min-width: 0;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-secondary);
@@ -144,4 +149,14 @@
 }
 .deliveries .icon {
   color: var(--status-done);
+}
+/* a person's edit under a result, and teaching the step from it */
+.edited-by {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.edited-by p {
+  margin: 0;
 }

@@ -50,6 +50,7 @@ def test_result_title(value: Any, title: str) -> None:
         ({"issue_key": "PROJ-7"}, "PROJ-7"),
         ({"issue": {"key": "PROJ-7", "fields": {"summary": "Fix login"}}}, "PROJ-7 Fix login"),
         ({"file": "orders.csv"}, "orders.csv"),
+        ({"text": "## station.jpg\n\nCITY RAIL\n18.40"}, "CITY RAIL"),
         ({"feedback": "too long", "text": "Hi there"}, "Hi there"),
         ({"url": "https://example.com/a"}, ""),
         ({"n": 3}, ""),
@@ -114,6 +115,25 @@ def test_input_title_before_the_fill_result_title_after(app: App) -> None:
     for q in ("HARBOUR news", "input line", "sum up", "#1", run_id):
         assert ids(rt.search(app, q)) == [run_id], q
     assert ids(rt.search(app, "harbour boat")) == [] and ids(rt.search(app, "#2")) == []
+
+
+def test_the_answer_the_form_requires_names_the_run(app: App) -> None:
+    from agentline.builtins import default_registry
+    from agentline.pipeline import build_pipeline, parse_spec
+
+    text = """\
+version: 1
+name: asked
+start: { fields: { letter: { label: L, required: true }, about: { label: A } } }
+nodes: { ok: { type: gate, prompt: "ok?" } }
+edges: []
+"""
+    app.register_pipeline(build_pipeline(parse_spec(text), default_registry()))
+    sub = app.submit_sync("asked", {"about": "Only a side note", "letter": "Your parking permit"})
+    rt.RunIndex(app).step()
+    with app.ledger.read() as tx:
+        run = tx.get_run(sub.run_id)
+        assert run is not None and rt.derive(app, tx, run)[0] == "Your parking permit"
 
 
 def test_secrets_are_redacted_before_the_text_is_cut(app: App) -> None:

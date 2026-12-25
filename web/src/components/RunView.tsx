@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { gateInputs, runRejection, shownStatus, waitingGates, wasCut, type WaitingGate } from "../lib/result";
-import { openCompare } from "../lib/compare";
 import { onRunsChanged, runStamp, runsChanged, toast } from "../lib/live";
 import { latestReview } from "../lib/review";
 import { archiveProblem, archivedWords, deletedWords, deleteQuestion, runLabel, runTitle } from "../lib/runList";
-import { isSecondTry, progress, runLead, runProblem, runSteps } from "../lib/runPage";
+import { progress, runLead, runProblem, runSteps } from "../lib/runPage";
 import { formatCost, formatTime, pollDelay } from "../lib/runs";
 import { lightWhilePrinting } from "../lib/print";
 import { latestTriage } from "../lib/triage";
+import { stepLine } from "../lib/usual";
 import type { AiSummary, RunDetail } from "../types";
 import { CompareDialog } from "./CompareDialog";
 import { CopyPath } from "./CopyPath";
@@ -20,6 +20,8 @@ import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { RunChat } from "./RunChat";
 import { FeedbackBox, MetricsPanel } from "./RunFeedback";
 import { RunMenu } from "./RunList";
+import { RunNext, runAgain } from "./RunNext";
+import { RunVersions } from "./RunVersions";
 import { RenameForm } from "./RunRename";
 import { ListStrip } from "./ListsPage";
 import { GateDecision, RunResult, useGateOutput } from "./RunResult";
@@ -134,6 +136,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
               title={name}
               problem={archiveProblem(r)}
               onRename={() => setRenaming(true)}
+              onAgain={() => void runAgain(r.id)}
               onCompare={() => setComparing(true)}
               onPin={() => void tidy({ pinned: !r.pinned })}
               onArchive={() => void tidy({ archived: !r.archived })}
@@ -159,6 +162,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
       </div>
       <div className="run-page">
         <div className="run-main">
+          {!r.list && <RunVersions key={r.id} id={r.id} />}
           {r.list && <ListStrip key={r.list.id} list={r.list} run={r.id} />}
           {gates.map((g) => (
             <GateCard key={g.execution.id} detail={detail} gate={g} name={name} onDone={again} />
@@ -167,7 +171,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
             <>
               <RunResult detail={detail} name={name} />
               <div className="run-after">
-                {isSecondTry(detail) && <CompareWithEarlier id={r.id} />}
+                <RunNext detail={detail} />
                 <FeedbackBox runId={r.id} />
               </div>
             </>
@@ -229,6 +233,7 @@ function ProgressCard({ detail, limit }: { detail: RunDetail; limit: boolean }) 
             <p className="muted small">
               {p.waiting ? "Waiting for " : "Working for "}
               <Elapsed since={p.since} />
+              {stepLine(detail.usual, p.step) && <>. {stepLine(detail.usual, p.step)}</>}
             </p>
           )}
         </>
@@ -292,30 +297,5 @@ function ProblemCard({ detail, onChanged }: { detail: RunDetail; onChanged: () =
         </details>
       )}
     </section>
-  );
-}
-
-/** On a second try: is it any better than the one it was tried again from? */
-function CompareWithEarlier({ id }: { id: string }) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          const { suggested } = await api.compareWith(id);
-          if (suggested) openCompare(suggested.id, id);
-          else toast("The earlier run isn't there any more.", "neutral");
-        } catch (e) {
-          toast((e as Error).message, "error");
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      Compare with the earlier try
-    </button>
   );
 }

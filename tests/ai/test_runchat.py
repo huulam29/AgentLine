@@ -274,7 +274,7 @@ def test_api_start_converse_and_cards(tmp_path: Path, monkeypatch: pytest.Monkey
         (tmp_path / "p").mkdir()
         with TestClient(create_server(app, [], pipelines_dir=tmp_path / "p", token="")) as c:
             info = c.get("/api/runs/start-info", params={"pipeline": "helpdesk"}).json()
-            assert info.pop("setup")["status"] == "ready"
+            assert info.pop("setup")["status"] == "ready" and info.pop("usual") is None
             assert info == {"node": "intake", "input": "chat", "template": None, "fields": []}
             assert c.get("/api/runs/start-info", params={"pipeline": "x"}).status_code == 404
             run = c.post("/api/runs", json={"pipeline": "helpdesk", "text": "fix t"}).json()

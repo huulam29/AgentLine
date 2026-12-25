@@ -1,10 +1,11 @@
-// Save a result: a small menu with Word, plain text, Markdown, and a spreadsheet file for each
-// table in it (lib/exports.ts decides what is offered; api/files.py writes the Word file).
+// Save a result: a small menu with Word, Excel when it has tables, plain text and Markdown
+// (lib/exports.ts decides what is offered; api/files.py writes the Word and Excel files).
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { saveBlob } from "../lib/download";
-import { docxBlocks, saveChoices, type SaveChoice } from "../lib/exports";
+import { docxBlocks, newEmail, saveChoices, type SaveChoice } from "../lib/exports";
 import { toast } from "../lib/live";
+import { copyText } from "../lib/clipboard";
 import { Icon } from "./Icon";
 
 export function SaveMenu({ name, text, values }: { name: string; text: string; values: unknown[] }) {
@@ -30,13 +31,20 @@ export function SaveMenu({ name, text, values }: { name: string; text: string; v
     close();
     setBusy(true);
     try {
-      const blob = c.kind === "docx" ? await api.docx(docxBlocks(text)) : new Blob([c.text], { type: `${c.type};charset=utf-8` });
+      const blob = c.kind === "docx" ? await api.docx(docxBlocks(text)) : c.kind === "xlsx" ? await api.xlsx(c.tables) : new Blob([c.text], { type: `${c.type};charset=utf-8` });
       await saveBlob(blob, c.filename);
     } catch (e) {
       toast(`Couldn't save the file: ${e instanceof ApiError ? e.message : String((e as Error).message)}`, "error");
     } finally {
       setBusy(false);
     }
+  };
+  const email = async () => {
+    close();
+    const m = newEmail(name, text);
+    if (m.copy !== null && !(await copyText(m.copy))) return toast("The text is too long for a new email, and copying it didn't work. Save it as a Word document instead.", "error");
+    if (m.copy !== null) toast("The text is copied: paste it into the email.");
+    window.location.href = m.href;
   };
   return (
     <div
@@ -66,6 +74,10 @@ export function SaveMenu({ name, text, values }: { name: string; text: string; v
               <span className="small muted">.{c.filename.split(".").pop()}</span>
             </button>
           ))}
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => void email()} title="Opens your own mail app. Nothing is sent until you send it.">
+            <span>New email</span>
+            <span className="small muted">in your mail app</span>
+          </button>
         </div>
       )}
     </div>

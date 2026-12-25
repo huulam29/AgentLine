@@ -90,6 +90,7 @@ const PATHS = {
       <path d="m20 20-3.5-3.5" />
     </>
   ),
+  again: <path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 3.5v5h-5" />,
   history: (
     <>
       <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />

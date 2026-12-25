@@ -382,6 +382,21 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   issues), `same: true` closes every repeat; search on Pipelines above nine.
 - Phase 109: a model server of the user's own (`modeltimeout.is_own_server`): 600 s, and `runners/llm.was_cut` fails a step
   (and the Chat) when it read only a part of the prompt. Not tried with the real Ollama.
+- Phase 125 (spec 031): Run again / Use in another pipeline (`lib/startWith.ts`, `RunNext.tsx`): both open Start a run, filled in.
+- Phase 126 (spec 032): `usual.py`, `usual` in start-info and in a going run: median time and cost of the last 12 runs.
+- Phase 127 (spec 033): About you and your work (`aboutyou.py`, `<home>/about-you.md`): added to every `type: agent` step and the Chat.
+- Phase 128 (spec 034): pictures as input (`vision.read_picture`, `POST /api/files/picture`, web `lib/picture.ts`): read by the Chat's Images model, never stored.
+- Phase 129 (spec 035): Ask for changes keeps earlier steps' results (`tryagain.kept_steps`, `Scheduler._keep`, `detail.kept_from`): only steps without side effects, in the transaction that creates the run.
+- Phase 130: templates `explain-letter`, `receipts-table`, `translate-text`; a run's name comes from the answers the form requires first.
+- Phase 131 (spec 036): Teach this step (`teach.py`, `/api/runs/{id}/teach`, `/api/teach`, `TeachStep.tsx`): one rule from a person's edit at an
+  approval, added to the step's instructions only after they read it.
+- Phase 132 (spec 037): several runs as one spreadsheet (`runtable.py`, Runs > Select > Save as table), New email in the Save menu
+  (`mailto:`). Take a result's fields in the schema's order with `runtitles.shown_result`.
+- Phase 133 (spec 038): versions of a result (`tryagain.versions`, `/api/runs/{id}/versions`, `RunVersions.tsx`), worked out from the inputs.
+- Phase 134 (spec 039): tables are saved as .xlsx (`xlsxwrite.py`, `/api/files/xlsx`, `file.save` name `.xlsx`); same tables, same bytes.
+- Phase 135 (spec 040): `email.send` attaches a step's result (`attach`, `file_name`); values only, never a path.
+- Phase 136 (spec 041): a backup every day (`autobackup.py`, `<home>/state/autobackup.json`, `/api/app/autobackup`), off until chosen.
+- Phase 137: .pptx, .odt, .odp, .ods and .rtf files (`officetext.py`, called by `textfiles.read_file`; .ods also in `tables.read_rows`).
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
@@ -548,6 +563,8 @@ uv run python -m agentline.api.dev --pipelines examples --db /tmp/x.db --port 87
   Follow off, render a frozen snapshot and show "N new lines" instead of re-rendering; the
   top trim otherwise pushes the text the user is reading upward. Scrolling up turns Follow off
   (`components/Logs.tsx`, `lib/logs.ts newSince`).
+- A write that records something that already happened (an effect, a cost, a step's result, a job's end) goes through
+  `writes.written`, not `asyncio.to_thread`: a cancelled `to_thread` drops the write when no thread had started it.
 - Access logs: successful GET/HEAD requests are dropped (`logs.QuietAccessFilter` on
   `uvicorn.access`) because the app and the UI poll every few seconds; errors and writes stay.
   `AGENTLINE_ACCESS_LOG=all` brings them back for debugging. Keep it that way.

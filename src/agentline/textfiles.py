@@ -6,7 +6,8 @@ name's ending and the bytes. Files are untrusted: everything stays in memory (no
 opened), unpacking a .docx / .xlsx is bounded (`MAX_UNPACKED`, `MAX_ENTRIES`), and XML with a
 DTD is refused, so there are no entities to expand.
 
-Tables (Word, Excel, HTML) come out as `a | b | c` lines. PDFs are read by `pdftext` in a process
+Tables (Word, Excel, HTML) come out as `a | b | c` lines. PowerPoint, OpenDocument and RTF are in
+`officetext`. PDFs are read by `pdftext` in a process
 of their own (the `server` extra; without it, a sentence says what to do instead).
 """
 
@@ -34,7 +35,8 @@ MAX_SHEETS = 5
 MAX_ROWS = 2_000
 MAX_COLS = 50
 
-KINDS = ("txt", "md", "csv", "tsv", "json", "html", "htm", "docx", "xlsx", "eml", "pdf")
+OFFICE = ("pptx", "odt", "ods", "odp", "rtf")  # agentline.officetext
+KINDS = ("txt", "md", "csv", "tsv", "json", "html", "htm", "docx", "xlsx", "eml", "pdf", *OFFICE)
 
 _COPY = "Open it, copy the text and paste it in the box"
 _NOT_YET = {
@@ -44,10 +46,9 @@ _NOT_YET = {
     " In Pages, export it as Word (.docx) and add that one.",
     "numbers": "Numbers files can't be read here."
     " In Numbers, export it as Excel (.xlsx) or CSV and add that one.",
-    "rtf": "RTF files can't be read here. Open it, save it as .docx or .txt and add that one.",
-    "odt": "OpenDocument files can't be read here. Open it, save it as .docx and add that one.",
-    "ods": "OpenDocument files can't be read here. Open it, save it as .xlsx and add that one.",
-    "pptx": f"PowerPoint files can't be read here. {_COPY}.",
+    "ppt": "This is an old PowerPoint file (.ppt). Open it, save it as .pptx and add that one.",
+    "key": "Keynote files can't be read here."
+    " In Keynote, export it as PowerPoint (.pptx) and add that one.",
     "msg": f"Outlook .msg files can't be read here. {_COPY}, or save the email as .eml.",
 }
 _PICTURES = {"png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff", "bmp", "svg"}
@@ -68,6 +69,19 @@ class FileText:
     notes: list[str] = field(default_factory=list)  # what was left out, in plain sentences
 
 
+def picture_type(data: bytes) -> str | None:
+    """The media type of a picture an AI can read, from its first bytes; None for anything else."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def word_count(text: str) -> int:
     return len(re.findall(r"\w+(?:['\u2019.,-]\w+)*", text))
 
@@ -76,6 +90,8 @@ def kind_of(name: str, data: bytes) -> str:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if data.startswith(b"%PDF-"):
         return "pdf"
+    if data.startswith(b"{\\rtf"):  # also one that is called .doc
+        return "rtf"
     if ext in ("markdown", "text", "log"):
         return "txt"
     return ext
@@ -92,8 +108,15 @@ def read_file(name: str, data: bytes) -> FileText:
     kind = kind_of(name, data)
     if kind in _NOT_YET:
         raise FileProblem(_NOT_YET[kind])
-    if kind in _PICTURES or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")):
-        raise FileProblem("Pictures can't be read here. Type or paste the text you want to use.")
+    if picture_type(data) is not None:  # the page sends these to vision.read_picture instead
+        raise FileProblem(
+            "Pictures are read by an AI only when you add them to a text box in Start a run,"
+            " where you can check the text."
+        )
+    if kind in _PICTURES:
+        raise FileProblem(
+            "Pictures of this kind can't be read here. Save it as PNG or JPEG and add that one."
+        )
     notes: list[str] = []
     if kind == "docx":
         text = _docx(data, notes)
@@ -106,6 +129,12 @@ def read_file(name: str, data: bytes) -> FileText:
             raise FileProblem(str(e)) from None
         text = pdf.text
         notes += [pdf.note] if pdf.note else []
+    elif kind in OFFICE:
+        from agentline.officetext import READERS
+
+        if kind == "rtf" and not data.lstrip().startswith(b"{\\rtf"):
+            raise FileProblem("This isn't really an RTF file. Copy its text into the box.")
+        text = READERS[kind](data, notes)
     elif kind == "eml":
         text = _eml(data, notes)
     elif kind in ("html", "htm"):
@@ -115,7 +144,7 @@ def read_file(name: str, data: bytes) -> FileText:
     else:
         raise FileProblem(
             "This kind of file can't be read here. Use a text, Word (.docx), Excel (.xlsx),"
-            " PDF, CSV, web page or email file, or paste the text in the box."
+            " PowerPoint (.pptx), PDF, CSV, web page or email file, or paste the text in the box."
         )
     text = _tidy(text)
     if not text:
@@ -310,7 +339,14 @@ def _parse(
     p.buffer_text = True
     p.StartDoctypeDeclHandler = refuse
     p.EntityDeclHandler = refuse
-    p.StartElementHandler = lambda n, a: start(local(n), {local(k): v for k, v in a.items()})
+
+    def attrs(a: dict[str, str]) -> dict[str, str]:
+        out = {local(k): v for k, v in a.items()}
+        if len(out) != len(a):  # `id` and `r:id`: the one with a namespace is the one wanted
+            out |= {local(k): v for k, v in a.items() if "}" in k}
+        return out
+
+    p.StartElementHandler = lambda n, a: start(local(n), attrs(a))
     p.EndElementHandler = lambda n: end(local(n))
     p.CharacterDataHandler = text
     p.Parse(data, True)

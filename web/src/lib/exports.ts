@@ -2,7 +2,7 @@
 // (docxwrite.py) and the choices of the Save menu. Pure functions over Markdown text.
 
 import { inlineText, listTree, parseMarkdown, type Inline, type ListTree } from "./markdown";
-import { tablesIn, toCsv, type NamedTable } from "./table";
+import { tablesIn, type NamedTable } from "./table";
 
 export interface Run {
   text: string;
@@ -89,34 +89,35 @@ export function plainText(md: string): string {
 
 export type SaveChoice =
   | { kind: "docx"; label: string; filename: string }
+  | { kind: "xlsx"; label: string; filename: string; tables: NamedTable[] }
   | { kind: "text"; label: string; filename: string; type: string; text: string };
 
-const safeName = (s: string, or: string) =>
+export const safeName = (s: string, or: string) =>
   s
     .replace(/[^\p{L}\p{N}_.-]+/gu, "-")
     .replace(/^[-.]+|[-.]+$/g, "")
     .slice(0, 80) || or;
 
-/** What Save offers for a result: Word first, then plain text and Markdown, then each table. */
+/** What Save offers for a result: Word first, an Excel file when it has tables, then the plain kinds. */
 export function saveChoices(name: string, md: string, values: unknown[]): SaveChoice[] {
   const base = safeName(name, "result");
   const tables: NamedTable[] = values.flatMap((v) => tablesIn(v));
-  const seen = new Map<string, number>();
   return [
     { kind: "docx", label: "Word document", filename: `${base}.docx` },
+    ...(tables.length
+      ? [{ kind: "xlsx" as const, label: tables.length > 1 ? `Excel file, ${tables.length} tables` : "Excel file", filename: `${base}.xlsx`, tables }]
+      : []),
     { kind: "text", label: "Plain text", filename: `${base}.txt`, type: "text/plain", text: plainText(md) },
     { kind: "text", label: "Markdown", filename: `${base}.md`, type: "text/markdown", text: md },
-    ...tables.map((t): SaveChoice => {
-      const n = (seen.get(t.title) ?? 0) + 1;
-      seen.set(t.title, n);
-      const title = n > 1 ? `${t.title} ${n}` : t.title;
-      return {
-        kind: "text",
-        label: `${title} for Excel or Sheets`,
-        filename: `${base}-${safeName(title.toLowerCase(), "table")}.csv`,
-        type: "text/csv",
-        text: toCsv(t.rows),
-      };
-    }),
   ];
+}
+
+const MAX_MAILTO = 1900; // Windows cuts longer ones
+
+/** A new email in the person's own mail app. `copy`: the text is too long for that, so the email says to paste it. */
+export function newEmail(subject: string, md: string): { href: string; copy: string | null } {
+  const text = plainText(md);
+  const link = (body: string) => `mailto:?subject=${encodeURIComponent(subject.replace(/\s+/g, " ").trim())}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`;
+  const href = link(text);
+  return href.length <= MAX_MAILTO ? { href, copy: null } : { href: link("(Paste the text here: it is on your clipboard.)"), copy: text };
 }

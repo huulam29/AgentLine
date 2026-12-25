@@ -16,6 +16,7 @@ in the data folder has a name here; `LAYOUT` lists it for people and for `agentl
     setup.json                    first-run choices (the Chat's harness and model)
     budget.json                   monthly budget
     chat-instructions.md          the Chat's instructions (+ .upgrades.json)
+    about-you.md                  what every AI step should know about the person
     chatlink.json, chatlink-<platform>.json   chat app links
     engine.lock, engine.run.json  the running engine's lock and run marker
     app.lock, engine.log          the Mac app's instance lock and engine log
@@ -46,6 +47,7 @@ PEOPLE = "people.json"
 SETUP = "setup.json"
 BUDGET = "budget.json"
 CHAT_INSTRUCTIONS = "chat-instructions.md"
+ABOUT_YOU = "about-you.md"
 CHATLINK = "chatlink.json"
 ENGINE_LOCK = "engine.lock"
 RUN_MARKER = "engine.run.json"
@@ -82,6 +84,7 @@ LAYOUT: dict[str, tuple[str, bool]] = {
     SETUP: ("first-run choices", True),
     BUDGET: ("monthly budget", True),
     CHAT_INSTRUCTIONS: ("the Chat's instructions", True),
+    ABOUT_YOU: ("what every AI step should know about you", True),
     CHATLINK: ("chat app links (also chatlink-<platform>.json)", True),
     ASSISTANT: ("Chat conversations, attachments, transcripts, workspace", True),
     ARTIFACTS: ("run artifacts", True),
@@ -146,6 +149,10 @@ def budget_file() -> Path:
 
 def chat_instructions_file() -> Path:
     return home() / CHAT_INSTRUCTIONS
+
+
+def about_you_file() -> Path:
+    return home() / ABOUT_YOU
 
 
 def chatlink_file(platform: str = "telegram") -> Path:

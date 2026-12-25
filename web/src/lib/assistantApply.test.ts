@@ -36,6 +36,8 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     putSecret: rec("putSecret", {}),
     deleteSecret: rec("deleteSecret", {}),
     setupChoice: rec("setupChoice", {}),
+    putAboutYou: rec("putAboutYou", {}),
+    teachStep: rec("teachStep", { added: true }),
     putChatInstructions: rec("putChatInstructions", {}),
     fetchSkills: rec("fetchSkills", {}),
     installSkills: rec("installSkills", { result: { installed: ["docker-build"] } }),
@@ -53,6 +55,7 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     reveal: rec("reveal", {}),
     exportReports: rec("exportReports", {}),
     backup: rec("backup", { filename: "agentline-backup-1.zip" }),
+    setDailyBackup: rec("setDailyBackup", { folder: "/b" }),
     restoreBackup: rec("restoreBackup", { result: "Restoring: the engine is restarting" }),
     startInfo: rec("startInfo", { setup: { status: "ready", issues: [] } }),
     incidentSeen: rec("incidentSeen", {}),
@@ -140,6 +143,9 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "delete_key", name: "K" }, "deleteSecret K"],
   [{ type: "chat_uses", harness: "codex", model: "gpt" }, "setupChoice codex gpt"],
   [{ type: "chat_instructions", text: "- Be brief." }, "putChatInstructions - Be brief.", { result: "Used from the next message on" }],
+  [{ type: "teach_step", pipeline: "p", node: "w", rule: "Be brief." }, "teachStep p w Be brief.", { changed: "pipelines", result: "Added to the step's instructions" }],
+  [{ type: "auto_backup", on: true, folder: "/b" }, "setDailyBackup true /b", { result: "Backs up every day into /b" }],
+  [{ type: "about_you", text: "I bake." }, "putAboutYou I bake.", { result: "AI steps use it from now on" }],
   [{ type: "fetch_skills" }, "fetchSkills"],
   [{ type: "skill", name: "ours", body: "b" }, "putSkill ours  b"],
   [{ type: "delete_skill", name: "ours" }, "deleteSkill ours"],
@@ -189,7 +195,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "incident", op: "clear" }, "clearIncidents"],
   [{ type: "budget", monthly_usd: 25 }, "setBudget 25"],
   [{ type: "budget", monthly_usd: null }, "setBudget null"],
-  [{ type: "triage", run: "r1", node: "build" }, "triageRun r1 build", { run: "r1", result: "AI instruction: No steps.", triage: { id: "t1" } }],
+  [{ type: "triage", run: "r1", node: "build" }, "triageRun r1 build", { run: "r1", result: "The instructions: No steps.", triage: { id: "t1" } }],
   [{ type: "lesson", text: "Give planners a schema." }, "addLesson Give planners a schema.", { changed: "settings", result: "Added to the Chat instructions" }],
   [{ type: "report_issue", triage: "t1" }, "triageGithub t1", { result: "Reported: https://github.test/o/r/issues/1" }],
   [{ type: "github", op: "save", repo: "o/r", auto: true }, 'githubSave {"repo":"o/r","auto":true}', { changed: "settings", result: "Reports go to o/r" }],
@@ -316,7 +322,7 @@ describe("Chat cards", () => {
     expect(actionTitle(act({ type: "setting", section: "mcp", name: "gh", body: { enabled: false } }))).toBe("Turn off MCP server gh");
     expect(actionTitle(act({ type: "gate", run: "r1", node: "deploy", decision: "reject" }))).toBe("Reject deploy in run r1");
     expect(actionTitle(act({ type: "budget", monthly_usd: null }))).toBe("Remove the monthly budget");
-    expect(actionTitle(act({ type: "triage", run: "r1", node: "build" }))).toBe("Triage run r1 at build");
+    expect(actionTitle(act({ type: "triage", run: "r1", node: "build" }))).toBe("Find the cause: run r1 at build");
     expect(actionDetails(act({ type: "lesson", text: "Give planners a schema." }))).toEqual(["- Give planners a schema."]);
     expect(actionTitle(act({ type: "mcp_import", items: [{ id: "codex:sentry" }] }))).toBe("Import MCP server sentry");
     expect(actionDetails(act({ type: "chat_notify", gates: true, done: false }))).toEqual(["gates: on", "done: off"]);
