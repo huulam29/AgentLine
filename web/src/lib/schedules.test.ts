@@ -71,7 +71,7 @@ describe("times", () => {
   it("adds your time only when the clocks differ", () => {
     const line = (zone: string) =>
       nextLines(["2026-12-24T14:00:00Z"], zone, { now, here: "America/Chicago", locale: "en-US" }).map(plain);
-    expect(line("America/Winnipeg")).toEqual(["Tomorrow, 8:00 AM"]);
+    expect(line("America/Menominee")).toEqual(["Tomorrow, 8:00 AM"]);
     expect(line("Europe/Berlin")).toEqual(["Tomorrow, 3:00 PM (8:00 AM your time)"]);
     expect(line("Asia/Tokyo")).toEqual(["Today, 11:00 PM (tomorrow, 8:00 AM your time)"]);
     expect(nextLines(["2026-12-24T03:00:00Z"], "UTC", { now, here: "America/Chicago", locale: "en-US" }).map(plain)).toEqual([

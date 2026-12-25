@@ -188,7 +188,7 @@ export function whenText(iso: string, opts: { now?: Date; timeZone?: string; loc
 
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Whether two zones show the same clock at that moment (Chicago and Winnipeg do). */
+/** Whether two zones show the same clock at that moment (Chicago and Menominee do). */
 export function sameClock(iso: string, a: string, b: string): boolean {
   const f = (timeZone: string) =>
     new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
