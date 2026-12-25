@@ -132,6 +132,10 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "chat_uses", "agent": "helper"}, ""),  # the old field name
     ({"type": "chat_uses", "harness": "llm"}, ""),  # the old name of `builtin`
     ({"type": "chat_instructions", "text": "- Be brief."}, ""),
+    ({"type": "about_you", "text": "I run a bakery."}, ""),
+    ({"type": "about_you", "text": ""}, ""),
+    ({"type": "about_you"}, "missing"),
+    ({"type": "about_you", "text": "x" * 5000}, "longer than"),
     ({"type": "chat_uses", "harness": "claude-code", "model": "cheap"}, "Anthropic"),
     ({"type": "chat_uses", "harness": "ghost"}, "unknown harness"),
     ({"type": "delete_skill", "name": "our-review"}, ""),

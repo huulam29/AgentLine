@@ -35,6 +35,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from agentline.api.aboutyou import create_about_router
 from agentline.api.app import create_app_router, create_auth_router
 from agentline.api.assistant import create_assistant_router, create_attachments_router
 from agentline.api.bundles import create_bundles_router
@@ -248,6 +249,7 @@ def create_server(
     server.include_router(create_setup_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_bundles_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_chat_router(), prefix="/api", dependencies=auth)
+    server.include_router(create_about_router(), prefix="/api", dependencies=auth)
     server.include_router(create_costs_router(app), prefix="/api", dependencies=auth)
     server.include_router(create_dryrun_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_history_router(files), prefix="/api", dependencies=auth)

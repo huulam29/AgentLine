@@ -29,8 +29,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agentline import aboutyou, modelerrors, paths, runtitles
 from agentline import agents as ai
-from agentline import modelerrors, paths, runtitles
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
@@ -57,6 +57,7 @@ ACTION_TYPES = (
     "delete_key",
     "chat_uses",  # the Chat's harness + model (Settings > AI tools > "Chat uses")
     "chat_vision",  # who reads images for harnesses that can't (Chat uses > Images)
+    "about_you",  # what every AI step should know about the user (Settings > General)
     "chat_instructions",  # the Chat's general instructions (Settings > Chat apps)
     "fetch_skills",
     "skill",
@@ -274,6 +275,7 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "chat_uses", "harness": "<harness>", "model": "<model, optional>"},
     {"type": "chat_vision", "choice": "@auto" | "@claude-code" | "<[models] name>"},
     {"type": "chat_instructions", "text": "<the whole new CHAT INSTRUCTIONS text>"},
+    {"type": "about_you", "text": "<the whole new ABOUT THE USER text, for every AI step>"},
     {"type": "delete_skill", "name": "<one of your own or installed skills>"},
     {"type": "install_skills", "source": "owner/repo | owner/repo@skill | github.com URL",
      "names": ["<skill>", ...] (optional: all of the source's skills when left out)},
@@ -1379,6 +1381,13 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not isinstance(text, str) or not text.strip():
             return ["the instructions are empty (to go back to the defaults, say so)"]
         return [] if len(text.encode()) <= MAX_BYTES else ["the instructions are longer than 20 KB"]
+    if kind == "about_you":
+        from agentline.aboutyou import MAX_CHARS
+
+        text = a.get("text")
+        if not isinstance(text, str):
+            return ["text is missing (an empty text clears it)"]
+        return [] if len(text) <= MAX_CHARS else [f"longer than {MAX_CHARS} characters"]
     if kind == "fetch_skills":
         return []
     if kind == "skill":
@@ -1819,6 +1828,7 @@ def title(a: dict[str, Any]) -> str:
         "chat_uses": f"Chat uses {a.get('harness')}",
         "chat_vision": f"images read by {a.get('choice')}",
         "chat_instructions": "change the Chat instructions",
+        "about_you": "change what every AI step knows about you",
         "fetch_skills": "download the skill library",
         "skill": f"add your skill {a.get('name')}",
         "delete_skill": f"delete skill {a.get('name')}",
@@ -2175,7 +2185,7 @@ async def converse(
         transcripts = await transcribe_images(files, messages)
     text = chat_instructions.read()
     note, workspace, tools = skills_for_chat(kind, text, SkillLibrary())
-    instructions = instructions_text(text, note)
+    instructions = instructions_text(text, note) + aboutyou.chat_section()
 
     if kind == "builtin":
         return await _builtin_turn(

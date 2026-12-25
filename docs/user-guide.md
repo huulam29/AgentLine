@@ -241,6 +241,12 @@ The rest of the page, from the top:
 - **Details: time, cost and report** has the numbers. **Report** gives a summary of the whole run
   that you can download or share. Secrets are removed from it.
 
+### Say it once: About you and your work
+
+If you keep asking for the same change, tick **Remember this for every pipeline** when you ask. It goes into **About you
+and your work** in **Settings > General**: a short text that every AI step reads, such as who you are, how you like things
+written, and facts that keep coming back. It is sent to your AI provider, so leave out passwords.
+
 ### Go on from a run
 
 - **Run again** opens **Start a run** with the answers you gave last time. Change what you like, then start. It is also

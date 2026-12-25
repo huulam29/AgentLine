@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from agentline import tryagain
+from agentline import aboutyou, tryagain
 from agentline.agents import choose, resolve
 from agentline.config import Config
 from agentline.context import StepContext
@@ -363,6 +363,9 @@ def agent_handler(
             from agentline.pipeline.start import TEXT_SECTION
 
             prompt += TEXT_SECTION.format(text=ctx.payload["text"])
+        if about := aboutyou.section():
+            prompt += about
+            ctx.notes["about_you"] = True
         prompt += tryagain.section(
             n.id, n.prompt or "", ctx.payload, words_read=words_read, iteration=ctx.iteration
         )

@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **About you and your work** (Settings > General): write once who you are and how you like things written, and every
+  AI step reads it. Ask for changes can add a line to it ("Remember this for every pipeline").
 - **Run again** starts a run with an earlier run's answers, ready to change.
 - **How long and how much, before you start**: Start a run says what the pipeline usually takes, and the run page says it
   for the step that works.

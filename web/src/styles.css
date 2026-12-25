@@ -2625,6 +2625,20 @@ button.ri-main:active:not(:disabled) {
     padding-left: var(--space-2);
   }
 }
+/* Settings > General: what every AI step should know about you */
+.about-you {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 70ch;
+}
+.about-you :is(h3, p) {
+  margin: 0;
+}
+.ask-keep {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 /* the Chat instructions editor, under the "Chat uses" bar */
 .chat-instructions {
   flex-basis: 100%;

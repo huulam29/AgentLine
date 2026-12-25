@@ -61,6 +61,7 @@ export type MoreAction = (
   | { type: "chat_uses"; harness: string; model?: string | null }
   | { type: "chat_vision"; choice: string }
   | { type: "chat_instructions"; text: string }
+  | { type: "about_you"; text: string }
   | { type: "delete_skill"; name: string }
   | { type: "install_skills"; source: string; names?: string[] }
   | { type: "mcp_import"; items: { id: string; name?: string }[] }
@@ -217,6 +218,8 @@ export function actionTitle(a: AssistantAction): string {
       return `Images are read by ${a.choice === "@auto" ? "the automatic pick" : a.choice === "@claude-code" ? "Claude Code" : a.choice}`;
     case "chat_instructions":
       return "Change the Chat instructions";
+    case "about_you":
+      return "Change what every AI step knows about you";
     case "fetch_skills":
       return "Download the skill library";
     case "skill":
@@ -374,7 +377,8 @@ export function actionDetails(a: AssistantAction): string[] {
         "saved on this computer in the secrets file",
       ];
     case "chat_instructions":
-      return a.text.trimEnd().split("\n");
+    case "about_you":
+      return a.text.trimEnd() ? a.text.trimEnd().split("\n") : ["(empty)"];
     case "chat_notify":
       return (["gates", "failures", "done", "questions", "reviews"] as const)
         .filter((k) => a[k] !== undefined)
@@ -575,6 +579,7 @@ export interface ApplyDeps {
   deleteSecret(name: string): Promise<unknown>;
   setupChoice(harness: string, model?: string): Promise<unknown>;
   setVision(choice: string): Promise<unknown>;
+  putAboutYou(text: string): Promise<unknown>;
   putChatInstructions(text: string): Promise<unknown>;
   fetchSkills(): Promise<unknown>;
   putSkill(name: string, description: string, body: string): Promise<unknown>;
@@ -728,6 +733,9 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "chat_vision":
       await deps.setVision(a.choice);
       return { changed: "settings" };
+    case "about_you":
+      await deps.putAboutYou(a.text);
+      return { changed: "settings", result: "AI steps use it from now on" };
     case "chat_instructions":
       await deps.putChatInstructions(a.text);
       return { changed: "settings", result: "Used from the next message on" };

@@ -1,0 +1,4 @@
+- [x] T001 file, section, compile, tests
+- [x] T002 API and Chat action
+- [x] T003 settings box and "Remember this"
+- [x] T004 docs

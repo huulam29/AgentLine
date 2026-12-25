@@ -49,6 +49,7 @@ export function buildCommands(d: CommandDeps): Command[] {
     page("app-reports", "App reports", "/app-reports", undefined, ["crash", "export"]),
     page("logs", "Show Logs", "/logs", "g l", ["log"]),
     page("settings", "Settings", "/settings", "g s", ["preferences"]),
+    page("about-you", "About You and Your Work", "/settings?tab=general", undefined, ["style", "tone", "remember", "preferences", "profile"]),
     page("help", "Help", "/help", "g h", ["guide", "how"]),
     { id: "refresh", title: "Refresh", section: "View", keywords: ["reload"], run: d.refresh },
     { id: "toggle-chat", title: "Toggle Chat", section: "View", shortcut: d.chatKey, keywords: ["assistant"], run: d.toggleChat },

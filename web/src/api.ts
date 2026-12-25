@@ -613,6 +613,10 @@ export const api = {
     await call<{ sent: boolean }>("POST", `/chat/${platform}/test`);
   },
   chatUnlink: (platform = "telegram") => call<ChatStatus>("DELETE", `/chat/${platform}`),
+  /** What every AI step should know about the person (agentline.aboutyou). */
+  aboutYou: () => call<{ text: string; max: number }>("GET", "/about-you"),
+  putAboutYou: (text: string) => call<{ text: string; max: number }>("PUT", "/about-you", { text }),
+  addAboutYou: (line: string) => call<{ text: string; max: number }>("POST", "/about-you/add", { line }),
   /** What every Chat turn is told (agentline.chat_instructions); DELETE = the defaults. */
   chatInstructions: () => call<ChatInstructions>("GET", "/chat-instructions"),
   putChatInstructions: (text: string) => call<ChatInstructions>("PUT", "/chat-instructions", { text }),
