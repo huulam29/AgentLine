@@ -25,6 +25,7 @@ from agentline.pipeline.template import (
     render_value,
     whole_value,
 )
+from agentline.plainvalue import in_order
 from agentline.registry import (
     ActionCall,
     EffectPolicy,
@@ -459,6 +460,7 @@ def action_handler(
     registry: Registry,
     config: Config | None,
     pipeline: dict[str, Any] | None = None,
+    schemas: dict[str, Any] | None = None,
 ) -> Handler:
     async def handler(ctx: StepContext, inputs: dict[str, Any]) -> Any:
         context = template_context(ctx, inputs, pipeline)
@@ -473,7 +475,7 @@ def action_handler(
         params = _render_value(n.params, context)
         for name in getattr(action, "value_params", ()):
             if (value := whole_value(n.params.get(name), context)) is not MISSING:
-                params[name] = value
+                params[name] = _as_written(n.params[name], value, schemas or {})
         key = _render(n.effect.key, context) if n.effect.key else None
         call = ActionCall(
             params=params,
@@ -485,6 +487,16 @@ def action_handler(
         return {} if result is None else result
 
     return handler
+
+
+def _as_written(template: str, value: Any, schemas: dict[str, Any]) -> Any:
+    """`value` is all of `{{step.a.b}}`: its fields as that step's schema orders them."""
+    root, *path = template.strip().strip("{}").strip().split(".")
+    schema = schemas.get(root)
+    for part in path:
+        props = schema.get("properties") if isinstance(schema, dict) else None
+        schema = props.get(part) if isinstance(props, dict) else None
+    return in_order(value, schema)
 
 
 _CUT = "the AI's answer was cut off at its length limit ({} tokens, max_tokens)"
@@ -635,6 +647,7 @@ def compile_pipeline(spec: PipelineSpec, registry: Registry, config: Config | No
 
     words_read = any("payload.feedback" in (n.prompt or "") for n in spec.nodes.values())
     text_start = start_node(spec) if input_kind(spec) == "text" else None
+    schemas = {x.out or x.id: x.output_schema for x in spec.nodes.values() if not x.for_each}
     for n in spec.nodes.values():
         if n.type == "agent":
             reads_text = "payload.text" in (n.prompt or "")
@@ -644,7 +657,8 @@ def compile_pipeline(spec: PipelineSpec, registry: Registry, config: Config | No
         elif n.type == "chat":
             handler, kind, timeout = chat_handler(n, spec, registry, config), "step", None
         elif n.type == "action":
-            handler, kind, timeout = action_handler(n, registry, config, pipe), "step", n.timeout
+            handler = action_handler(n, registry, config, pipe, schemas)
+            kind, timeout = "step", n.timeout
         elif n.type == "router" and n.router_mode == "llm":
             labels = [e.when for e in spec.edges if e.src == n.id and e.when]
             handler = llm_router_handler(n, registry, labels, config, spec.defaults)

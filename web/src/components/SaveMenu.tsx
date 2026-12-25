@@ -1,5 +1,5 @@
-// Save a result: a small menu with Word, plain text, Markdown, and a spreadsheet file for each
-// table in it (lib/exports.ts decides what is offered; api/files.py writes the Word file).
+// Save a result: a small menu with Word, Excel when it has tables, plain text and Markdown
+// (lib/exports.ts decides what is offered; api/files.py writes the Word and Excel files).
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { saveBlob } from "../lib/download";
@@ -31,7 +31,7 @@ export function SaveMenu({ name, text, values }: { name: string; text: string; v
     close();
     setBusy(true);
     try {
-      const blob = c.kind === "docx" ? await api.docx(docxBlocks(text)) : new Blob([c.text], { type: `${c.type};charset=utf-8` });
+      const blob = c.kind === "docx" ? await api.docx(docxBlocks(text)) : c.kind === "xlsx" ? await api.xlsx(c.tables) : new Blob([c.text], { type: `${c.type};charset=utf-8` });
       await saveBlob(blob, c.filename);
     } catch (e) {
       toast(`Couldn't save the file: ${e instanceof ApiError ? e.message : String((e as Error).message)}`, "error");

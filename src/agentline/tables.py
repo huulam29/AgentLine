@@ -245,7 +245,7 @@ def convert(q: dict[str, Any], cell: str) -> tuple[Any, str | None]:
 
 
 def csv_text(rows: Sequence[Sequence[str]]) -> str:
-    """RFC 4180 with a byte order mark, like web/src/lib/table.ts `toCsv`: text a spreadsheet
+    """RFC 4180 with a byte order mark, text a spreadsheet
     would run as a formula gets a leading apostrophe."""
 
     def safe(v: str) -> str:

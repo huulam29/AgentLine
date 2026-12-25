@@ -14,6 +14,8 @@ All notable changes to agentline are listed here. The format follows
 - **Several runs in one spreadsheet.** In Runs, choose **Select**, tick the runs, then **Save as table**. Receipts of ten
   runs become one list.
 - **New email** in a result's **Save** menu opens your own mail app with the text filled in.
+- **Real Excel files.** Tables are saved as .xlsx, with numbers and dates you can add up and sort. Before, Excel put
+  every row into one cell in countries that use a decimal comma. The step **Save a file** writes .xlsx too.
 - Spreadsheet columns are in the order the step gives them, not in alphabetical order.
 - **Teach a step from your correction.** After you edit a draft and approve it, **Teach this step** suggests one rule
   from your edit. Read it, change it, and add it to the step's instructions, so the next run gets it right.
@@ -135,6 +137,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- An action that finished in the moment its step ran out of time is recorded, so it isn't done a second time. The same
+  goes for background AI jobs that finish while the engine stops: their result is kept and not paid for again.
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
 - When an AI provider says "too many requests", has trouble or can't be reached, the tries of a step are spaced over
   20 to 60 seconds or as long as the provider asks. They were used up within 3 seconds. Meanwhile the run says why and shows a neutral "Retrying", not a red cross. A list starts no new rows in that time.

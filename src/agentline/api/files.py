@@ -6,6 +6,7 @@ POST /files/text   the file's bytes, `X-File-Name` (percent-encoded) -> {name, t
 POST /files/picture  a PNG, JPEG, GIF or WebP picture -> the same plus `by`, the model that read it:
                    a real model call (agentline.vision), counted as an interactive job
 POST /files/docx   {blocks} (agentline.docxwrite) -> a Word file
+POST /files/xlsx   {sheets: [{title, rows}]} (agentline.xlsxwrite) -> an Excel file
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from agentline import docxwrite, textfiles, vision
+from agentline import docxwrite, textfiles, vision, xlsxwrite
 from agentline.errors import AgentlineError, ValidationError
 from agentline.runners.common import RunnerError
 
@@ -29,6 +30,15 @@ MAX_PICTURE = 5 * 1024 * 1024  # what the providers take; the page makes them sm
 
 class DocxBody(BaseModel):
     blocks: list[dict[str, Any]] = Field(max_length=MAX_BLOCKS)
+
+
+class Sheet(BaseModel):
+    title: str = ""
+    rows: list[list[str | int | float | bool | None]] = Field(max_length=100_000)
+
+
+class XlsxBody(BaseModel):
+    sheets: list[Sheet] = Field(min_length=1, max_length=100)
 
 
 async def _body(request: Request, limit: int) -> bytes:
@@ -94,6 +104,11 @@ def create_files_router(app: Any, files: Any, runner: Any = None) -> APIRouter:
         notes = ["Some of it couldn't be read."] if "[unreadable]" in text.lower() else []
         words = textfiles.word_count(text)
         return {"name": name, "text": text, "words": words, "notes": notes, "by": got["by"]}
+
+    @router.post("/files/xlsx")
+    def xlsx(body: XlsxBody) -> Response:
+        data = xlsxwrite.write_xlsx([(s.title, s.rows) for s in body.sheets])
+        return Response(data, media_type=xlsxwrite.MEDIA_TYPE)
 
     @router.post("/files/docx")
     def docx(body: DocxBody) -> Response:

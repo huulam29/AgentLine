@@ -233,8 +233,8 @@ of things, such as tasks with an owner and a date, show as a table.
 
 - **Copy** copies everything as plain text. Longer parts, such as an email, have their own
   **Copy**.
-- **Save** offers a Word document, plain text, Markdown, and each table as a file for Excel or
-  Google Sheets.
+- **Save** offers a Word document, plain text and Markdown, and an Excel file when the result has tables. It
+  opens in Numbers and Google Sheets too.
 
 - **Save > New email** opens your own mail app with the text filled in. Nothing is sent until you send it.
 - **Print or save as PDF** prints the result alone, on white. (In the Mac app, save a Word document
@@ -422,7 +422,7 @@ that list until you choose **Delete for good**.
   address per line to read several. Pages that need a sign-in, or that build their text with
   JavaScript, can't be read this way.
 - **Save a file** keeps a result on this computer. The name's ending picks the kind: `.md` or
-  `.txt` for a document, `.csv` for a table that opens in Excel or Numbers. With no folder, files go
+  `.txt` for a document, `.xlsx` for a table in Excel, Numbers or Google Sheets. With no folder, files go
   to the `files` folder in Agentline's data folder. A file that's already there is kept: the new one
   gets `-2` in its name, unless you choose otherwise.
 - **Send an email** sends from your own account. The first time, **Needs setup** asks for your
@@ -492,7 +492,7 @@ decide on each one yourself.
 - A list pauses by itself when five runs in a row fail, the month's budget is used up, or the
   pipeline needs setup. Its page says why.
 - **Try the failed again** repeats only the rows that failed.
-- **Save as a spreadsheet** gives a CSV file with your rows, what became of each, and the results.
+- **Save as an Excel file** gives a file with your rows, what became of each, and the results.
 
 In Runs, Today, Approvals and notifications a list is one entry, however many rows it has. To see its
 runs in Runs, search for them or use the filter.

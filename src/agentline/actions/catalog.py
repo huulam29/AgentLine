@@ -33,7 +33,7 @@ CATALOG: dict[str, dict[str, Any]] = {
         "params": [
             _p("content", "What to save", "long", required=True, takes="result", help="Usually everything an earlier step made."),
             _p("name", "File name", required=True, placeholder="Weekly update.md",
-               help="The ending picks the kind: .md or .txt for text, .csv for a table, .json, .html."),
+               help="The ending picks the kind: .md or .txt for text, .xlsx (Excel) or .csv for a table, .json, .html."),
             _p("folder", "Folder", plain=True, placeholder="~/Documents/Updates",
                help="Empty: Agentline's own files folder."),
             _p("if_exists", "If the file is already there", "choice",

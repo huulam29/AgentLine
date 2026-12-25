@@ -7,7 +7,7 @@ import time
 from collections.abc import Sequence
 from typing import Any
 
-from agentline import runtitles, tables
+from agentline import runtitles
 from agentline.errors import ValidationError
 from agentline.lists import _cell, column_words
 from agentline.words import shown_name
@@ -33,7 +33,7 @@ def _shared_table(results: Sequence[dict[str, Any]]) -> str | None:
 
 
 def spreadsheet(app: Any, ids: Sequence[str]) -> dict[str, Any]:
-    """`{name, csv, left_out}`: every row of the results' table when they all have the same one,
+    """`{name, rows, left_out}`: every row of the results' table when they all have the same one,
     else one row per run. `left_out`: how many runs have no finished result."""
     wanted = list(dict.fromkeys(ids))
     if not wanted:
@@ -74,6 +74,6 @@ def spreadsheet(app: Any, ids: Sequence[str]) -> dict[str, Any]:
     name = shown_name(app, next(iter(flows))) if len(flows) == 1 else "Results"
     return {
         "name": name,
-        "csv": tables.csv_text([head, *body]),
+        "rows": [head, *body],
         "left_out": len(wanted) - len(found),
     }

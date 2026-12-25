@@ -25,7 +25,7 @@ from email.utils import getaddresses
 from pathlib import Path
 from typing import Any
 
-from agentline import paths, plainvalue
+from agentline import paths, plainvalue, xlsxwrite
 from agentline.actions._util import require
 from agentline.context import StepContext
 from agentline.errors import PermanentError
@@ -36,8 +36,9 @@ from agentline.registry import ActionCall
 MAX_PAGES = 20
 MAX_CHARS = 60_000
 MAX_RECIPIENTS = 50
-FILE_TYPES = (".md", ".txt", ".csv", ".json", ".html")
-_DATA = (".csv", ".json")  # text that is JSON (an AI's, a command's) is read as data here
+FILE_TYPES = (".md", ".txt", ".csv", ".xlsx", ".json", ".html")
+_NO_APPEND = "nothing can be added to an Excel file; use a .csv, or save under a new name"
+_DATA = (".csv", ".xlsx", ".json")  # text that is JSON (an AI's, a command's) is read as data here
 _lock = threading.Lock()  # picking a free file name
 
 
@@ -105,6 +106,8 @@ def _content(text: Any, suffix: str) -> bytes:
     value = plainvalue.as_value(text) if isinstance(text, str) and suffix in _DATA else text
     if suffix == ".json":
         return (json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode()
+    if suffix == ".xlsx":
+        return xlsxwrite.write_xlsx(_sheets(value))
     if suffix == ".csv" and (rows := plainvalue.rows(value)):
         out = io.StringIO()
         names = list(dict.fromkeys(k for r in rows for k in r))
@@ -116,9 +119,34 @@ def _content(text: Any, suffix: str) -> bytes:
     return (plainvalue.to_text(value).rstrip("\n") + "\n").encode()
 
 
-def _cell(v: Any) -> Any:
+def _sheets(value: Any) -> list[tuple[str, list[list[Any]]]]:
+    """A sheet for each table in the value; without one, its fields or its lines."""
+
+    def sheet(title: str, records: list[dict[str, Any]]) -> tuple[str, list[list[Any]]]:
+        names = list(dict.fromkeys(k for r in records for k in r))
+        head = [plainvalue.label(str(n)) for n in names]
+        return title, [head, *([_plain(r.get(n)) for n in names] for r in records)]
+
+    if isinstance(value, list) and (rows := plainvalue.rows(value)):
+        return [sheet("", rows)]
+    if isinstance(value, dict):
+        tables = [
+            sheet(plainvalue.label(str(k)), rows)
+            for k, v in value.items()
+            if isinstance(v, list) and (rows := plainvalue.rows(v))
+        ]
+        return tables or [sheet("", [value])]
+    return [("", [["Text"], *([x] for x in plainvalue.to_text(value).splitlines())])]
+
+
+def _plain(v: Any) -> Any:
     if isinstance(v, (dict, list)):
-        v = ", ".join(map(str, v)) if isinstance(v, list) else json.dumps(v, ensure_ascii=False)
+        return ", ".join(map(str, v)) if isinstance(v, list) else json.dumps(v, ensure_ascii=False)
+    return v
+
+
+def _cell(v: Any) -> Any:
+    v = _plain(v)
     if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
         return "'" + v  # a spreadsheet would run it as a formula
     return v
@@ -154,8 +182,9 @@ def folder_for(value: Any) -> Path:
 @dataclass
 class FileSave:
     """Save a step's output as a file on this computer. `content`: the text, usually
-    `"{{step}}"` (a whole output becomes a readable document, a list of records a table in a .csv).
-    `name`: the file name; its ending picks the format (.md, .txt, .csv, .json, .html).
+    `"{{step}}"` (a whole output becomes a readable document, a list of records a table in
+    a .xlsx or .csv). `name`: the file name; its ending picks the format (.md, .txt, .xlsx, .csv,
+    .json, .html).
     `folder`: a full path, or a folder inside agentline's files folder (the default).
     `if_exists`: `new` (default: adds -2, -3, …), `replace` or `append`.
     Returns `{path, name, bytes}`."""
@@ -170,6 +199,10 @@ class FileSave:
             out.append(("folder", "the folder can't use a run's values; put them in the name"))
         if params.get("if_exists") not in (None, "new", "replace", "append"):
             out.append(("if_exists", "if_exists is new, replace or append"))
+        if params.get("if_exists") == "append" and str(params.get("name")).lower().endswith(
+            ".xlsx"
+        ):
+            out.append(("if_exists", _NO_APPEND))
         return out
 
     async def __call__(self, ctx: StepContext, call: ActionCall) -> dict[str, Any]:
@@ -178,6 +211,8 @@ class FileSave:
         folder = folder_for(p.get("folder"))
         data = _content(require(p, "content", self.name), Path(name).suffix)
         mode = p.get("if_exists") or "new"
+        if mode == "append" and name.endswith(".xlsx"):
+            raise PermanentError(_NO_APPEND)
 
         def done(path: Path) -> dict[str, Any]:
             return {"path": str(path), "name": path.name, "bytes": len(data)}

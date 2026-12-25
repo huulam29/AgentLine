@@ -10,7 +10,7 @@ POST /lists                    the same + {title?, at_once?, leave_out?, request
 GET  /lists                    newest first, with counts
 GET  /lists/{id}               one list with its rows and what waits for a person
 POST /lists/{id}/pause | resume | stop | retry
-GET  /lists/{id}/csv           rows, status and results as a spreadsheet
+GET  /lists/{id}/xlsx          rows, status and results as an Excel file (`/csv`: for scripts)
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, StringConstraints
 
-from agentline import lists, tables, textfiles
+from agentline import lists, tables, textfiles, xlsxwrite
 from agentline.api.files import _body
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -111,14 +111,19 @@ def create_lists_router(app: App) -> APIRouter:
         return _try(lists.view, app, list_id)  # type: ignore[no-any-return]
 
     @router.get("/lists/{list_id}/csv")
-    def spreadsheet(list_id: str) -> Response:
-        title, text = _try(lists.spreadsheet, app, list_id)
-        name = re.sub(r"[^\w -]+", " ", title).strip()[:80] or "list"
-        return Response(
-            text,
-            media_type="text/csv; charset=utf-8",
-            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}.csv"},
-        )
+    def csv(list_id: str) -> Response:
+        title, rows = _try(lists.spreadsheet, app, list_id)
+        return _file(title, "csv", tables.csv_text(rows), "text/csv; charset=utf-8")
+
+    @router.get("/lists/{list_id}/xlsx")
+    def xlsx(list_id: str) -> Response:
+        title, rows = _try(lists.spreadsheet, app, list_id)
+        return _file(title, "xlsx", xlsxwrite.write_xlsx([(title, rows)]), xlsxwrite.MEDIA_TYPE)
+
+    def _file(title: str, kind: str, data: str | bytes, media: str) -> Response:
+        name = quote(re.sub(r"[^\w -]+", " ", title).strip()[:80] or "list")
+        to = {"Content-Disposition": f"attachment; filename*=UTF-8''{name}.{kind}"}
+        return Response(data, media_type=media, headers=to)
 
     @router.post("/lists/{list_id}/{action}")
     def act(list_id: str, action: str, request: Request) -> dict[str, Any]:

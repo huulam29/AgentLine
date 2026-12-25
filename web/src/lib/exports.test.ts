@@ -18,11 +18,11 @@ it("plainText drops the marks and keeps the shape", () => {
   expect(plainText(MD)).toBe("Tasks\nAsk Ana\nabout x\n\n1. one\n2. two\n  - deep\n3. three\n\na | b\n1 | 2\n\nsaid");
 });
 
-it("saveChoices offers a spreadsheet for each table", () => {
+it("saveChoices offers one Excel file for all tables", () => {
   const rows = [{ task: "a", owner: "b" }];
   const c = saveChoices("Réunion #3", "x", [{ tasks: rows, more: { tasks: rows } }]);
-  expect(c.map((x) => x.filename)).toEqual(["Réunion-3.docx", "Réunion-3.txt", "Réunion-3.md", "Réunion-3-tasks.csv", "Réunion-3-tasks-2.csv"]);
-  expect(c[3].label).toBe("Tasks for Excel or Sheets");
+  expect(c.map((x) => x.filename)).toEqual(["Réunion-3.docx", "Réunion-3.xlsx", "Réunion-3.txt", "Réunion-3.md"]);
+  expect(c[1]).toMatchObject({ label: "Excel file, 2 tables", tables: [{ title: "Tasks", rows: [["Task", "Owner"], ["a", "b"]] }, { title: "Tasks" }] });
   expect(saveChoices("///", "x", ["y"]).map((x) => x.filename)).toEqual(["result.docx", "result.txt", "result.md"]);
 });
 

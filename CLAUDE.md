@@ -393,6 +393,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 132 (spec 037): several runs as one spreadsheet (`runtable.py`, Runs > Select > Save as table), New email in the Save menu
   (`mailto:`). Take a result's fields in the schema's order with `runtitles.shown_result`.
 - Phase 133 (spec 038): versions of a result (`tryagain.versions`, `/api/runs/{id}/versions`, `RunVersions.tsx`), worked out from the inputs.
+- Phase 134 (spec 039): tables are saved as .xlsx (`xlsxwrite.py`, `/api/files/xlsx`, `file.save` name `.xlsx`); same tables, same bytes.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
@@ -559,6 +560,8 @@ uv run python -m agentline.api.dev --pipelines examples --db /tmp/x.db --port 87
   Follow off, render a frozen snapshot and show "N new lines" instead of re-rendering; the
   top trim otherwise pushes the text the user is reading upward. Scrolling up turns Follow off
   (`components/Logs.tsx`, `lib/logs.ts newSince`).
+- A write that records something that already happened (an effect, a cost, a step's result, a job's end) goes through
+  `writes.written`, not `asyncio.to_thread`: a cancelled `to_thread` drops the write when no thread had started it.
 - Access logs: successful GET/HEAD requests are dropped (`logs.QuietAccessFilter` on
   `uvicorn.access`) because the app and the UI poll every few seconds; errors and writes stay.
   `AGENTLINE_ACCESS_LOG=all` brings them back for debugging. Keep it that way.

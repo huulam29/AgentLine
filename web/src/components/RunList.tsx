@@ -196,7 +196,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
     setBusy(true);
     try {
       const r = await api.runsTable(ids);
-      await saveBlob(new Blob([r.csv], { type: "text/csv;charset=utf-8" }), `${safeName(r.name, "results")}.csv`);
+      await saveBlob(await api.xlsx([{ title: r.name, rows: r.rows }]), `${safeName(r.name, "results")}.xlsx`);
       if (r.left_out) toast(r.left_out === 1 ? "One run has no finished result, so it isn't in the file." : `${r.left_out} runs have no finished result, so they aren't in the file.`);
       stopPicking();
     } catch (e) {
@@ -322,7 +322,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
               >
                 Compare
               </button>
-              <button type="button" disabled={!picked.size || busy} title="One spreadsheet file with the results of these runs" onClick={() => void saveTable([...picked])}>
+              <button type="button" disabled={!picked.size || busy} title="One Excel file with the results of these runs" onClick={() => void saveTable([...picked])}>
                 Save as table
               </button>
               <button

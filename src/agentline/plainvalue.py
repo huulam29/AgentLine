@@ -37,6 +37,20 @@ def _ordered(v: dict[str, Any]) -> list[tuple[str, Any]]:
     return sorted(v.items(), key=lambda kv: rank.get(kv[0].lower(), len(rank)))
 
 
+def in_order(value: Any, schema: Any) -> Any:
+    """The fields in the order a step's `output_schema` has them (the store sorts them)."""
+    if not isinstance(schema, dict):
+        return value
+    if isinstance(value, list):
+        return [in_order(v, schema.get("items")) for v in value]
+    if not isinstance(value, dict):
+        return value
+    props = schema.get("properties")
+    props = props if isinstance(props, dict) else {}
+    keys = [*(k for k in props if k in value), *(k for k in value if k not in props)]
+    return {k: in_order(value[k], props.get(k)) for k in keys}
+
+
 def to_text(v: Any, depth: int = 0) -> str:
     """Markdown."""
     if v is None:

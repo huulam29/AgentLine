@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import csv
-import io
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -63,7 +61,7 @@ class World:
     def table(self, *runs: str) -> tuple[list[list[str]], dict[str, Any]]:
         r = self.client.post("/api/runs/table", json={"runs": list(runs)})
         assert r.status_code == 200, r.text
-        return list(csv.reader(io.StringIO(r.json()["csv"].lstrip("\ufeff")))), r.json()
+        return r.json()["rows"], r.json()
 
 
 @pytest.fixture
@@ -88,7 +86,7 @@ def test_tables_of_the_same_kind_are_joined(w: World) -> None:
     assert [[r[0], *r[2:]] for r in rows[1:]] == [
         ["March", "A", "1.50", ""],
         ["March", "A", "2", ""],
-        ["May", "'=B()", "", ""],
+        ["May", "=B()", "", ""],
     ]
     assert (got["name"], got["left_out"]) == ("Receipts", 0)
 

@@ -464,7 +464,7 @@ export const api = {
   /** for good (spec 029) */
   deleteRuns: (runs: string[]) => call<{ deleted: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/delete", { runs }),
   /** One spreadsheet of several runs' results (agentline.runtable). */
-  runsTable: (runs: string[]) => call<{ name: string; csv: string; left_out: number }>("POST", "/runs/table", { runs }),
+  runsTable: (runs: string[]) => call<{ name: string; rows: string[][]; left_out: number }>("POST", "/runs/table", { runs }),
   archiveRuns: (runs: string[], archived: boolean) =>
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
@@ -757,7 +757,10 @@ export const api = {
   lists: () => call<{ lists: ListSummary[] }>("GET", "/lists"),
   list: (id: string) => call<ListPage>("GET", `/lists/${enc(id)}`),
   listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
-  listCsv: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/csv`)).blob(),
+  listExcel: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/xlsx`)).blob(),
+  /** An Excel file, one sheet per table (agentline.xlsxwrite). */
+  xlsx: async (sheets: { title: string; rows: string[][] }[]): Promise<Blob> =>
+    (await raw("POST", "/files/xlsx", JSON.stringify({ sheets }), { "Content-Type": "application/json" })).blob(),
   docx: async (blocks: DocxBlock[]): Promise<Blob> =>
     (await raw("POST", "/files/docx", JSON.stringify({ blocks }), { "Content-Type": "application/json" })).blob(),
   startInfo: (pipeline: string) =>

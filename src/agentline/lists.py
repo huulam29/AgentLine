@@ -573,8 +573,8 @@ def column_words(name: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
-    """(title, CSV): the rows as given, what became of each, and every field of its result."""
+def spreadsheet(app: Any, list_id: str) -> tuple[str, list[list[str]]]:
+    """(title, table): the rows as given, what became of each, and every field of its result."""
     results: dict[int, dict[str, Any]] = {}
     fields: dict[str, None] = {}
     with app.ledger.read() as tx:
@@ -602,4 +602,4 @@ def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
          *(_cell(results.get(r.idx, {}).get(f)) for f in fields)]
         for r in rows
     ]  # fmt: skip
-    return b.title, tables.csv_text([head, *body])
+    return b.title, [head, *body]

@@ -11,7 +11,7 @@ Routes (under `/api`):
 - `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
                               archive; 409 for archiving a run that hasn't ended
 - `POST /runs/archive`        `{runs: [ids], archived}` -> `{changed, skipped: [{id, reason}]}`
-- `POST /runs/table`          `{runs: [ids]}` -> `{name, csv, left_out}` (agentline.runtable)
+- `POST /runs/table`          `{runs: [ids]}` -> `{name, rows, left_out}` (agentline.runtable)
 - `POST /runs/delete`         `{runs: [ids]}` -> `{deleted, skipped: [{id, reason}]}`: for good
                               (agentline.runforget)
 - `GET /runs/{id}`            run (+ its list row's fields) + executions + lineage + effects +
@@ -393,7 +393,7 @@ def create_runs_router(
 
     @router.post("/runs/table")
     def runs_table(body: RunsBody) -> dict[str, Any]:
-        """One spreadsheet of these runs' results (agentline.runtable)."""
+        """One table of these runs' results (agentline.runtable)."""
         try:
             return runtable.spreadsheet(app, body.runs)
         except ValidationError as e:

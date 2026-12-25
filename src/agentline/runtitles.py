@@ -23,6 +23,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from agentline import plainvalue
 from agentline.errors import ValidationError
 from agentline.ledger.base import Execution, LedgerTx, Run, RunRow
 from agentline.states import TERMINAL_RUN
@@ -248,20 +249,7 @@ def shown_result(app: Any, tx: LedgerTx, run: Run, x: Execution) -> Any:
     schema = None
     with contextlib.suppress(Exception):  # the pipeline was removed
         schema = app.graph(run.flow, run).meta["spec"].nodes[x.node_id].output_schema
-    return _in_order(value, schema)
-
-
-def _in_order(value: Any, schema: Any) -> Any:
-    if not isinstance(schema, dict):
-        return value
-    if isinstance(value, list):
-        return [_in_order(v, schema.get("items")) for v in value]
-    if not isinstance(value, dict):
-        return value
-    props = schema.get("properties")
-    props = props if isinstance(props, dict) else {}
-    keys = [*(k for k in props if k in value), *(k for k in value if k not in props)]
-    return {k: _in_order(value[k], props.get(k)) for k in keys}
+    return plainvalue.in_order(value, schema)
 
 
 def _asked_order(app: Any, flow: str, payload: Any) -> Any:
