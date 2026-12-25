@@ -37,6 +37,8 @@ export interface RunStep {
   word: string;
   /** seconds from its start to its end; null while it works or before */
   took: number | null;
+  /** the run whose result it kept instead of working (Ask for changes, spec 035) */
+  keptFrom: string | null;
   /** when it started, while it works or waits (epoch seconds) */
   since: number | null;
   cost: number;
@@ -72,6 +74,7 @@ export function runSteps(detail: RunDetail): RunStep[] {
       type: s.type,
       status,
       word: !x && detail.run.terminal ? "Not reached" : statusWord(status, s.type),
+      keptFrom: typeof x?.detail?.kept_from === "string" ? x.detail.kept_from : null,
       took: started && x?.finished_at ? Math.max(0, x.finished_at - started) : null,
       since: started && !x?.finished_at && (status === "running" || status === "waiting") ? started : null,
       cost: run ? run.all.reduce((sum, e) => sum + (e.cost_usd || 0), 0) : 0,

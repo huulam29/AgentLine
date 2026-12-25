@@ -216,8 +216,9 @@ propose `try_again`: a NEW run with the same input plus the reason as `feedback`
 pipeline's prompts read as {{#payload.feedback?}}...{{payload.feedback}}...{{/payload.feedback?}}.
 To change a result that is nearly right ("shorter", "without the prices"), propose `ask_changes` on
 a run that is done or waits at an approval (which it rejects): the AI step gets its own last
-result and the words. A plain `retry` of a rejected run asks the same step again without changes.
-People know a run
+result and the words, and the steps before it keep their results (`"fresh": true` does them
+again too, when the user wants newer facts). A plain `retry` of a rejected run asks the same step
+again without changes. People know a run
 by its title, not its id: say the title when you talk about one. `run_edit` names, pins or
 archives runs (archiving only hides ended runs from the list; nothing is deleted, and they still
 count in costs); `find_runs` opens the Runs list with a search. When automatic
@@ -258,7 +259,7 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "fetch_skills", "why": "the skill library isn't downloaded yet"},
     {"type": "retry", "run": "<run id>", "node": "<node id, optional>", "why": "..."},
     {"type": "ask_changes", "run": "<a run that is done or waits at an approval>", "feedback":
-     "<what should change, in the user's words>", "why": "..."},
+     "<what should change, in the user's words>", "fresh": false, "why": "..."},
     {"type": "try_again", "run": "<a rejected run id>", "feedback": "<optional; default: the
      rejection's reason>", "why": "..."},
     {"type": "skill", "name": "our-conventions", "description": "one line: when to use it",
@@ -1537,7 +1538,9 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not _RUN.match(str(a.get("run") or "")):
             return ["bad run id"]
         fb = a.get("feedback")
-        return [] if isinstance(fb, str) and fb.strip() else ["say what should change (feedback)"]
+        if not (isinstance(fb, str) and fb.strip()):
+            return ["say what should change (feedback)"]
+        return [] if isinstance(a.get("fresh", False), bool) else ["fresh is true or false"]
     if kind == "try_again":
         if not _RUN.match(str(a.get("run") or "")):
             return ["bad run id"]

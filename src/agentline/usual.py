@@ -21,8 +21,15 @@ def usual(app: Any, flow: str) -> dict[str, Any] | None:
         rows = tx.search_runs(flow=flow, statuses=("done",), archived=None, limit=LOOK_AT)
         if len(rows) < FROM_RUNS:
             return None
-        execs = [tx.list_executions(r.id) for r in rows]
-        costs = [float(run.cost_usd or 0) for r in rows if (run := tx.get_run(r.id))]
+        execs, costs = [], []
+        for r in rows:
+            xs = tx.list_executions(r.id)
+            if any(x.detail.get("kept_from") for x in xs):
+                continue  # it did only a part of the work (tryagain.kept_steps)
+            execs.append(xs)
+            costs.append(float(run.cost_usd or 0) if (run := tx.get_run(r.id)) else 0.0)
+    if len(execs) < FROM_RUNS:
+        return None
     waits = _waiting_steps(app, flow)
     totals: list[float] = []
     steps: dict[str, list[float]] = {}
@@ -40,7 +47,7 @@ def usual(app: Any, flow: str) -> dict[str, Any] | None:
         for node, took in per_step.items():
             steps.setdefault(node, []).append(took)
     return {
-        "runs": len(rows),
+        "runs": len(execs),
         "seconds": round(statistics.median(totals), 1),
         "usd": round(statistics.median(costs), 6) if costs else 0.0,
         "steps": {

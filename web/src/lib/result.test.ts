@@ -79,6 +79,9 @@ describe("againSentence", () => {
   it("names what runs again, or says nothing", () => {
     expect(againSentence({ again: [] })).toBe("");
     expect(againSentence({ again: ["Send the email"] })).toBe("The whole pipeline runs again, with Send the email.");
+    expect(againSentence({ again: [], kept: ["Read the page"] })).toBe("Read the page keeps its result.");
+    expect(againSentence({ again: ["Send"], kept: ["A", "B"] })).toBe("A and B keep their results. Send runs again.");
+    expect(againSentence({ again: ["Send"], kept: ["A"] }, true)).toBe("The whole pipeline runs again, with Send.");
     expect(againSentence({ again: ["A", "B", "C"] })).toBe("The whole pipeline runs again, with A, B and C.");
   });
 });

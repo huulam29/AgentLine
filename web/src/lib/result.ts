@@ -4,7 +4,7 @@
 import type { Changes, Execution, LineageItem, RunDetail } from "../types";
 import { latestByNode } from "./runs";
 import { asTable, tableMarkdown } from "./table";
-import { fieldLabel, plainError } from "./words";
+import { fieldLabel, listWords, plainError } from "./words";
 
 export interface ResultSource {
   node: string;
@@ -286,12 +286,13 @@ export function canTryAgain(status: string): boolean {
   return status === "rejected";
 }
 
-/** What asking for changes repeats, said before it happens; "" when nothing does. */
-export function againSentence(c: Changes): string {
-  if (!c.again.length) return "";
-  const last = c.again[c.again.length - 1];
-  const names = c.again.length > 1 ? `${c.again.slice(0, -1).join(", ")} and ${last}` : last;
-  return `The whole pipeline runs again, with ${names}.`;
+/** What asking for changes repeats and what it keeps, said before it happens; "" when there is
+ * nothing to say. `fresh`: the person wants every step done again. */
+export function againSentence(c: Changes, fresh = false): string {
+  const kept = fresh ? [] : (c.kept ?? []);
+  const keeps = kept.length ? `${listWords(kept)} ${kept.length > 1 ? "keep their results" : "keeps its result"}.` : "";
+  const acts = c.again.length ? `${kept.length ? "" : "The whole pipeline runs again, with "}${listWords(c.again)}${kept.length ? ` ${c.again.length > 1 ? "run" : "runs"} again` : ""}.` : "";
+  return [keeps, acts].filter(Boolean).join(" ");
 }
 
 /** The message when Try again is refused: the setup message for a 409 from preflight, else the

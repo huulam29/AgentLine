@@ -453,7 +453,7 @@ export function GateDecision({
           {busy === "approve" ? "Approving…" : edits ? "Approve with my edits" : "Approve"}
         </button>
       </div>
-      {changes && changes.again.length > 0 && <p className="small muted">If you ask for changes: {againSentence(changes)}</p>}
+      {changes && againSentence(changes) && <p className="small muted">If you ask for changes: {againSentence(changes)}</p>}
       {error && (
         <p className="issue" role="alert">
           {error}

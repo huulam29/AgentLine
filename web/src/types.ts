@@ -499,7 +499,10 @@ export interface NextCommand {
 
 /** Ask for changes is possible (agentline.tryagain.offer): `again` names the steps that act and run again. */
 export interface Changes {
+  /** steps that save or send, and run again */
   again: string[];
+  /** earlier steps that keep their result (spec 035) */
+  kept?: string[];
 }
 
 export interface RunDetail {

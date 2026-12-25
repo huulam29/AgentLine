@@ -257,7 +257,7 @@ function ApprovalCard({
           {problem}
         </p>
       )}
-      {a.changes && a.changes.again.length > 0 && <p className="small muted">If you ask for changes: {againSentence(a.changes)}</p>}
+      {a.changes && againSentence(a.changes) && <p className="small muted">If you ask for changes: {againSentence(a.changes)}</p>}
       <p className="small muted approval-meta">
         At step {a.node_id} ·{" "}
         <a href={`#/runs/${a.run_id}`}>Open the run</a>

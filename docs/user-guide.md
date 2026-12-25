@@ -191,7 +191,9 @@ result as you asked. If your pipeline asks for approval, it asks you again. On a
 same button is under the result.
 
 - The earlier run stays as it is, and **Compare** shows the two side by side.
-- The whole pipeline runs again. When it has steps that save or send, the page says which.
+- Steps before the one that wrote the result keep what they had, so changes come faster and cost less. For newer facts,
+  tick **Do the earlier steps again too**.
+- Steps that save or send run again, and approvals ask again. The page says which steps do.
 - You can ask as often as you like; the AI also sees what you said before.
 - It works with every pipeline that has an AI step. It isn't offered on the runs of a list.
 
@@ -199,7 +201,8 @@ same button is under the result.
 
 Reject is a normal answer, not a failure: the run stops there and shows **Rejected**, with who
 rejected it and your comment. It doesn't open a Problem or start any AI work. If you change your
-mind, **Try again with this feedback** on the rejected run does the same as Ask for changes.
+mind, **Try again with this feedback** on the rejected run starts a new one with your words, from
+the first step.
 
 You can decide where an instruction puts your words by naming them in an optional block, which a
 first run leaves out:

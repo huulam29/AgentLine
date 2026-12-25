@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -103,8 +103,10 @@ class Scheduler:
         payload: Any,
         dedupe_key: str | None = None,
         budget_usd: float | None = None,
+        reuse: Mapping[str, Execution] | None = None,
     ) -> tuple[str, bool]:
-        """Create a run, or return the existing one with the same dedupe_key."""
+        """Create a run, or return the existing one with the same dedupe_key. `reuse`: steps of an
+        earlier run (`tryagain.kept_steps`) whose results this run keeps instead of working."""
         if dedupe_key is not None and (existing := tx.get_run_by_dedupe(dedupe_key)):
             return existing.id, False
         graph = self.graphs(flow)
@@ -135,7 +137,31 @@ class Scheduler:
                     created_at=now,
                 ),
             )
+        if reuse:
+            self._keep(tx, run.id, reuse)
         return run.id, True
+
+    def _keep(self, tx: LedgerTx, run_id: str, reuse: Mapping[str, Execution]) -> None:
+        """Complete each ready step in `reuse` with its earlier result, as if a worker had just
+        done it, until none is ready. Part of the transaction that creates the run."""
+        tried: set[str] = set()
+        while ready := [
+            x
+            for x in tx.list_executions(run_id)
+            if x.status == E.READY and x.node_id in reuse and x.id not in tried
+        ]:
+            for ex in ready:
+                tried.add(ex.id)
+                was = reuse[ex.node_id]
+                source = tx.get_execution(was.id)  # deleted or edited since it was looked up?
+                if source is None or source.status != E.DONE or not source.result_ref:
+                    continue
+                if source.result_ref != was.result_ref:
+                    continue
+                result = self.artifacts.load(tx, source.result_ref)
+                now = self.clock()
+                self._transition(tx, ex, E.RUNNING, Fence(E.READY), started_at=now)
+                self.complete(tx, ex, result, Fence(E.RUNNING), {"kept_from": source.run_id})
 
     # -- worker results -------------------------------------------------------------------
     def complete(

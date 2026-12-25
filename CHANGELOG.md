@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Ask for changes is faster and costs less**: the steps before the one that wrote the result keep what they had. Tick
+  "Do the earlier steps again too" for newer facts.
 - **Pictures**: drop or paste a photo or screenshot on a text box of Start a run, and the AI writes its text into the
   box for you to check.
 - **About you and your work** (Settings > General): write once who you are and how you like things written, and every

@@ -903,10 +903,12 @@ def _payload(app: Any, flow: str, payload: Any) -> Any:
     return payload if spec is None else complete_payload(spec, payload)
 
 
-def submit_sync(app: Any, flow: str, payload: Any, dedupe_key: str | None = None) -> Any:
+def submit_sync(
+    app: Any, flow: str, payload: Any, dedupe_key: str | None = None, *, reuse: Any = None
+) -> Any:
     """An interactive start (API, CLI): raises SetupNeeded instead of creating the run."""
     require_ready(app, flow)
-    return app.submit_sync(flow, _payload(app, flow, payload), dedupe_key)
+    return app.submit_sync(flow, _payload(app, flow, payload), dedupe_key, reuse=reuse)
 
 
 async def submit(app: Any, flow: str, payload: Any, dedupe_key: str | None = None) -> Any:

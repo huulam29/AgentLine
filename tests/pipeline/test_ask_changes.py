@@ -96,7 +96,7 @@ def w(tmp_path: Path) -> Iterator[World]:
 def test_a_finished_run_is_changed_not_redone(w: World) -> None:
     w.load(spec())
     first = w.run()
-    assert w.client.get(f"/api/runs/{first}").json()["changes"] == {"again": []}
+    assert w.client.get(f"/api/runs/{first}").json()["changes"] == {"again": [], "kept": []}
     r = w.ask(first, "  Shorter, please ")
     assert r.status_code == 200, r.text
     new = r.json()["run_id"]
@@ -115,7 +115,7 @@ def test_a_finished_run_is_changed_not_redone(w: World) -> None:
 def test_at_an_approval_it_rejects_with_the_words(w: World) -> None:
     w.load(spec(gate=GATE))
     first = w.run()
-    assert w.client.get("/api/approvals").json()[0]["changes"] == {"again": []}
+    assert w.client.get("/api/approvals").json()[0]["changes"] == {"again": [], "kept": []}
     new = w.ask(first).json()["run_id"]
     old = w.app.get_run(first)
     assert old is not None and old.status == "rejected" and "Shorter" in str(old.error)
@@ -187,7 +187,10 @@ def _changed(w: World) -> str:
 def test_what_runs_again_is_said(w: World) -> None:
     w.load(spec(tail=NOTE))
     first = w.run()
-    assert w.client.get(f"/api/runs/{first}").json()["changes"] == {"again": ["Ablegen"]}
+    assert w.client.get(f"/api/runs/{first}").json()["changes"] == {
+        "again": ["Ablegen"],
+        "kept": [],
+    }
 
 
 def test_not_offered(w: World) -> None:

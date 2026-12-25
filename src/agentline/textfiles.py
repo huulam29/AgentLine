@@ -105,9 +105,14 @@ def read_file(name: str, data: bytes) -> FileText:
     kind = kind_of(name, data)
     if kind in _NOT_YET:
         raise FileProblem(_NOT_YET[kind])
-    if kind in _PICTURES or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")):
+    if picture_type(data) is not None:  # the page sends these to vision.read_picture instead
         raise FileProblem(
-            "This kind of picture can't be read here. Save it as PNG or JPEG and add that one."
+            "Pictures are read by an AI only when you add them to a text box in Start a run,"
+            " where you can check the text."
+        )
+    if kind in _PICTURES:
+        raise FileProblem(
+            "Pictures of this kind can't be read here. Save it as PNG or JPEG and add that one."
         )
     notes: list[str] = []
     if kind == "docx":

@@ -25,7 +25,7 @@ export type KeyAction = { type: "key"; name: string } & Why;
 export type FetchSkillsAction = { type: "fetch_skills" } & Why;
 export type SkillAction = { type: "skill"; name: string; description?: string; body: string } & Why;
 export type RetryAction = { type: "retry"; run: string; node?: string } & Why;
-export type AskChangesAction = { type: "ask_changes"; run: string; feedback: string } & Why;
+export type AskChangesAction = { type: "ask_changes"; run: string; feedback: string; fresh?: boolean } & Why;
 export type TryAgainAction = { type: "try_again"; run: string; feedback?: string } & Why;
 export type PipelineAction = {
   type: "pipeline";
@@ -406,7 +406,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "run_delete":
       return [...a.runs.map((id) => `run ${id}`), "input, results, notes and messages are removed; this can't be undone"];
     case "ask_changes":
-      return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes"];
+      return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes", a.fresh ? "every step is done again" : "earlier steps keep their results where they can"];
     case "gate":
       return [
         ...(a.comment ? [`comment: ${a.comment}`] : []),
@@ -630,7 +630,7 @@ export interface ApplyDeps {
   openNewList(pipeline: string): void;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
-  askChanges(id: string, feedback: string): Promise<{ run_id: string }>;
+  askChanges(id: string, feedback: string, node?: string, fresh?: boolean): Promise<{ run_id: string }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
   editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
   deleteRuns(ids: string[]): Promise<{ deleted: string[]; skipped: { id: string; reason: string }[] }>;
@@ -924,7 +924,7 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       return { run: a.run, result: `Retried ${r.retried} step${r.retried === 1 ? "" : "s"}` };
     }
     case "ask_changes": {
-      const r = await deps.askChanges(a.run, a.feedback);
+      const r = await (a.fresh ? deps.askChanges(a.run, a.feedback, undefined, true) : deps.askChanges(a.run, a.feedback));
       return { run: r.run_id, result: "A new run is making the changes" };
     }
     case "try_again": {

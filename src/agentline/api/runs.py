@@ -25,7 +25,7 @@ Routes (under `/api`):
                               usual}`; `usual`: what its last runs took, or null
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
                               issues, setup}}` when this computer isn't set up for it (preflight)
-- `POST /runs/{id}/changes`    `{feedback, node?}`: ask for changes on a run that waits at an
+- `POST /runs/{id}/changes`    `{feedback, node?, fresh?}`: ask for changes on a run at an
                               approval (rejects it) or is done; a NEW run (agentline.tryagain)
 - `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
                               plus `feedback` (agentline.tryagain); 409 like `POST /runs`
@@ -257,6 +257,7 @@ class TryAgainBody(BaseModel):
 class ChangesBody(BaseModel):
     feedback: str
     node: str | None = None  # which approval, when several wait
+    fresh: bool = False  # do every step again (else the steps before keep their results)
 
 
 class StartBody(BaseModel):
@@ -441,7 +442,7 @@ def create_runs_router(
             "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
             # what this pipeline usually takes, while the run can still use it (agentline.usual)
             "usual": usuals.of(run.flow) if run.status not in TERMINAL_RUN else None,
-            "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
+            "changes": changes,  # Ask for changes: {again, kept} or None (agentline.tryagain)
         }
 
     @router.get("/runs/{run_id}/journal")
@@ -497,7 +498,12 @@ def create_runs_router(
         try:
             return asyncio.run(
                 tryagain.ask(
-                    app, run_id, body.feedback, actor=actor_of(request), node=body.node or None
+                    app,
+                    run_id,
+                    body.feedback,
+                    actor=actor_of(request),
+                    node=body.node or None,
+                    fresh=body.fresh,
                 )
             )
         except preflight.SetupNeeded as e:

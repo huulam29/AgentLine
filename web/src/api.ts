@@ -479,8 +479,8 @@ export const api = {
   retryRun: (id: string, node?: string) =>
     call<{ retried: number }>("POST", `/runs/${encodeURIComponent(id)}/retry`, { node }),
   /** ask for changes: rejects a waiting approval, then starts the new run (agentline.tryagain) */
-  askChanges: (id: string, feedback: string, node?: string) =>
-    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>("POST", `/runs/${encodeURIComponent(id)}/changes`, { feedback, node }),
+  askChanges: (id: string, feedback: string, node?: string, fresh = false) =>
+    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>("POST", `/runs/${encodeURIComponent(id)}/changes`, { feedback, node, fresh }),
   /** a rejected run as a NEW run with the same input plus `feedback` (agentline.tryagain) */
   tryAgain: (id: string, feedback?: string) =>
     call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>(

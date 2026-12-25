@@ -8,9 +8,9 @@ import { runsChanged, toast } from "../lib/live";
 import type { Changes } from "../types";
 
 /** Sends the words and opens the new run. The message to show when it is refused, else null. */
-export async function askForChanges(runId: string, words: string, node?: string): Promise<string | null> {
+export async function askForChanges(runId: string, words: string, node?: string, fresh = false): Promise<string | null> {
   try {
-    const r = await api.askChanges(runId, words.trim(), node);
+    const r = await api.askChanges(runId, words.trim(), node, fresh);
     toast("A new run is making your changes. The earlier one stays as it is.");
     runsChanged();
     window.location.hash = `/runs/${r.run_id}`;
@@ -24,6 +24,7 @@ export function AskChanges({ runId, changes }: { runId: string; changes: Changes
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [keep, setKeep] = useState(false);
+  const [fresh, setFresh] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = useId();
@@ -48,7 +49,7 @@ export function AskChanges({ runId, changes }: { runId: string; changes: Changes
       setBusy(false);
       return;
     }
-    setError(await askForChanges(runId, text));
+    setError(await askForChanges(runId, text, undefined, fresh));
     setBusy(false);
   };
   return (
@@ -76,8 +77,13 @@ export function AskChanges({ runId, changes }: { runId: string; changes: Changes
         }}
       />
       <p className="help" id={`${id}-help`}>
-        The AI changes this result in a new run. This one stays as it is. {againSentence(changes)}
+        The AI changes this result in a new run. This one stays as it is. {againSentence(changes, fresh)}
       </p>
+      {!!changes.kept?.length && (
+        <label className="ask-keep">
+          <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} /> Do the earlier steps again too, for newer facts
+        </label>
+      )}
       <label className="ask-keep">
         <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Remember this for every pipeline
       </label>
