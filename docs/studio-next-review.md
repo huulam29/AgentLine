@@ -1,6 +1,6 @@
 # Review notes: `feature/studio-next`
 
-Built on 2026-12-23 under the owner's blanket permission, local only: nothing pushed or published.
+Built on 2026-12-23 under the owner's blanket permission; published for review as pull request 14.
 Aim: someone with no coding background gets from an idea to a checked result in the web app.
 
 ## Try it (throwaway data, stand-in AI, no keys)
