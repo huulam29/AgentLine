@@ -35,6 +35,7 @@ import type {
   RunDetail,
   RunPage,
   RunRow,
+  RunVersion,
   RunMessage,
   StartInfo,
   Settings,
@@ -468,6 +469,8 @@ export const api = {
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
   /** The run worth comparing this one with: what it was tried again from, else the one before. */
+  /** The runs made from each other by asking for changes (agentline.tryagain.versions); [] for a single one. */
+  runVersions: (id: string) => call<{ versions: RunVersion[] }>("GET", `/runs/${encodeURIComponent(id)}/versions`),
   compareWith: (id: string) =>
     call<{ suggested: (RunRow & { why: "tried-again" | "previous" }) | null }>("GET", `/runs/${encodeURIComponent(id)}/compare-with`),
   journal: (id: string, node?: string) =>

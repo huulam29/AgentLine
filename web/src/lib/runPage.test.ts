@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Execution, Model, RunDetail } from "../types";
-import { clock, isSecondTry, progress, runLead, runProblem, runSteps, stepsAs, stepsWord } from "./runPage";
+import { clock, progress, runLead, runProblem, runSteps, stepsAs, stepsWord } from "./runPage";
 
 const model = (types: Record<string, string>, extra: Partial<Model> = {}): Model => {
   const ids = Object.keys(types);
@@ -113,9 +113,5 @@ describe("runProblem", () => {
 describe("small words", () => {
   it("ticks without changing width", () => {
     expect([clock(5.9), clock(65), clock(3725), clock(-3)]).toEqual(["5 s", "1 min 05 s", "1 h 02 min", "0 s"]);
-  });
-  it("knows a second try by its feedback", () => {
-    expect(isSecondTry(detail("done", [], null, { payload: { text: "t", feedback: "shorter" } }))).toBe(true);
-    expect(isSecondTry(detail("done", [], null, { payload: "text" }))).toBe(false);
   });
 });

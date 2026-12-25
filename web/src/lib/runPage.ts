@@ -202,12 +202,6 @@ export function runProblem(detail: RunDetail): Problem | null {
   };
 }
 
-/** The input was given again with feedback (Try again): there is an earlier try to compare with. */
-export function isSecondTry(detail: RunDetail): boolean {
-  const p = detail.run.payload as { feedback?: unknown } | null;
-  return !!p && typeof p === "object" && typeof p.feedback === "string" && p.feedback.trim() !== "";
-}
-
 /** "1 min 05 s": a time that ticks, so its width stays put. */
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));

@@ -59,6 +59,7 @@ rest as it is. Answer with the whole new result, in the form asked for above.
 """
 # a step whose text names these, or takes the whole input, reads what the person said
 _READS_WORDS = re.compile(r"payload\.(feedback|last_result)\b|\{\{\s*payload\s*\}\}")
+VERSIONS_BACK = 100  # a pipeline's runs searched for versions of one result
 LOOK_BACK = 50  # runs searched for the one a run was tried again from
 
 
@@ -369,3 +370,59 @@ def compare_with(app: Any, run_id: str) -> dict[str, Any] | None:
                     hit, why = row, "tried-again"
                     break
         return {**runtitles.row_dict(app, tx, hit), "why": why}
+
+
+def versions(app: Any, run_id: str) -> list[dict[str, Any]]:
+    """The runs that lead to this one by asking for changes or trying again, and those that came
+    from them, oldest first: run list rows plus `version` (1, 2, ...), `asked` (the words) and
+    `of` (the version it changed). Empty when there is only this one."""
+    from agentline import runtitles
+
+    with app.ledger.read() as tx:
+        me = tx.get_run(run_id)
+        if me is None:
+            raise ValidationError(f"no run {run_id}")
+        rows = tx.search_runs(flow=me.flow, archived=None, limit=VERSIONS_BACK)
+        if all(r.id != run_id for r in rows):  # an old run: what came before it
+            before = (me.created_at, me.id)
+            older = tx.search_runs(flow=me.flow, archived=None, before=before, limit=VERSIONS_BACK)
+            rows = [r for r in [tx.run_row(run_id)] if r is not None] + older
+        rows = rows[::-1]
+        payloads: dict[str, Any] = {}
+        parent: dict[str, str] = {}
+        for i, row in enumerate(rows):
+            run = tx.get_run(row.id)
+            mine = payloads[row.id] = run.payload if run is not None else None
+            if not isinstance(mine, dict) or not mine.get(FEEDBACK_FIELD):
+                continue
+            for earlier in reversed(rows[:i]):
+                if _is_try_of(mine, payloads[earlier.id]):
+                    parent[row.id] = earlier.id
+                    break
+
+        def first(rid: str) -> str:
+            while rid in parent:
+                rid = parent[rid]
+            return rid
+
+        family = [r for r in rows if first(r.id) == first(run_id)]
+        if len(family) < 2:
+            return []
+        number = {r.id: n for n, r in enumerate(family, 1)}
+        out = []
+        for r in family:
+            said = ""
+            if came_from := parent.get(r.id):
+                before_words = str(payloads[came_from].get(FEEDBACK_FIELD) or "").strip()
+                said = str(payloads[r.id][FEEDBACK_FIELD])
+                if before_words:
+                    said = said.removeprefix(f"{before_words}\n\nThen: ")
+            out.append(
+                {
+                    **runtitles.row_dict(app, tx, r),
+                    "version": number[r.id],
+                    "of": number.get(came_from or ""),
+                    "asked": runtitles.shorten(" ".join(app.redactor.redact(said).split()), 200),
+                }
+            )
+        return out

@@ -267,8 +267,9 @@ Nothing starts until you choose **Start**.
 
 ## 7. Compare two runs
 
-To see whether a second try is any better, choose **Compare with the earlier try** on its page. For
-any two runs, open the **...** menu of a run and choose **Compare with...**, or choose **Select** in
+After **Ask for changes** or **Try again**, the top of the page lists the versions: **Version 1**,
+**Version 2**, with what you asked for. Choose one to go back to it, or **Compare with version 1** to see
+whether the new one is any better. For any two runs, open the **...** menu of a run and choose **Compare with...**, or choose **Select** in
 the Runs list, tick two runs and choose **Compare**.
 
 To put several results into one spreadsheet, choose **Select** in the Runs list, tick the runs, then **Save as

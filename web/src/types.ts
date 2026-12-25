@@ -411,6 +411,15 @@ export interface Run {
   limit_wait?: boolean;
 }
 
+/** One of the runs made from each other by asking for changes. */
+export interface RunVersion extends RunRow {
+  version: number;
+  /** the version it changed */
+  of: number | null;
+  /** what was asked for */
+  asked: string;
+}
+
 /** One line of the run list (GET /runs/search, /runs/latest): a run without its input. */
 export interface RunRow {
   id: string;

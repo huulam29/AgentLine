@@ -30,6 +30,8 @@ Routes (under `/api`):
                               approval (rejects it) or is done; a NEW run (agentline.tryagain)
 - `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
                               plus `feedback` (agentline.tryagain); 409 like `POST /runs`
+- `GET /runs/{id}/versions`   `{versions}`: the runs made from each other by Ask for changes or
+                              Try again, oldest first (agentline.tryagain.versions)
 - `GET /runs/{id}/compare-with`  `{suggested}`: the run to compare it with, a list row plus
                               `why` (`tried-again` | `previous`), or null
 - `GET /runs/{id}/messages?after=`  the conversation with the chat start node + `thinking`
@@ -521,6 +523,13 @@ def create_runs_router(
             raise HTTPException(403, str(e)) from None
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+
+    @router.get("/runs/{run_id}/versions")
+    def versions(run_id: str) -> dict[str, Any]:
+        try:
+            return {"versions": tryagain.versions(app, run_id)}
+        except ValidationError as e:
+            raise HTTPException(404, str(e)) from None
 
     @router.get("/runs/{run_id}/compare-with")
     def compare_with(run_id: str) -> dict[str, Any]:
