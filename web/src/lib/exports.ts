@@ -1,0 +1,122 @@
+// A result as something to take along: plain text (Copy, .txt), blocks for a Word file
+// (docxwrite.py) and the choices of the Save menu. Pure functions over Markdown text.
+
+import { inlineText, listTree, parseMarkdown, type Inline, type ListTree } from "./markdown";
+import { tablesIn, toCsv, type NamedTable } from "./table";
+
+export interface Run {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  code?: boolean;
+}
+
+export type DocxBlock =
+  | { t: "h"; level: number; runs: Run[] }
+  | { t: "p"; runs: Run[]; quote?: boolean }
+  | { t: "li"; ordered: boolean; depth: number; list: number; start: number; runs: Run[] }
+  | { t: "table"; rows: Run[][][] }
+  | { t: "code"; text: string };
+
+function runs(c: Inline[], style: Omit<Run, "text"> = {}): Run[] {
+  return c.flatMap((x): Run[] => {
+    switch (x.t) {
+      case "text":
+        return [{ text: x.v, ...style }];
+      case "br":
+        return [{ text: "\n", ...style }];
+      case "code":
+        return [{ text: x.v, ...style, code: true }];
+      case "strong":
+        return runs(x.c, { ...style, bold: true });
+      case "em":
+        return runs(x.c, { ...style, italic: true });
+      case "link":
+        return [{ text: inlineText([x]), ...style }];
+    }
+  });
+}
+
+export function docxBlocks(md: string): DocxBlock[] {
+  const out: DocxBlock[] = [];
+  let count = 0; // one number per list, so each numbered list starts on its own
+  const list = (t: ListTree, depth: number) => {
+    const id = ++count;
+    for (const it of t.items) {
+      out.push({ t: "li", ordered: t.ordered, depth, list: id, start: t.start, runs: runs(it.c) });
+      it.lists.forEach((l) => list(l, depth + 1));
+    }
+  };
+  for (const b of parseMarkdown(md)) {
+    if (b.t === "h") out.push({ t: "h", level: Math.min(3, b.level), runs: runs(b.c) });
+    else if (b.t === "p") out.push({ t: "p", runs: runs(b.c) });
+    else if (b.t === "quote") out.push({ t: "p", runs: runs(b.c), quote: true });
+    else if (b.t === "code") out.push({ t: "code", text: b.v });
+    else if (b.t === "table") out.push({ t: "table", rows: [b.head, ...b.rows].map((r) => r.map((c) => runs(c))) });
+    else if (b.t === "list") list(listTree(b), 0);
+  }
+  return out;
+}
+
+/** Markdown without its marks, for pasting into an email or a letter. */
+export function plainText(md: string): string {
+  const list = (t: ListTree, pad: string): string =>
+    t.items
+      .map((it, i) => {
+        const mark = t.ordered ? `${t.start + i}. ` : "- ";
+        const body = inlineText(it.c).replace(/\n/g, `\n${pad}${" ".repeat(mark.length)}`);
+        return [`${pad}${mark}${body}`, ...it.lists.map((l) => list(l, `${pad}  `))].join("\n");
+      })
+      .join("\n");
+  let out = "";
+  let last = "";
+  for (const b of parseMarkdown(md)) {
+    const text =
+      b.t === "list"
+        ? list(listTree(b), "")
+        : b.t === "table"
+          ? [b.head, ...b.rows].map((r) => r.map((c) => inlineText(c).replace(/\n/g, "; ")).join(" | ")).join("\n")
+          : b.t === "code"
+            ? b.v
+            : b.t === "hr"
+              ? "---"
+              : inlineText(b.c);
+    out += `${out ? (last === "h" ? "\n" : "\n\n") : ""}${text}`;
+    last = b.t;
+  }
+  return out;
+}
+
+export type SaveChoice =
+  | { kind: "docx"; label: string; filename: string }
+  | { kind: "text"; label: string; filename: string; type: string; text: string };
+
+const safeName = (s: string, or: string) =>
+  s
+    .replace(/[^\p{L}\p{N}_.-]+/gu, "-")
+    .replace(/^[-.]+|[-.]+$/g, "")
+    .slice(0, 80) || or;
+
+/** What Save offers for a result: Word first, then plain text and Markdown, then each table. */
+export function saveChoices(name: string, md: string, values: unknown[]): SaveChoice[] {
+  const base = safeName(name, "result");
+  const tables: NamedTable[] = values.flatMap((v) => tablesIn(v));
+  const seen = new Map<string, number>();
+  return [
+    { kind: "docx", label: "Word document", filename: `${base}.docx` },
+    { kind: "text", label: "Plain text", filename: `${base}.txt`, type: "text/plain", text: plainText(md) },
+    { kind: "text", label: "Markdown", filename: `${base}.md`, type: "text/markdown", text: md },
+    ...tables.map((t): SaveChoice => {
+      const n = (seen.get(t.title) ?? 0) + 1;
+      seen.set(t.title, n);
+      const title = n > 1 ? `${t.title} ${n}` : t.title;
+      return {
+        kind: "text",
+        label: `${title} for Excel or Sheets`,
+        filename: `${base}-${safeName(title.toLowerCase(), "table")}.csv`,
+        type: "text/csv",
+        text: toCsv(t.rows),
+      };
+    }),
+  ];
+}

@@ -16,6 +16,7 @@ export interface CommandDeps {
   refresh: () => void;
   restartEngine: () => void;
   toggleChat: () => void;
+  showShortcuts: () => void;
   /** e.g. "⌘J" or "Ctrl+J" */
   chatKey: string;
 }
@@ -31,19 +32,27 @@ export function buildCommands(d: CommandDeps): Command[] {
   });
   return [
     { id: "start-run", title: "Start Run…", section: "Run", shortcut: "n", keywords: ["new", "run"], run: () => d.go("/runs/new") },
+    page("today", "Today", "/today", "g t", ["home"]),
     page("pipelines", "Pipelines", "/pipelines", "g p", ["editor"]),
     page("runs", "Runs", "/runs", "g r"),
     page("approvals", "Approvals", "/approvals", "g a", ["gates", "approve"]),
     page("problems", "Problems", "/problems", "g x", ["issues"]),
     page("new-pipeline", "New Pipeline…", "/pipelines?new", undefined, ["template", "create"]),
+    page("scheduled", "Scheduled", "/scheduled", undefined, ["upcoming", "next"]),
+    page("lists", "Lists", "/lists", undefined, ["batch", "spreadsheet", "bulk"]),
+    { id: "run-list", title: "Run a List…", section: "Run", keywords: ["batch", "bulk", "spreadsheet", "csv", "excel", "rows"], run: () => d.go("/lists/new") },
+    { id: "schedule", title: "Run on a Schedule…", section: "Run", keywords: ["daily", "weekly", "repeat", "timer", "cron"], run: () => d.go("/scheduled?new") },
+    { id: "folder", title: "Start on New Files…", section: "Run", keywords: ["folder", "watch", "inbox", "drop", "automatic"], run: () => d.go("/scheduled?folder") },
     page("lessons", "Lessons", "/lessons", undefined, ["reviews"]),
     page("insights", "Insights", "/insights", undefined, ["trends", "metrics"]),
     page("costs", "Costs", "/costs", undefined, ["budget", "spend"]),
     page("app-reports", "App reports", "/app-reports", undefined, ["crash", "export"]),
     page("logs", "Show Logs", "/logs", "g l", ["log"]),
     page("settings", "Settings", "/settings", "g s", ["preferences"]),
+    page("help", "Help", "/help", "g h", ["guide", "how"]),
     { id: "refresh", title: "Refresh", section: "View", keywords: ["reload"], run: d.refresh },
     { id: "toggle-chat", title: "Toggle Chat", section: "View", shortcut: d.chatKey, keywords: ["assistant"], run: d.toggleChat },
+    { id: "shortcuts", title: "Keyboard Shortcuts", section: "View", shortcut: "?", keywords: ["keys", "help"], run: d.showShortcuts },
     { id: "restart-engine", title: "Restart Engine", section: "Engine", keywords: ["reboot"], run: d.restartEngine },
   ];
 }

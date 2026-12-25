@@ -27,6 +27,7 @@ import contextlib
 import json
 import logging
 import time
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -35,8 +36,9 @@ from agentline.app import App
 from agentline.chatlink import state
 from agentline.chatlink.telegram import MAX_TEXT, Telegram, TelegramError, token
 from agentline.errors import ValidationError
+from agentline.lists import list_id_of
 from agentline.people import PeopleStore
-from agentline.words import failure_summary, run_problem_title
+from agentline.words import failure_summary, run_problem_title, shown_name, status_word
 
 log = logging.getLogger("agentline.chatlink")
 
@@ -266,7 +268,10 @@ class ChatLink:
                         return
                     payload: Any = {"text": payload_text.strip()}
                 else:
-                    payload = json.loads(payload_text) if payload_text.strip() else {}
+                    payload, missing = self._form_payload(name, payload_text.strip())
+                    if missing:
+                        await say(f"usage: /run {name} <text> (it needs: {missing})")
+                        return
                 sub = await preflight.submit(self.app, name, payload)
             except preflight.SetupNeeded as e:  # this computer isn't set up for it: no run
                 await say(f"Couldn't start {name}: {e}")
@@ -481,6 +486,20 @@ class ChatLink:
         info = start_info(spec)
         return info["input"], info["template"]
 
+    def _form_payload(self, name: str, typed: str) -> tuple[Any, str | None]:
+        """(payload, what a form pipeline still needs). JSON as typed; plain words answer the
+        form's main question (`start.fields`, pipeline.start.complete_payload)."""
+        spec = None
+        with contextlib.suppress(Exception):
+            spec = self.app.graph(name).meta.get("spec")
+        fields = spec.start.fields if spec is not None else {}
+        if fields and not typed:
+            needed = [f.label or f.name for f in fields.values() if f.required]
+            return {}, ", ".join(needed) or None
+        if fields and not typed.startswith("{"):
+            return {"text": typed}, None
+        return (json.loads(typed) if typed else {}), None
+
     async def say_to_run(
         self, tg: Telegram, chat: int, run_id: str, text: str, link: dict[str, Any]
     ) -> None:
@@ -544,8 +563,8 @@ class ChatLink:
     async def _send_thread_message(
         self, tg: Telegram, chat: int, run: Any, node_id: str, m: Any
     ) -> None:
-        who = node_id if m.role == "agent" else "pipeline"
-        text = f"💬 {run.flow} (run {run.id}) · {who}:\n\n{m.text}"
+        who = shown_name(self.app, run.flow, node_id) if m.role == "agent" else "pipeline"
+        text = f"💬 {shown_name(self.app, run.flow)} (run {run.id}) · {who}:\n\n{m.text}"
         if m.role == "agent":
             text += "\n\nReply to this message to answer."
         buttons = []
@@ -597,9 +616,10 @@ class ChatLink:
         gatekept = await self.forward_threads(tg, chat, since)
         sent = self.state.read().get("sent") or {}
         waiting = await asyncio.to_thread(self._waiting)
+        await self._notify_lists(tg, chat, prefs, sent, since, waiting)
         for run, x in waiting:
             key = f"x:{x.id}"
-            if key in sent:
+            if key in sent or list_id_of(run):
                 continue
             kind = x.detail.get("kind")
             if kind == "gate" and prefs["gates"]:
@@ -615,14 +635,17 @@ class ChatLink:
                 runs = [r for s in statuses for r in tx.list_runs(s, 50)]
             for r in runs:
                 key = f"r:{r.id}:{r.status}"
-                if key in sent or r.updated_at < since or r.id in gatekept:
+                if key in sent or r.updated_at < since or r.id in gatekept or list_id_of(r):
                     continue  # a gatekeeper reports its own run's end in the thread
                 icon = {"done": "✅", "dead": "❌", "needs-review": "⚠️"}.get(r.status, "")
                 if r.status == "rejected":  # a person's decision, not a failure
-                    text = f"🚫 {r.flow} run {r.id}: {(r.error or 'Rejected')[:1500]}"
+                    text = (
+                        f"🚫 {shown_name(self.app, r.flow)} run {r.id}:"
+                        f" {(r.error or 'Rejected')[:1500]}"
+                    )
                 else:
                     title = run_problem_title(
-                        {"flow": r.flow, "status": r.status, "error": r.error}
+                        {"flow": r.flow, "status": r.status, "error": r.error}, self.app
                     )
                     text = f"{icon} {title} (run {r.id})"
                     if r.error:
@@ -673,6 +696,35 @@ class ChatLink:
                 mid = await asyncio.to_thread(tg.send, chat, review.chat_text(rec))
                 self._mark(key, mid)
 
+    async def _notify_lists(
+        self, tg: Telegram, chat: int, prefs: Any, sent: Any, since: float, waiting: Any
+    ) -> None:
+        """A list (agentline.lists) sends one message when its first answer waits, one when it
+        pauses itself and one when it ends, never one per row."""
+        from agentline.lists import overview
+
+        asking = {
+            i for run, x in waiting if x.detail.get("kind") == "gate" and (i := list_id_of(run))
+        }
+        for b in await asyncio.to_thread(overview, self.app, 20):
+            if b["created_at"] < since:
+                continue
+            n, name = b["counts"], f"{b['title']} ({shown_name(self.app, b['flow'])})"
+            notes = []
+            if b["id"] in asking and prefs["gates"]:
+                notes.append(("asks", f"🔔 The list {name} has answers for you to approve."
+                              " Open the list in agentline to go through them."))  # fmt: skip
+            if b["note"] and prefs["failures"]:
+                notes.append((f"paused:{b['paused_because']}",
+                              f"⚠️ The list {name} paused itself. {b['note']}"))  # fmt: skip
+            if b["state"] == "done" and (prefs["done"] or (n["failed"] and prefs["failures"])):
+                failed = f", {n['failed']} failed" if n["failed"] else ""
+                notes.append(("done", f"✅ The list {name} is finished: {n['done']} of"
+                              f" {n['total']} done{failed}."))  # fmt: skip
+            for what, text in notes:
+                if (key := f"l:{b['id']}:{what}") not in sent:
+                    self._mark(key, await asyncio.to_thread(tg.send, chat, text))
+
     def _failed_nodes(self, run_id: str) -> list[str]:
         with self.app.ledger.tx() as tx:
             return sorted({x.node_id for x in tx.list_executions(run_id)
@@ -688,7 +740,8 @@ class ChatLink:
         short = f"{len(self.state.read().get('gates') or {}) + 1}"
         deploy = await asyncio.to_thread(self._guards_deploy, run.flow, x.node_id)
         prompt = str(x.detail.get("prompt") or "Approve?")
-        text = f"🔔 {run.flow} (run {run.id}) is waiting at {x.node_id}:\n\n{prompt}"
+        name, at = (shown_name(self.app, run.flow, n) for n in (None, x.node_id))
+        text = f"🔔 {name} (run {run.id}) is waiting at {at}:\n\n{prompt}"
         if deploy:
             text += "\n\nThis gate guards a deploy."
         mid = await asyncio.to_thread(
@@ -703,7 +756,8 @@ class ChatLink:
         choices = [str(c) for c in (params.get("choices") or [])][:8]
         short = f"{len(self.state.read().get('ask_choices') or {}) + 1}"
         text = (
-            f"❓ {run.flow} (run {run.id}) asks:\n\n{question}\n\nReply to this message to answer."
+            f"❓ {shown_name(self.app, run.flow)} (run {run.id}) asks:\n\n{question}"
+            "\n\nReply to this message to answer."
         )
         buttons = [[(c, f"q:{short}:{i}")] for i, c in enumerate(choices)] or None
         mid = await asyncio.to_thread(tg.send, chat, text, buttons=buttons)
@@ -717,9 +771,10 @@ class ChatLink:
             counts = {s: len(tx.list_runs(s, 1000)) for s in
                       ("running", "pending", "waiting", "needs-review", "dead")}  # fmt: skip
         waiting = self._waiting()
-        gates = [f"- {r.flow} run {r.id} at {x.node_id}" for r, x in waiting
+        name = partial(shown_name, self.app)
+        gates = [f"- {name(r.flow)} run {r.id} at {name(r.flow, x.node_id)}" for r, x in waiting
                  if x.detail.get("kind") == "gate"]  # fmt: skip
-        asks = [f"- {r.flow} run {r.id}: {(x.detail.get('params') or {}).get('question', '')}"
+        asks = [f"- {name(r.flow)} run {r.id}: {(x.detail.get('params') or {}).get('question', '')}"
                 for r, x in waiting if x.detail.get("waiter") == "chat.ask"]  # fmt: skip
         active = ", ".join(f"{v} {k}" for k, v in counts.items() if v)
         lines = [f"Runs: {active or 'none active'}"]
@@ -734,7 +789,9 @@ class ChatLink:
             runs = tx.list_runs(None, 10)
         if not runs:
             return "No runs yet."
-        return "\n".join(f"{r.id}  {r.flow}  {r.status}" for r in runs)
+        return "\n".join(
+            f"{r.id}  {shown_name(self.app, r.flow)}  {status_word(r.status)}" for r in runs
+        )
 
     # -- the assistant ----------------------------------------------------------------------
     def _spawn(self, coro: Any) -> None:

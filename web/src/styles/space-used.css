@@ -1,0 +1,21 @@
+/* Settings > General > Space used (components/SpaceUsed.tsx) */
+.space-used-list {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  max-width: var(--size-form-wide);
+}
+.space-used-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-width) solid var(--border-hairline);
+}
+.space-used-list .small {
+  display: block;
+}
+.space-used-size {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

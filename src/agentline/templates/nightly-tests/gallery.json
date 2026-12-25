@@ -1,0 +1,6 @@
+{
+  "group": "software",
+  "order": 60,
+  "give": "A test command and a time",
+  "get": "A comment on a Jira issue when the tests fail"
+}

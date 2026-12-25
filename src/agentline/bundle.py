@@ -131,7 +131,7 @@ def requirements(spec: PipelineSpec, cfg: Config | None) -> dict[str, Any]:
     }
 
 
-def _referenced(text: str, base: Path, root: Path) -> list[Path]:
+def referenced_files(text: str, base: Path, root: Path) -> list[Path]:
     """Files a top-level pipeline mentions: prompt / output_schema paths and scripts/…"""
     out: set[Path] = set()
     try:
@@ -167,7 +167,7 @@ def export_bundle(root: Path, path: Path, cfg: Config | None) -> tuple[bytes, st
         ]
     else:
         folder = path.stem
-        files = [path, *_referenced(text, base, root)]
+        files = [path, *referenced_files(text, base, root)]
     if len(files) > MAX_FILES:
         raise ValidationError(f"{len(files)} files is too many to export (max {MAX_FILES})")
     from agentline import __version__
@@ -282,7 +282,21 @@ def import_bundle(
         if rest.startswith("scripts/") or content.startswith(b"#!"):
             target.chmod(0o755)
     file = f"{folder}/{str(manifest['file']).split('/', 1)[1]}"
+    _pause_folder(root / file)
     return {"folder": folder, "file": file, "manifest": manifest}
+
+
+def _pause_folder(path: Path) -> None:
+    """Someone else's pipeline doesn't start reading a folder of this computer by itself."""
+    from agentline.pipeline.roundtrip import apply_model, to_model
+
+    try:
+        text = path.read_text(encoding="utf-8")
+        trigger = to_model(text, validate=False).get("trigger")
+        if isinstance(trigger, dict) and trigger.get("type") == "folder":
+            _write(path, apply_model(text, {"trigger": {**trigger, "enabled": False}})[0])
+    except (OSError, ValueError):  # the import reports what is wrong with the file
+        return
 
 
 SETTINGS_ORDER = ("providers", "models", "mcp", "harnesses")

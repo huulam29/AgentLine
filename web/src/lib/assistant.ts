@@ -1,12 +1,17 @@
 // The editor assistant's state and pure helpers (tested in assistant.test.ts). The chat panel
 // (components/Assistant.tsx) talks to /api/assistant; the editor publishes the open pipeline
 // here and reloads when the assistant writes it.
+import type { StepTrial } from "../api";
 import { VERDICT_LABEL, type TriageRecord } from "./triage";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import { feedbackApi, requestReport, type Rating, type ReportFormat, type TelemetryStatus } from "./feedback";
 import { isMacApp } from "./native";
 import { type BackgroundChange, type BackgroundJob, type BackgroundSettings, jobsApi } from "./jobs";
 import type { Person } from "./people";
+import { listFromRows, type ListBody } from "./lists";
+import { deletedWords, type RunFilter } from "./runList";
+import { watchesApi, type WatchBody } from "./watches";
+import { browserZone, CATCHUP_LABELS, schedulesApi, type Catchup, type ScheduleBody } from "./schedules";
 
 
 type Why = { why?: string };
@@ -20,6 +25,7 @@ export type KeyAction = { type: "key"; name: string } & Why;
 export type FetchSkillsAction = { type: "fetch_skills" } & Why;
 export type SkillAction = { type: "skill"; name: string; description?: string; body: string } & Why;
 export type RetryAction = { type: "retry"; run: string; node?: string } & Why;
+export type AskChangesAction = { type: "ask_changes"; run: string; feedback: string } & Why;
 export type TryAgainAction = { type: "try_again"; run: string; feedback?: string } & Why;
 export type PipelineAction = {
   type: "pipeline";
@@ -66,13 +72,47 @@ export type MoreAction = (
   | { type: "setup_fix"; pipeline: string; name: string; label?: string; secret?: boolean; value?: string; placeholder?: string; help?: string; link?: string }
   | { type: "export"; pipeline: string }
   | { type: "import"; folder?: string; overwrite?: boolean; apply_settings?: boolean }
+  | { type: "try_step"; pipeline: string; node: string; inputs?: Record<string, unknown> }
   | { type: "dry_run"; pipeline: string; payload?: unknown; routes?: Record<string, string[]> }
   | { type: "restore"; pipeline: string; commit: string }
   | { type: "delete_pipeline"; pipeline: string }
+  /** `title` is the pipeline's, added by the server's check */
+  | { type: "deleted_pipeline"; op: "restore" | "purge"; id: string; title?: string }
+  | { type: "duplicate_pipeline"; pipeline: string; title?: string }
+  | { type: "rename_pipeline"; pipeline: string; title: string }
+  | {
+      type: "schedule";
+      op: "set" | "pause" | "resume" | "clear";
+      pipeline: string;
+      cron?: string;
+      timezone?: string;
+      catchup?: Catchup;
+      input?: Record<string, unknown>;
+      replace?: boolean;
+      /** the schedule in words, added by the server's check */
+      sentence?: string | null;
+    }
+  | {
+      type: "watch_folder";
+      op: "set" | "pause" | "resume" | "clear";
+      pipeline: string;
+      folder?: string;
+      into?: string;
+      input?: Record<string, unknown>;
+      replace?: boolean;
+    }
+  | { type: "use_template"; template: string; name?: string; example?: boolean }
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
+  | { type: "run_list"; pipeline: string; title?: string; rows?: Record<string, unknown>[]; shared?: Record<string, unknown> }
+  /** `title` is the list's, added by the server's check */
+  | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry"; title?: string }
   | { type: "run_message"; run: string; text: string }
-  | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string }
-  | { type: "issue"; number: number; status?: string | null; note?: string }
+  | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
+  | { type: "run_delete"; runs: string[] }
+  | { type: "compare_runs"; runs: [string, string] }
+  | { type: "find_runs"; search?: string; pipeline?: string; show?: string }
+  | { type: "gate"; run: string; node: string; decision: "approve" | "reject"; comment?: string; edits?: Record<string, unknown> }
+  | { type: "issue"; number: number; status?: string | null; note?: string; same?: boolean }
   | { type: "incident"; op: "delete" | "seen" | "clear"; id?: string }
   | { type: "budget"; monthly_usd: number | null }
   | { type: "triage"; run: string; node?: string }
@@ -105,6 +145,7 @@ export type AssistantAction = (
   | PipelineAction
   | SkillAction
   | RetryAction
+  | AskChangesAction
   | TryAgainAction
   | MoreAction
 ) & {
@@ -142,7 +183,7 @@ export interface ChatMessage {
   attachments?: string[];
   reply?: ChatReply;
   /** per action index: applied or not, why it failed, what it showed (a dry run's outcome) */
-  states?: Record<number, { state: ActionState; error?: string; result?: string; run?: string }>;
+  states?: Record<number, { state: ActionState; error?: string; result?: string; run?: string; list?: string }>;
 }
 
 const SECTION_NAME: Record<string, string> = {
@@ -214,22 +255,62 @@ export function actionTitle(a: AssistantAction): string {
       return "Import a pipeline";
     case "dry_run":
       return `Dry run ${a.pipeline}`;
+    case "try_step":
+      return `Try the step ${a.node} of ${a.pipeline}`;
     case "restore":
       return `Restore ${a.pipeline} to ${a.commit.slice(0, 8)}`;
+    case "duplicate_pipeline":
+      return `Make a copy of ${a.pipeline}`;
+    case "rename_pipeline":
+      return `Rename ${a.pipeline} to ${a.title}`;
     case "delete_pipeline":
       return `Delete pipeline ${a.pipeline}`;
+    case "deleted_pipeline":
+      return `${a.op === "restore" ? "Restore" : "Delete for good:"} ${a.title ?? a.id}`;
+    case "schedule":
+      return a.op === "set"
+        ? `Run ${a.pipeline} on a schedule`
+        : a.op === "clear"
+          ? `Turn off the schedule of ${a.pipeline}`
+          : `${a.op === "pause" ? "Pause" : "Resume"} the schedule of ${a.pipeline}`;
+    case "watch_folder":
+      return a.op === "set"
+        ? `Start ${a.pipeline} on new files`
+        : a.op === "clear"
+          ? `Turn off the folder of ${a.pipeline}`
+          : `${a.op === "pause" ? "Pause" : "Resume"} the folder of ${a.pipeline}`;
+    case "use_template":
+      return `Create ${a.name ?? a.template} from a template`;
     case "start_run":
       return `Start ${a.pipeline}`;
+    case "run_list":
+      return a.rows ? `Run ${a.pipeline} for ${a.rows.length} ${a.rows.length === 1 ? "row" : "rows"}` : `Run ${a.pipeline} for a whole list`;
+    case "list":
+      return `${{ pause: "Pause", resume: "Go on with", stop: "Stop", retry: "Try the failed rows again:" }[a.op]} ${a.title ?? "the list"}`;
     case "run_message":
       return `Message run ${a.run}`;
     case "retry":
       return `Retry run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
+    case "ask_changes":
+      return `Ask for changes to run ${a.run}`;
     case "try_again":
       return `Try run ${a.run} again with feedback`;
+    case "run_edit": {
+      const what = a.runs.length === 1 ? "run" : `${a.runs.length} runs`;
+      if (a.title !== undefined) return a.title.trim() ? `Name a run "${a.title.trim()}"` : "Go back to a run's automatic title";
+      if (a.archived !== undefined) return a.archived ? `Archive ${what}` : `Bring back ${what} from the archive`;
+      return `${a.pinned ? "Pin" : "Unpin"} ${what}`;
+    }
+    case "run_delete":
+      return a.runs.length === 1 ? "Delete a run for good" : `Delete ${a.runs.length} runs for good`;
+    case "compare_runs":
+      return "Compare two runs";
+    case "find_runs":
+      return a.search ? `Show runs about "${a.search}"` : "Show these runs";
     case "gate":
       return `${a.decision === "approve" ? "Approve" : "Reject"} ${a.node} in run ${a.run}`;
     case "issue":
-      return `Update issue #${a.number}`;
+      return `Update problem #${a.number}${a.same ? " and its repeats" : ""}`;
     case "incident":
       return a.op === "clear" ? "Delete all crash reports" : a.op === "seen" ? `Mark crash report ${a.id} seen` : `Delete crash report ${a.id}`;
     case "budget":
@@ -305,10 +386,28 @@ export function actionDetails(a: AssistantAction): string[] {
       return a.payload !== undefined ? [`payload ${json(a.payload)}`] : [];
     case "run_message":
       return [`"${a.text}"`];
+    case "try_step":
+      return [
+        "one real call to your AI model; no run is recorded",
+        ...Object.entries(a.inputs ?? {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`),
+      ];
     case "dry_run":
       return a.payload !== undefined ? [`payload ${json(a.payload)}`] : [];
+    case "run_edit":
+      return [
+        ...a.runs.map((id) => `run ${id}`),
+        ...(a.title !== undefined && a.pinned !== undefined ? [a.pinned ? "also pinned" : "also unpinned"] : []),
+        ...(a.archived ? ["hidden from the Runs list; nothing is deleted"] : []),
+      ];
+    case "run_delete":
+      return [...a.runs.map((id) => `run ${id}`), "input, results, notes and messages are removed; this can't be undone"];
+    case "ask_changes":
+      return [`change: ${a.feedback}`, "if the run waits for approval, that approval is rejected; a new run makes the changes"];
     case "gate":
-      return a.comment ? [`comment: ${a.comment}`] : [];
+      return [
+        ...(a.comment ? [`comment: ${a.comment}`] : []),
+        ...Object.entries(a.edits ?? {}).map(([k, v]) => `${k} corrected to: ${typeof v === "string" ? v : JSON.stringify(v)}`),
+      ];
     case "issue":
       return [...(a.status ? [`status: ${a.status}`] : []), ...(a.note ? [`note: ${a.note}`] : [])];
     case "import":
@@ -320,7 +419,48 @@ export function actionDetails(a: AssistantAction): string[] {
     case "restore":
       return ["writes that version back (the current one stays in the history)"];
     case "delete_pipeline":
-      return ["removes it (its own folder too); pipeline history keeps a copy"];
+      return ["it goes to Recently deleted on the Pipelines page, where you can restore it"];
+    case "deleted_pipeline":
+      return a.op === "restore" ? ["puts it back where it was; a schedule or folder it had starts it again"] : ["its files are removed; this can't be undone"];
+    case "run_list": {
+      if (!a.rows) return ["opens the page where you paste your rows or add a file; nothing runs until you press Start"];
+      const words = (r: Record<string, unknown>) => Object.entries(r).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`).join(", ");
+      const shown = a.rows.slice(0, 5).map((r, i) => `${i + 1}. ${words(r)}`);
+      return [
+        ...shown,
+        ...(a.rows.length > 5 ? [`and ${a.rows.length - 5} more`] : []),
+        ...(a.shared && Object.keys(a.shared).length ? [`the same for every row: ${words(a.shared)}`] : []),
+        "one run per row, three at a time; each uses your AI provider",
+      ];
+    }
+    case "list":
+      if (a.op === "stop") return ["rows that haven't started never will; this can't be undone"];
+      if (a.op === "pause") return ["runs that have started finish"];
+      return [];
+    case "schedule":
+      if (a.op === "clear") return ["its times and what its runs work on are removed; you start it by hand"];
+      if (a.op === "pause") return ["nothing starts until you resume it"];
+      if (a.op === "resume") return ["times that passed while it was paused don't run"];
+      return [
+        a.sentence ?? `custom timing: ${a.cron}`,
+        ...Object.entries(a.input ?? {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`),
+        ...(a.catchup ? [`if Agentline was closed: ${CATCHUP_LABELS[a.catchup].toLowerCase()}`] : []),
+        ...(a.replace ? ["replaces how it starts now"] : []),
+        "runs start only while Agentline is open on this computer",
+      ];
+    case "watch_folder":
+      if (a.op === "clear") return ["it starts only when you start it; the folder and its files stay"];
+      if (a.op === "pause") return ["files that arrive while it's paused are left alone"];
+      if (a.op === "resume") return ["only files that arrive from now on start runs"];
+      return [
+        `each new file in ${a.folder} starts a run; files already there don't`,
+        ...(a.into ? [`the file's text goes into ${a.into}`] : []),
+        ...Object.entries(a.input ?? {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`),
+        ...(a.replace ? ["replaces how it starts now"] : []),
+        "the files' text goes to your AI provider",
+      ];
+    case "use_template":
+      return a.example ? ["then opens Start a run with an example filled in; nothing runs until you press Start"] : [];
     case "install_skills":
       return ["downloads them from GitHub; skills are instructions your agents follow"];
     case "lesson":
@@ -383,6 +523,7 @@ const OWN_CLICK = new Set([
   "restore_backup",
   "setup_fix",
   "gate",
+  "ask_changes",
   "delete_setting",
   "claude_logout",
   "delete_key",
@@ -390,9 +531,16 @@ const OWN_CLICK = new Set([
   "install_skills",
   "incident",
   "restore",
+  "try_step",
   "delete_pipeline",
+  "deleted_pipeline",
+  "run_delete",
+  "schedule",
+  "watch_folder",
   "chat_app",
   "start_run",
+  "run_list",
+  "list",
   "run_message",
   "triage",
   "report_issue",
@@ -404,6 +552,7 @@ const OWN_CLICK = new Set([
   "background_job",
 ]);
 export function needsOwnClick(a: AssistantAction): boolean {
+  if (a.type === "use_template") return a.example === true; // it leaves the page for Start a run
   return OWN_CLICK.has(a.type);
 }
 
@@ -453,16 +602,39 @@ export interface ApplyDeps {
   assistantApply(path: string, yaml: string, files: Record<string, string>): Promise<{ name: string }>;
   exportPipeline(name: string): Promise<{ filename: string }>;
   importPipeline(file: Blob, opts: { folder?: string; overwrite?: boolean; applySettings?: boolean }): Promise<{ name: string; issues: unknown[]; applied: string[] }>;
+  /** one AI step, once, with its saved instructions; `inputs` over what the newest run had */
+  tryStep(pipeline: string, node: string, inputs: Record<string, unknown>): Promise<StepTrial>;
   dryRun(body: { name: string; payload?: unknown; routes?: Record<string, string[]> }): Promise<{ status: string; error: string | null; nodes: { node: string; status: string }[] }>;
   historyRestore(name: string, commit: string): Promise<unknown>;
+  duplicatePipeline(name: string, title?: string): Promise<{ name: string; title: string; automatic: boolean }>;
+  renamePipeline(name: string, title: string): Promise<void>;
   deletePipeline(name: string): Promise<{ deleted: string; removed: string }>;
+  restorePipeline(id: string): Promise<unknown>;
+  purgePipeline(id: string): Promise<unknown>;
+  /** phase 82 (default: lib/schedules.ts's client) */
+  schedules?: Pick<typeof schedulesApi, "get" | "set" | "pause" | "resume" | "clear">;
+  /** phase 95 (default: lib/watches.ts's client) */
+  watches?: Pick<typeof watchesApi, "set" | "pause" | "resume" | "clear">;
+  createFromTemplate(template: string, name: string): Promise<{ name: string }>;
+  /** opens Start a run with the pipeline's own example filled in */
+  tryWithExample(pipeline: string): void;
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
+  startList(body: ListBody, title: string): Promise<{ id: string }>;
+  listDo(id: string, op: "pause" | "resume" | "stop" | "retry"): Promise<unknown>;
+  /** opens Run a list with the pipeline picked */
+  openNewList(pipeline: string): void;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
+  askChanges(id: string, feedback: string): Promise<{ run_id: string }>;
   tryAgain(id: string, feedback?: string): Promise<{ run_id: string; feedback: string }>;
-  approve(run: string, node: string, comment: string): Promise<unknown>;
+  editRun(id: string, body: { title?: string; pinned?: boolean; archived?: boolean }): Promise<unknown>;
+  deleteRuns(ids: string[]): Promise<{ deleted: string[]; skipped: { id: string; reason: string }[] }>;
+  archiveRuns(ids: string[], archived: boolean): Promise<{ changed: string[]; skipped: { id: string; reason: string }[] }>;
+  openRuns(filter: RunFilter): void;
+  openCompare(a: string, b: string): void;
+  approve(run: string, node: string, comment: string, edits?: Record<string, { value: unknown }>): Promise<unknown>;
   reject(run: string, node: string, comment: string): Promise<unknown>;
-  updateIssue(n: number, body: { status?: string; note?: string }): Promise<unknown>;
+  updateIssue(n: number, body: { status?: string; note?: string; same?: boolean }): Promise<unknown>;
   deleteIncident(id: string): Promise<unknown>;
   clearIncidents(): Promise<unknown>;
   setBudget(usd: number | null): Promise<unknown>;
@@ -497,6 +669,8 @@ export interface Applied {
   changed?: "settings" | "pipelines";
   /** a pipeline written or restored: the editor reloads it */
   pipeline?: string;
+  /** a list started or changed: link to it */
+  list?: string;
   /** a run started: link to it */
   run?: string;
   /** a triage ran: the Chat shows it as its own card */
@@ -511,6 +685,18 @@ export interface Applied {
 
 /** Apply one proposal through the same API the GUI page uses. `input` is what the card
  * collected: a key's value (sent to /api/secrets only, never to the model) or a file. */
+/** A pipeline from a template. Without a name of its own it takes the template's, or the next
+ * free one (name-2, name-3…). */
+async function createNamed(deps: ApplyDeps, template: string, name?: string): Promise<string> {
+  for (let i = 1; ; i++) {
+    try {
+      return (await deps.createFromTemplate(template, name ?? (i > 1 ? `${template}-${i}` : template))).name;
+    } catch (e) {
+      if (name || i >= 20 || (e as { status?: number }).status !== 409) throw e;
+    }
+  }
+}
+
 export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { value?: string; file?: Blob } = {}): Promise<Applied> {
   switch (a.type) {
     case "setting":
@@ -648,12 +834,61 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       const r = await deps.dryRun({ name: a.pipeline, payload: a.payload, routes: a.routes });
       return { result: dryRunSummary(r) };
     }
+    case "try_step":
+      return { result: trialSummary(await deps.tryStep(a.pipeline, a.node, a.inputs ?? {})) };
     case "restore":
       await deps.historyRestore(a.pipeline, a.commit);
       return { changed: "pipelines", pipeline: a.pipeline };
+    case "use_template": {
+      const made = await createNamed(deps, a.template, a.name);
+      const flow = made.split("/")[0];
+      if (!a.example) return { changed: "pipelines", pipeline: made, result: `Created ${flow}` };
+      deps.tryWithExample(flow); // goes to Start a run, so the editor isn't opened too
+      return { changed: "pipelines", result: `Created ${flow}. Start a run is open with an example in it.` };
+    }
+    case "duplicate_pipeline": {
+      const r = await deps.duplicatePipeline(a.pipeline, a.title);
+      return { changed: "pipelines", pipeline: r.name, result: `Created ${r.title}${r.automatic ? ". It doesn't start by itself." : ""}` };
+    }
+    case "rename_pipeline":
+      await deps.renamePipeline(a.pipeline, a.title);
+      return { changed: "pipelines", pipeline: a.pipeline, result: `Renamed to ${a.title}` };
     case "delete_pipeline": {
       const r = await deps.deletePipeline(a.pipeline);
       return { changed: "pipelines", result: `Deleted ${r.removed}` };
+    }
+    case "deleted_pipeline": {
+      await (a.op === "restore" ? deps.restorePipeline(a.id) : deps.purgePipeline(a.id));
+      return { changed: "pipelines", result: a.op === "restore" ? "Restored" : "Deleted for good" };
+    }
+    case "schedule": {
+      const s = deps.schedules ?? schedulesApi;
+      if (a.op !== "set") {
+        await s[a.op](a.pipeline);
+        const result = { pause: "Paused", resume: "Resumed", clear: "Turned off" }[a.op];
+        return { changed: "pipelines", result };
+      }
+      const body: ScheduleBody = { cron: a.cron ?? "" };
+      if (a.timezone) body.timezone = a.timezone;
+      else if (!(await s.get(a.pipeline)).schedule) body.timezone = browserZone(); // new: the user's own
+      if (a.input) body.input = a.input;
+      if (a.catchup) body.catchup = a.catchup;
+      if (a.replace) body.replace = true;
+      const r = await s.set(a.pipeline, body);
+      return { changed: "pipelines", result: r.schedule?.sentence ?? "Scheduled" };
+    }
+    case "watch_folder": {
+      const w = deps.watches ?? watchesApi;
+      if (a.op !== "set") {
+        await w[a.op](a.pipeline);
+        return { changed: "pipelines", result: { pause: "Paused", resume: "Resumed", clear: "Turned off" }[a.op] };
+      }
+      const body: WatchBody = { folder: a.folder ?? "" };
+      if (a.into) body.into = a.into;
+      if (a.input) body.input = a.input;
+      if (a.replace) body.replace = true;
+      const r = await w.set(a.pipeline, body);
+      return { changed: "pipelines", result: `Watching ${r.watch?.folder ?? a.folder}` };
     }
     case "start_run": {
       const r =
@@ -662,6 +897,17 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
           : await deps.startRun(a.pipeline, a.payload ?? {});
       return { run: r.run_id, result: `Started run ${r.run_id}` };
     }
+    case "run_list": {
+      if (!a.rows) {
+        deps.openNewList(a.pipeline);
+        return { result: "Opened Run a list" };
+      }
+      const r = await deps.startList(listFromRows(a.pipeline, a.rows, a.shared), a.title ?? "");
+      return { result: "Started", list: r.id };
+    }
+    case "list":
+      await deps.listDo(a.list, a.op);
+      return { result: { pause: "Paused", resume: "Going on", stop: "Stopped", retry: "Trying the failed rows again" }[a.op], list: a.list };
     case "run_message":
       await deps.sendRunMessage(a.run, a.text);
       return { run: a.run, result: "Sent" };
@@ -669,15 +915,44 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       const r = await deps.retryRun(a.run, a.node);
       return { run: a.run, result: `Retried ${r.retried} step${r.retried === 1 ? "" : "s"}` };
     }
+    case "ask_changes": {
+      const r = await deps.askChanges(a.run, a.feedback);
+      return { run: r.run_id, result: "A new run is making the changes" };
+    }
     case "try_again": {
       const r = await deps.tryAgain(a.run, a.feedback);
       return { run: r.run_id, result: `Started a new run with the feedback: ${r.feedback}` };
     }
+    case "run_delete": {
+      const got = await deps.deleteRuns(a.runs);
+      if (!got.deleted.length) throw new Error(got.skipped[0].reason);
+      return { result: deletedWords(got.deleted.length, got.skipped) };
+    }
+    case "run_edit": {
+      const { runs, title, pinned, archived } = a;
+      let skipped: { reason: string }[] = [];
+      if (title !== undefined || pinned !== undefined)
+        for (const id of runs) await deps.editRun(id, { ...(title !== undefined ? { title } : {}), ...(pinned !== undefined ? { pinned } : {}) });
+      if (archived !== undefined) skipped = (await deps.archiveRuns(runs, archived)).skipped;
+      if (skipped.length === runs.length) throw new Error(skipped[0].reason);
+      return {
+        ...(runs.length === 1 ? { run: runs[0] } : {}),
+        result: skipped.length ? `Done, except ${skipped.length}: ${skipped[0].reason}` : "Done",
+      };
+    }
+    case "compare_runs":
+      deps.openCompare(a.runs[0], a.runs[1]);
+      return { result: "Opened the comparison" };
+    case "find_runs":
+      deps.openRuns({ q: a.search ?? "", show: a.show ?? "", pipeline: a.pipeline ?? "" });
+      return { result: "Opened the Runs list" };
     case "gate":
-      await (a.decision === "approve" ? deps.approve : deps.reject)(a.run, a.node, a.comment ?? "");
+      if (a.decision === "reject") await deps.reject(a.run, a.node, a.comment ?? "");
+      else if (a.edits) await deps.approve(a.run, a.node, a.comment ?? "", Object.fromEntries(Object.entries(a.edits).map(([k, value]) => [k, { value }])));
+      else await deps.approve(a.run, a.node, a.comment ?? "");
       return { run: a.run };
     case "issue":
-      await deps.updateIssue(a.number, { ...(a.status ? { status: a.status } : {}), ...(a.note ? { note: a.note } : {}) });
+      await deps.updateIssue(a.number, { ...(a.status ? { status: a.status } : {}), ...(a.note ? { note: a.note } : {}), ...(a.same ? { same: true } : {}) });
       return {};
     case "incident":
       if (a.op === "clear") await deps.clearIncidents();
@@ -782,6 +1057,13 @@ function openReportPage(run: string, format: ReportFormat): void {
 }
 
 /** "done: 5 nodes (plan done, deploy skipped)" */
+/** What a tried step answered, for the card. */
+export function trialSummary(t: StepTrial): string {
+  if (t.error) return `It didn't work: ${t.error}`;
+  const answer = typeof t.output === "string" ? t.output : JSON.stringify(t.output, null, 2);
+  return [answer, ...t.schema_errors.map((e) => `Not as asked: ${e}`)].join("\n");
+}
+
 export function dryRunSummary(r: { status: string; error: string | null; nodes: { node: string; status: string }[] }): string {
   const odd = r.nodes.filter((n) => n.status !== "done").map((n) => `${n.node} ${n.status}`);
   return `${r.status}: ${r.nodes.length} node${r.nodes.length === 1 ? "" : "s"}${odd.length ? ` (${odd.join(", ")})` : ""}${r.error ? `; ${r.error}` : ""}`;

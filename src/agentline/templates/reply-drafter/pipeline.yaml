@@ -1,0 +1,73 @@
+# Drafts a reply to a message, from the few words you'd say if you had the time.
+# Needs only an AI provider. It never sends anything: you copy the reply yourself.
+version: 1
+name: reply-drafter
+description: Drafts a reply to an email or message from a few words of yours
+trigger: { type: manual }
+start:
+  fields:
+    message:
+      label: The message you got
+      help: Paste the email or message, or add a file (a saved email works too).
+      kind: long
+      required: true
+      example: |-
+        Hi,
+
+        We ordered 40 chairs from you on the 2nd and only 34 came yesterday. Two of them also
+        have a scratched leg. Our event is on Saturday the 14th and we really need all 40.
+
+        Can you tell me when the rest will come, and what you'll do about the scratched ones?
+        I also need a corrected invoice.
+
+        Regards,
+        Helen Moore
+        Riverside Community Centre
+    say:
+      label: What do you want to say?
+      help: A few words are enough. The reply says this and nothing you didn't mention.
+      kind: long
+      required: true
+      example: |-
+        sorry. 6 missing ones + 2 replacements go out tomorrow, there by thursday.
+        she can keep the scratched ones for free. new invoice today
+    tone:
+      label: How should it sound?
+      kind: choice
+      choices: [Friendly, Neutral, Formal, Firm but polite]
+      default: Friendly
+      example: Friendly
+    length:
+      label: How long?
+      kind: choice
+      choices: [Short, Medium]
+      default: Short
+      example: Short
+budget_usd: 0.3
+
+nodes:
+  write-reply:
+    type: agent
+    description: Writes a reply that says what you want to say
+    prompt: prompts/reply.md
+    out: draft
+    with: { max_tokens: 4000 }
+    output_schema:
+      type: object
+      required: [reply, check_before_sending]
+      properties:
+        reply: { type: string }
+        check_before_sending: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You read the reply before you use it
+    in: [draft]
+    prompt: |
+      **Happy with this reply?** Nothing is sent: after you approve, copy it from the result.
+
+      Want it shorter, warmer or different? Reject with a note, then try again.
+
+edges:
+  - write-reply -> approve

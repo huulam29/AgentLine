@@ -6,6 +6,7 @@
 // Off in the Mac app: its native Notifier does this.
 import { api, ApiError, type Approval, type IncidentSummary } from "../api";
 import type { Run } from "../types";
+import { countsText, grouped, listOfRun, type ListSummary } from "./lists";
 import { isMacApp } from "./native";
 
 export const ANNOUNCED_RUN_STATUSES = new Set(["done", "dead", "needs-review"]);
@@ -16,7 +17,7 @@ const INCIDENT_EACH_MS = 10 * 60 * 1000;
 const INCIDENT_ANY_MS = 60 * 1000;
 
 export interface NotifyEvent {
-  kind: "gate" | "run" | "incident";
+  kind: "gate" | "run" | "incident" | "list";
   key: string;
   title: string;
   body: string;
@@ -77,10 +78,31 @@ export function incidentEvent(i: IncidentSummary): NotifyEvent {
   };
 }
 
+/** One notification for all a list's answers that wait; the next once none waited any more. */
+function listAsksEvent(a: Approval, n: number): NotifyEvent {
+  return {
+    kind: "list",
+    key: `list-asks:${a.list?.id}:${a.execution_id}`,
+    title: `Approval needed: ${a.list?.title}`,
+    body: n === 1 ? "One answer of this list waits for you." : `${n} answers of this list wait for you.`,
+    route: `/runs/${a.run_id}`,
+  };
+}
+
+function listEvent(l: ListSummary): NotifyEvent | null {
+  if (l.state === "paused" && l.note) {
+    return { kind: "list", key: `list:${l.id}:paused:${l.paused_because}`, title: `List paused: ${l.title}`, body: l.note, route: `/lists/${l.id}` };
+  }
+  if (l.state !== "done") return null;
+  return { kind: "list", key: `list:${l.id}:done`, title: `List finished: ${l.title}`, body: countsText(l.counts), route: `/lists/${l.id}` };
+}
+
 /** Which poll results deserve a notification, never twice for the same thing. `null` = that
  * part of the poll failed (changes nothing). */
 export class NotificationPlanner {
   readonly notified = new Set<string>();
+  private asking = new Set<string>(); // lists with an answer that waits
+  private listBaseline = false;
   private lastStatus = new Map<string, string>();
   private hasBaseline = false;
   private incidentBaseline = false;
@@ -92,20 +114,35 @@ export class NotificationPlanner {
     runs: Run[] | null,
     incidents: IncidentSummary[] | null = null,
     now = Date.now(),
+    lists: ListSummary[] | null = null,
   ): NotifyEvent[] {
     const out: NotifyEvent[] = [];
-    for (const a of approvals ?? []) {
-      const e = gateEvent(a);
+    const once = (e: NotifyEvent) => {
       if (!this.notified.has(e.key)) {
         this.notified.add(e.key);
         out.push(e);
       }
+    };
+    if (approvals) {
+      const asked = grouped(approvals);
+      for (const g of asked) {
+        if (g.kind === "one") once(gateEvent(g.a));
+        else if (!this.asking.has(g.list.id)) once(listAsksEvent(g.all[0], g.all.length));
+      }
+      this.asking = new Set(asked.flatMap((g) => (g.kind === "list" ? [g.list.id] : [])));
     }
+    for (const l of lists ?? []) {
+      const e = listEvent(l);
+      if (!e) continue;
+      if (this.listBaseline) once(e);
+      else this.notified.add(e.key);
+    }
+    if (lists) this.listBaseline = true;
     if (runs) {
       for (const r of runs) {
         const before = this.lastStatus.get(r.id);
         this.lastStatus.set(r.id, r.status);
-        if (!this.hasBaseline || before === r.status || !ANNOUNCED_RUN_STATUSES.has(r.status)) continue;
+        if (!this.hasBaseline || before === r.status || !ANNOUNCED_RUN_STATUSES.has(r.status) || listOfRun(r.dedupe_key)) continue;
         const e = runEvent(r);
         if (!this.notified.has(e.key)) {
           this.notified.add(e.key);
@@ -246,12 +283,13 @@ function listen(): void {
 
 function poll(planner: NotificationPlanner): void {
   const tick = async () => {
-    const [a, r, i] = await Promise.all([
+    const [a, r, i, l] = await Promise.all([
       api.approvals().catch(() => null),
       api.runs("", 50).then((x) => x.runs).catch(() => null),
       api.incidents().then((x) => x.incidents).catch(() => null),
+      api.lists().then((x) => x.lists).catch(() => null),
     ]);
-    for (const e of planner.events(a, r, i)) await show(e).catch(() => {});
+    for (const e of planner.events(a, r, i, Date.now(), l)) await show(e).catch(() => {});
   };
   void tick();
   timer = setInterval(() => void tick(), POLL_MS);

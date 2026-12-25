@@ -19,7 +19,13 @@ from agentline.registry import ActionCall
 from agentline.runners.common import base_env, declared_env
 
 TAIL_CHARS = 4000
-SECRET_ENV_VARS = ("GITHUB_TOKEN", "JIRA_API_TOKEN", "GITHUB_WEBHOOK_SECRET", "JIRA_WEBHOOK_SECRET")
+SECRET_ENV_VARS = (
+    "GITHUB_TOKEN",
+    "JIRA_API_TOKEN",
+    "GITHUB_WEBHOOK_SECRET",
+    "JIRA_WEBHOOK_SECRET",
+    "SMTP_PASSWORD",
+)
 # what `git push` from a mirror may need from the host (an SSH agent socket, a custom ssh)
 GIT_PASS_ENV = ("SSH_AUTH_SOCK", "SSH_AGENT_PID", "GIT_SSH", "GIT_SSH_COMMAND")
 

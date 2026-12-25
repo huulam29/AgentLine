@@ -13,6 +13,8 @@ import {
   type AssistantAction,
   type ChatMessage,
 } from "./assistant";
+import { browserZone, type ScheduleDetail } from "./schedules";
+import type { WatchDetail } from "./watches";
 import type { Lesson, Probe, ReviewRecord } from "./review";
 import type { TriageRecord } from "./triage";
 
@@ -57,14 +59,43 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     assistantApply: rec("assistantApply", { name: "dev/pipeline" }),
     exportPipeline: rec("exportPipeline", { filename: "dev.agentline.zip" }),
     importPipeline: rec("importPipeline", { name: "imported/pipeline", issues: [], applied: ["models.x"] }),
+    tryStep: rec("tryStep", { output: "Fine", error: null, schema_errors: [], cost_usd: 0, seconds: 1, notes: [] }),
     dryRun: rec("dryRun", { status: "done", error: null, nodes: [{ node: "a", status: "done" }, { node: "b", status: "skipped" }] }),
     historyRestore: rec("historyRestore", {}),
+    watches: {
+      set: rec("watchSet", { watch: { folder: "~/Offers" } } as unknown as WatchDetail),
+      pause: rec("watchPause", {} as WatchDetail),
+      resume: rec("watchResume", {} as WatchDetail),
+      clear: rec("watchClear", {} as WatchDetail),
+    },
+    schedules: {
+      get: rec("scheduleGet", { schedule: null } as unknown as ScheduleDetail),
+      set: rec("scheduleSet", { schedule: { sentence: "Every day at 8:00 AM, UTC" } } as unknown as ScheduleDetail),
+      pause: rec("schedulePause", {} as ScheduleDetail),
+      resume: rec("scheduleResume", {} as ScheduleDetail),
+      clear: rec("scheduleClear", {} as ScheduleDetail),
+    },
+    duplicatePipeline: rec("duplicatePipeline", { name: "demo-copy/pipeline", title: "Demo (copy)", automatic: true }),
+    renamePipeline: rec("renamePipeline", undefined),
+    restorePipeline: rec("restorePipeline", {}),
+    purgePipeline: rec("purgePipeline", {}),
     deletePipeline: rec("deletePipeline", { deleted: "demo/pipeline", removed: "demo/" }),
+    createFromTemplate: rec("createFromTemplate", { name: "meeting-notes/pipeline" }),
+    tryWithExample: rec("tryWithExample", undefined) as unknown as (p: string) => void,
     setVision: rec("setVision", {}),
     startRun: rec("startRun", { run_id: "r42" }),
+    startList: rec("startList", { id: "l1" }),
+    listDo: rec("listDo", {}),
+    openNewList: rec("openNewList", undefined) as unknown as (p: string) => void,
     sendRunMessage: rec("sendRunMessage", { id: 1 }),
     retryRun: rec("retryRun", { retried: 2 }),
+    askChanges: rec("askChanges", { run_id: "r44" }),
     tryAgain: rec("tryAgain", { run_id: "r43", feedback: "shorter" }),
+    openRuns: rec("openRuns", undefined),
+    openCompare: rec("openCompare", undefined),
+    editRun: rec("editRun", {}),
+    archiveRuns: rec("archiveRuns", { changed: ["r1"], skipped: [{ id: "r2", reason: "This run is still going." }] }),
+    deleteRuns: rec("deleteRuns", { deleted: ["r1"], skipped: [{ id: "r2", reason: "This run hasn't ended." }] }),
     approve: rec("approve", {}),
     reject: rec("reject", {}),
     updateIssue: rec("updateIssue", {}),
@@ -122,16 +153,38 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "engine", op: "choose_folder" }, "native folder.choose"],
   [{ type: "pipeline", path: "dev/pipeline.yaml", yaml: "y" }, "assistantApply dev/pipeline.yaml y {}", { changed: "pipelines", pipeline: "dev/pipeline" }],
   [{ type: "export", pipeline: "dev" }, "exportPipeline dev", { result: "Saved dev.agentline.zip" }],
+  [{ type: "try_step", pipeline: "dev", node: "plan" }, 'tryStep dev plan {}', { result: "Fine" }],
   [{ type: "dry_run", pipeline: "dev", payload: { k: 1 } }, 'dryRun {"name":"dev","payload":{"k":1}}', { result: "done: 2 nodes (b skipped)" }],
   [{ type: "restore", pipeline: "dev", commit: "abcdef12" }, "historyRestore dev abcdef12", { changed: "pipelines", pipeline: "dev" }],
+  [
+    { type: "watch_folder", op: "set", pipeline: "offers", folder: "~/Offers", into: "text" },
+    'watchSet offers {"folder":"~/Offers","into":"text"}',
+    { changed: "pipelines" },
+  ],
+  [{ type: "watch_folder", op: "pause", pipeline: "offers" }, "watchPause offers", { changed: "pipelines" }],
   [{ type: "start_run", pipeline: "dev-cycle", payload: { key: "T-1" } }, 'startRun dev-cycle {"key":"T-1"}', { run: "r42" }],
   [{ type: "start_run", pipeline: "helpdesk", text: "fix login" }, "startRun helpdesk {} fix login", { run: "r42" }],
+  [
+    { type: "run_list", pipeline: "dev", title: "June", rows: [{ text: "a" }, { text: "b", n: 2 }], shared: { tone: "Formal" } },
+    'startList {"pipeline":"dev","rows":[["text","n"],["a",""],["b","2"]],"header":true,"mapping":{"text":0,"n":1},"shared":{"tone":"Formal"}} June',
+    { result: "Started", list: "l1" },
+  ],
+  [{ type: "run_list", pipeline: "dev" }, "openNewList dev", { result: "Opened Run a list" }],
+  [{ type: "list", list: "l1", op: "retry" }, "listDo l1 retry", { list: "l1" }],
   [{ type: "run_message", run: "r1", text: "retry qa" }, "sendRunMessage r1 retry qa", { run: "r1", result: "Sent" }],
   [{ type: "retry", run: "r1", node: "plan" }, "retryRun r1 plan", { result: "Retried 2 steps" }],
+  [{ type: "ask_changes", run: "r1", feedback: "shorter" }, "askChanges r1 shorter", { run: "r44", result: "A new run is making the changes" }],
   [{ type: "try_again", run: "r1", feedback: "shorter" }, "tryAgain r1 shorter", { run: "r43", result: "Started a new run with the feedback: shorter" }],
+  [{ type: "run_edit", runs: ["r1"], title: "Travel", pinned: true }, 'editRun r1 {"title":"Travel","pinned":true}', { run: "r1", result: "Done" }],
+  [{ type: "run_delete", runs: ["r1", "r2"] }, 'deleteRuns ["r1","r2"]', { result: "Deleted the run for good. 1 couldn't be: This run hasn't ended." }],
+  [{ type: "run_edit", runs: ["r1", "r2"], archived: true }, 'archiveRuns ["r1","r2"] true', { result: "Done, except 1: This run is still going." }],
+  [{ type: "compare_runs", runs: ["r1", "r2"] }, "openCompare r1 r2", { result: "Opened the comparison" }],
+  [{ type: "find_runs", search: "travel", show: "done" }, 'openRuns {"q":"travel","show":"done","pipeline":""}', { result: "Opened the Runs list" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "approve", comment: "ship" }, "approve r1 ok ship", { run: "r1" }],
+  [{ type: "gate", run: "r1", node: "ok", decision: "approve", edits: { write: "Hi" } }, `approve r1 ok  ${JSON.stringify({ write: { value: "Hi" } })}`, { run: "r1" }],
   [{ type: "gate", run: "r1", node: "ok", decision: "reject" }, "reject r1 ok "],
   [{ type: "issue", number: 3, status: "fixed", note: "done" }, 'updateIssue 3 {"status":"fixed","note":"done"}'],
+  [{ type: "issue", number: 3, status: "fixed", same: true }, 'updateIssue 3 {"status":"fixed","same":true}'],
   [{ type: "incident", op: "delete", id: "i1" }, "deleteIncident i1"],
   [{ type: "incident", op: "clear" }, "clearIncidents"],
   [{ type: "budget", monthly_usd: 25 }, "setBudget 25"],
@@ -142,7 +195,12 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "github", op: "save", repo: "o/r", auto: true }, 'githubSave {"repo":"o/r","auto":true}', { changed: "settings", result: "Reports go to o/r" }],
   [{ type: "github", op: "login" }, "githubLogin", { result: "Enter code AB12-CD34 at https://github.com/login/device (Settings > General shows when it's done)" }],
   [{ type: "github", op: "test" }, "githubTest", { result: "Can open issues in o/r" }],
+  [{ type: "duplicate_pipeline", pipeline: "demo/pipeline", title: "Two" }, "duplicatePipeline demo/pipeline Two", { changed: "pipelines", pipeline: "demo-copy/pipeline", result: "Created Demo (copy). It doesn't start by itself." }],
+  [{ type: "rename_pipeline", pipeline: "demo/pipeline", title: "週報" }, "renamePipeline demo/pipeline 週報", { changed: "pipelines", pipeline: "demo/pipeline", result: "Renamed to 週報" }],
+  [{ type: "deleted_pipeline", op: "restore", id: "d1" }, "restorePipeline d1", { changed: "pipelines", result: "Restored" }],
+  [{ type: "deleted_pipeline", op: "purge", id: "d1" }, "purgePipeline d1", { changed: "pipelines", result: "Deleted for good" }],
   [{ type: "delete_pipeline", pipeline: "demo/pipeline" }, "deletePipeline demo/pipeline", { changed: "pipelines", result: "Deleted demo/" }],
+  [{ type: "use_template", template: "meeting-notes" }, "createFromTemplate meeting-notes meeting-notes", { changed: "pipelines", pipeline: "meeting-notes/pipeline", result: "Created meeting-notes" }],
   [{ type: "chat_vision", choice: "haiku-api" }, "setVision haiku-api", { changed: "settings" }],
   [{ type: "review", run: "r1" }, "reviewRun r1", { run: "r1", result: "Two loops at write.", review: { id: "v1" } }],
   [{ type: "probe", review: "v1", index: 0 }, "reviewProbe v1 0", { result: "Probe: better than the original (1 run)" }],
@@ -199,6 +257,24 @@ describe("Chat parity: applying each action", () => {
     const r = await applyAction(a, deps, { file: new Blob(["zip"]) });
     expect(calls[0]).toMatch(/^importPipeline .* {"folder":"x","applySettings":true}$/);
     expect(r).toMatchObject({ changed: "pipelines", pipeline: "imported/pipeline", result: "Imported imported/pipeline; settings added: models.x" });
+  });
+});
+
+describe("use_template", () => {
+  it("opens the example, and finds a free name only when none was asked for", async () => {
+    const { deps, calls } = fakeDeps();
+    const real = deps.createFromTemplate;
+    let n = 0;
+    deps.createFromTemplate = async (t, name) => {
+      if (++n === 1) throw Object.assign(new Error("taken"), { status: 409 });
+      await real(t, name);
+      return { name: `${name}/pipeline` };
+    };
+    const r = await applyAction(act({ type: "use_template", template: "meeting-notes", example: true }), deps);
+    expect(calls).toEqual(["createFromTemplate meeting-notes meeting-notes-2", "tryWithExample meeting-notes-2"]);
+    expect(r.pipeline).toBeUndefined();
+    n = 0;
+    await expect(applyAction(act({ type: "use_template", template: "t", name: "mine" }), deps)).rejects.toThrow("taken");
   });
 });
 
@@ -336,5 +412,38 @@ describe("Chat engine actions in a browser (spec 006)", () => {
     const { deps, calls } = fakeDeps();
     await applyAction(act({ type: "incident", op: "seen", id: "abc" }), deps);
     expect(calls).toEqual(["incidentSeen abc"]);
+  });
+});
+
+describe("schedule cards", () => {
+  const act = (a: Record<string, unknown>) => ({ issues: [], type: "schedule", pipeline: "digest", ...a }) as unknown as AssistantAction;
+
+  it("set uses this computer's timezone for a new schedule and needs its own click", async () => {
+    const { deps, calls } = fakeDeps();
+    const a = act({ op: "set", cron: "0 8 * * *", input: { text: "The news" }, sentence: "Every day at 8:00 AM, your time" });
+    expect(needsOwnClick(a)).toBe(true);
+    expect(actionTitle(a)).toBe("Run digest on a schedule");
+    expect(actionDetails(a)).toEqual([
+      "Every day at 8:00 AM, your time",
+      "text: The news",
+      "runs start only while Agentline is open on this computer",
+    ]);
+    const r = await applyAction(a, deps);
+    expect(r).toEqual({ changed: "pipelines", result: "Every day at 8:00 AM, UTC" });
+    expect(calls).toEqual([
+      "scheduleGet digest",
+      `scheduleSet digest ${JSON.stringify({ cron: "0 8 * * *", timezone: browserZone(), input: { text: "The news" } })}`,
+    ]);
+  });
+
+  it.each([
+    ["pause", "Pause the schedule of digest", "schedulePause digest", "Paused"],
+    ["resume", "Resume the schedule of digest", "scheduleResume digest", "Resumed"],
+    ["clear", "Turn off the schedule of digest", "scheduleClear digest", "Turned off"],
+  ])("%s", async (op, title, call, result) => {
+    const { deps, calls } = fakeDeps();
+    expect(actionTitle(act({ op }))).toBe(title);
+    expect((await applyAction(act({ op }), deps)).result).toBe(result);
+    expect(calls).toEqual([call]);
   });
 });

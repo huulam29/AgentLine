@@ -15,29 +15,40 @@ import {
 import type { Defaults, FieldSpec, Issue, Model, ModelEdge, ModelNode, NodeTypes } from "../types";
 import { HarnessSelect, IssueLines, ModelSelect } from "./AiPicker";
 import { fieldWord, isAdvancedField } from "../lib/fieldWords";
-import { harnessTitle, nodeKindWord } from "../lib/words";
+import { fieldLabel, harnessTitle, nodeKindWord } from "../lib/words";
 import {
   JsonField,
   ListField,
   MapField,
   NumberField,
-  PromptField,
   SelectField,
   TextField,
   WorkspaceField,
 } from "./fields";
+import { AnswerFields } from "./AnswerFields";
+import { Instructions } from "./Instructions";
+import { TryStepDialog, type TryStepProps } from "./TryStep";
+import { ActionOptions, ActionPicker } from "./ActionOptions";
+import { withForAction } from "../lib/actions";
+import { nodeTitle } from "../lib/titles";
+import { outName, valuesFor, withInput, type ValueGroup } from "../lib/values";
 
 function FieldEditor({
   spec,
   value,
   types,
   onChange,
+  stepId,
+  values,
 }: {
   spec: FieldSpec;
   value: unknown;
   types: NodeTypes;
-  onChange: (v: unknown) => void;
+  onChange: (v: unknown, uses?: string) => void;
+  stepId: string;
+  values: ValueGroup[];
 }) {
+  if (spec.name === "output_schema") return <AnswerFields value={value} onChange={onChange} />;
   const options = spec.source ? types[spec.source] : (spec.options ?? []);
   switch (spec.kind) {
     case "select":
@@ -52,7 +63,7 @@ function FieldEditor({
         <JsonField value={value} onChange={onChange} />
       );
     case "prompt":
-      return <PromptField value={value} onChange={onChange} />;
+      return <Instructions value={value} onChange={onChange} stepId={stepId} values={values} />;
     case "workspace":
       return <WorkspaceField value={value} options={types.workspaces} onChange={onChange} />;
     case "int":
@@ -80,35 +91,53 @@ const CUSTOM_FIELDS: Record<string, string[]> = {
 
 export function NodePanel({
   node,
+  model,
   types,
   defaults,
   issues,
+  current,
   onFields,
   onRename,
   onDelete,
 }: {
   node: ModelNode;
+  model: Model;
   types: NodeTypes;
   defaults?: Defaults | null;
   issues: Issue[];
+  /** the pipeline with its unsaved edits, for trying the step */
+  current: TryStepProps["current"];
   onFields: (fields: Record<string, unknown>) => void;
   onRename: (id: string) => void;
   onDelete: () => void;
 }) {
   const [id, setId] = useState(node.id);
   useEffect(() => setId(node.id), [node.id]);
+  const [name, setName] = useState(nodeTitle(node));
+  useEffect(() => setName(nodeTitle(node)), [node]);
+  const [trying, setTrying] = useState(false);
+  const values = valuesFor(model, node.id, types.action_info);
   const schema = types.types[node.type ?? ""];
-  const custom = new Set(CUSTOM_FIELDS[node.type ?? ""] ?? []);
+  const custom = new Set(["title", ...(CUSTOM_FIELDS[node.type ?? ""] ?? [])]);
   const allSpecs = schema?.fields ?? [];
   const specs = allSpecs.filter((s) => !custom.has(s.name));
-  const shown = specs.filter((s) => s.required || node.fields[s.name] !== undefined);
+  const hasForm = node.type === "action" && !!types.action_info?.[String(node.fields.uses ?? "")]?.params;
+  const shown = specs.filter((s) => s.required || node.fields[s.name] !== undefined || (hasForm && s.name === "with"));
   const addable = specs.filter((s) => !shown.includes(s));
   const known = new Set(["type", ...allSpecs.map((s) => s.name)]);
   const unknown = Object.keys(node.fields).filter((k) => !known.has(k));
-  const set = (name: string, v: unknown) => {
+  const set = (name: string, v: unknown, uses?: string) => {
     const next = { ...node.fields };
     if (v === undefined) delete next[name];
     else next[name] = v;
+    onFields(uses ? withInput(next, uses) : next);
+  };
+  const params = (node.type === "action" && types.action_info?.[String(node.fields.uses ?? "")]?.params) || null;
+  const pickAction = (uses: string) => {
+    const reads = Array.isArray(node.fields.in) ? node.fields.in[0] : undefined;
+    const options = withForAction(types.action_info, String(node.fields.uses ?? ""), uses, node.fields.with, typeof reads === "string" ? reads : undefined);
+    const next: Record<string, unknown> = { ...node.fields, uses, with: options };
+    if (!options) delete next.with;
     onFields(next);
   };
   const advancedSet = (sp: FieldSpec) => isAdvancedField(sp.name, sp.required);
@@ -118,7 +147,7 @@ export function NodePanel({
   const addableAdvanced = addable.filter(advancedSet);
   const add = (spec: FieldSpec) =>
     set(spec.name, spec.kind === "list" ? [] : spec.kind === "map" ? {} : spec.kind === "int" ? 1 : "");
-  const aiIssues = custom.size ? issues.filter(isAiIssue) : [];
+  const aiIssues = CUSTOM_FIELDS[node.type ?? ""] ? issues.filter(isAiIssue) : [];
   const issuesFor = (name: string | null) =>
     issues.filter((i) =>
       name === null
@@ -130,14 +159,15 @@ export function NodePanel({
   // control, which is the remove button
   const fieldRow = (sp: FieldSpec) => {
     const w = fieldWord(sp.name, node.type ?? undefined);
-    const help = sp.help ?? w.help;
+    // these two have their own controls, so the file format's hint would mislead
+    const help = params && (sp.name === "with" || sp.name === "uses") ? undefined : sp.name === "prompt" || sp.name === "output_schema" ? w.help : (sp.help ?? w.help);
     return (
       <div className="field" role="group" aria-label={w.label} key={sp.name}>
         <span className="field-name">
           {w.label}
           {sp.required && <span className="req">*</span>}
           {advancedSet(sp) && <code className="field-key">{sp.name}</code>}
-          {!sp.required && (
+          {!sp.required && !(params && sp.name === "with") && (
             <button
               type="button"
               className="link"
@@ -151,7 +181,18 @@ export function NodePanel({
             </button>
           )}
         </span>
-        <FieldEditor spec={sp} value={node.fields[sp.name]} types={types} onChange={(v) => set(sp.name, v)} />
+        {node.type === "action" && sp.name === "uses" ? (
+          <ActionPicker value={node.fields.uses} types={types} onPick={pickAction} />
+        ) : params && sp.name === "with" ? (
+          <ActionOptions params={params} value={node.fields.with} values={values} onChange={(v, uses) => set("with", v, uses)} />
+        ) : (
+        <FieldEditor spec={sp} value={node.fields[sp.name]} types={types} stepId={node.id} values={values} onChange={(v, uses) => set(sp.name, v, uses)} />
+        )}
+        {sp.name === "prompt" && node.type === "agent" && (
+          <button type="button" className="try-open" onClick={() => setTrying(true)}>
+            Try this step
+          </button>
+        )}
         {help && <span className="help">{help}</span>}
         {issuesFor(sp.name).map((i, k) => (
           <span className="issue" key={k}>
@@ -172,10 +213,15 @@ export function NodePanel({
           </span>
           <input
             className="id-input"
-            value={id}
-            aria-label="node id"
-            onChange={(e) => setId(e.target.value)}
-            onBlur={() => id !== node.id && onRename(id)}
+            value={name}
+            maxLength={120}
+            aria-label="Name of this step"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              const t = name.trim().replace(/\s+/g, " ");
+              setName(t || fieldLabel(node.id));
+              if (t !== nodeTitle(node)) set("title", !t || t === fieldLabel(node.id) ? undefined : t);
+            }}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           />
         </h3>
@@ -208,15 +254,42 @@ export function NodePanel({
           defaults={defaults}
           aiIssues={aiIssues}
           issuesFor={issuesFor}
+          stepId={node.id}
+          values={values}
           onFields={onFields}
         />
       )}
       {basic.map((sp) => fieldRow(sp))}
+      {trying && (
+        <TryStepDialog
+          title={nodeTitle(node)}
+          current={current}
+          nameOf={(name) => {
+            if (name === "payload") return "The run's input";
+            if (name === "item") return "One item of the list";
+            const from = model.nodes.find((n) => outName(n) === name);
+            return from ? `What ${nodeTitle(from)} made` : fieldLabel(name);
+          }}
+          onClose={() => setTrying(false)}
+        >
+          <Instructions value={node.fields.prompt} onChange={(v, uses) => set("prompt", v, uses)} values={values} />
+        </TryStepDialog>
+      )}
       {addableBasic.length > 0 && <AddField specs={addableBasic} nodeType={node.type} onAdd={add} />}
-      {(advanced.length > 0 || unknown.length > 0 || addableAdvanced.length > 0) && (
         <details className="advanced" open={advancedOpen}>
           <summary>Advanced</summary>
           <p className="help">Fine-tuning most steps don't need. Each field shows its name in the pipeline file.</p>
+          <label className="field">
+            <span className="field-name">Name in the pipeline file</span>
+            <input
+              className="mono"
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+              onBlur={() => id !== node.id && (/^[A-Za-z_][\w-]*$/.test(id) ? onRename(id) : setId(node.id))}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+            <span className="help">Letters, digits, _ and -. Earlier runs keep the old name.</span>
+          </label>
           {advanced.map((sp) => fieldRow(sp))}
           {unknown.map((k) => (
             <div className="field" role="group" aria-label={k} key={k}>
@@ -231,7 +304,6 @@ export function NodePanel({
           ))}
           {addableAdvanced.length > 0 && <AddField specs={addableAdvanced} nodeType={node.type} onAdd={add} />}
         </details>
-      )}
     </div>
   );
 }
@@ -340,6 +412,8 @@ function RouterFields({
   defaults,
   aiIssues,
   issuesFor,
+  stepId,
+  values,
   onFields,
 }: {
   fields: Record<string, unknown>;
@@ -347,6 +421,8 @@ function RouterFields({
   defaults?: Defaults | null;
   aiIssues: Issue[];
   issuesFor: (name: string) => Issue[];
+  stepId: string;
+  values: ValueGroup[];
   onFields: (fields: Record<string, unknown>) => void;
 }) {
   const mode = routerMode(fields);
@@ -397,17 +473,21 @@ function RouterFields({
         </label>
       ) : (
         <>
-          <label className="field">
+          <div className="field" role="group" aria-label="What to decide">
             <span className="field-name">
               What to decide<span className="req">*</span>
             </span>
-            <PromptField
+            <Instructions
               value={fields.prompt}
-              onChange={(v) => onFields({ ...fields, prompt: v ?? "" })}
+              stepId={stepId}
+              values={values}
+              label="What to decide"
+              placeholder="Say how to choose, in your own words."
+              onChange={(v, uses) => onFields(uses ? withInput({ ...fields, prompt: v ?? "" }, uses) : { ...fields, prompt: v ?? "" })}
             />
-            <span className="help">what to decide; inline text or a file path</span>
+            <span className="help">The AI reads this and picks one of the ways on.</span>
             <IssueLines issues={issuesFor("prompt")} />
-          </label>
+          </div>
           <label className="field">
             <span className="field-name">Model</span>
             <ModelSelect

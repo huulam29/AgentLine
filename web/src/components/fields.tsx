@@ -64,16 +64,19 @@ export function SelectField({
   options,
   onChange,
   allowEmpty = true,
+  label,
 }: {
   value: unknown;
   options: string[];
   onChange: Change;
   allowEmpty?: boolean;
+  /** needed when no <label> wraps it */
+  label?: string;
 }) {
   const current = value == null ? "" : String(value);
   const all = current && !options.includes(current) ? [current, ...options] : options;
   return (
-    <select value={current} onChange={(e) => onChange(e.target.value || undefined)}>
+    <select value={current} aria-label={label} onChange={(e) => onChange(e.target.value || undefined)}>
       {allowEmpty && <option value="">(none)</option>}
       {all.map((o) => (
         <option key={o} value={o}>
@@ -243,70 +246,6 @@ function MapValue({ value, onChange }: { value: unknown; onChange: Change }) {
   );
 }
 
-const PROMPT_FILE = /^[\w./-]+\.(md|txt|tmpl|prompt|j2)$/;
-
-export function PromptField({
-  value,
-  onChange,
-  allowFile = true,
-}: {
-  value: unknown;
-  onChange: Change;
-  allowFile?: boolean;
-}) {
-  const fileValue =
-    value && typeof value === "object" && "file" in (value as object)
-      ? String((value as { file: unknown }).file)
-      : typeof value === "string" && PROMPT_FILE.test(value.trim())
-        ? value.trim()
-        : null;
-  const [mode, setMode] = useState<"inline" | "file">(fileValue !== null ? "file" : "inline");
-  const [text, setText] = useState(fileValue ?? (typeof value === "string" ? value : ""));
-  useEffect(() => {
-    setText(fileValue ?? (typeof value === "string" ? value : ""));
-  }, [value, fileValue]);
-  const commit = () => {
-    const before = fileValue ?? (typeof value === "string" ? value : "");
-    if (text !== before) onChange(text || undefined);
-  };
-  return (
-    <div className="prompt-field">
-      {allowFile && (
-        <div className="seg">
-          <label>
-            <input
-              type="radio"
-              checked={mode === "inline"}
-              onChange={() => setMode("inline")}
-            />{" "}
-            inline
-          </label>
-          <label>
-            <input type="radio" checked={mode === "file"} onChange={() => setMode("file")} /> file
-          </label>
-        </div>
-      )}
-      {mode === "file" ? (
-        <input
-          type="text"
-          value={text}
-          placeholder="prompts/step.md"
-          onChange={(e) => setText(e.target.value)}
-          onBlur={commit}
-        />
-      ) : (
-        <textarea
-          rows={6}
-          value={text}
-          placeholder="Use {{artifact.field}} for inputs"
-          onChange={(e) => setText(e.target.value)}
-          onBlur={commit}
-        />
-      )}
-    </div>
-  );
-}
-
 export function WorkspaceField({
   value,
   options,
@@ -326,7 +265,7 @@ export function WorkspaceField({
   };
   return (
     <div className="ws-field">
-      <SelectField value={type} options={options} onChange={(t) => update(String(t ?? ""), image)} />
+      <SelectField label="Kind of workspace" value={type} options={options} onChange={(t) => update(String(t ?? ""), image)} />
       {type && (
         <TextField
           value={image}

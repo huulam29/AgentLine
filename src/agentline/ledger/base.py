@@ -3,6 +3,7 @@ the small set of row operations below, so a new backend (Postgres) only implemen
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -21,6 +22,7 @@ class Run:
     error: str | None = None
     created_at: float = 0.0
     updated_at: float = 0.0
+    deleted_at: float | None = None  # its content is gone (ledger.forget); only a stub is left
 
 
 @dataclass
@@ -194,13 +196,101 @@ class Job:
     updated_at: float = 0.0
 
 
+@dataclass
+class RunInfo:
+    """What people set on a run and what is derived from it (`run_info`; agentline.runtitles).
+    Kept apart from `runs`, whose `updated_at` means that something happened in the run."""
+
+    run_id: str
+    title: str | None = None  # the name a person gave it
+    auto_title: str | None = None  # from its result or input; "" when they have none
+    pinned_at: float | None = None
+    archived_at: float | None = None  # see RunRow.archived for whether it still counts
+    source_at: float | None = None  # the run's updated_at when the derived part was filled
+
+
+@dataclass
+class RunRow:
+    """One line of the run list: the run without its payload, its info and its number."""
+
+    id: str
+    flow: str
+    status: str
+    error: str | None
+    cost_usd: float
+    budget_usd: float | None
+    created_at: float
+    updated_at: float
+    title: str | None
+    auto_title: str | None
+    pinned_at: float | None
+    archived: bool  # archived, and nothing has happened in the run since
+    indexed: bool  # title and search text were filled at least once
+    number: int  # 1 for the pipeline's oldest run
+    list_id: str | None = None  # the list (Batch) that started it, and its row there
+    list_title: str | None = None
+    list_row: int | None = None
+
+
+@dataclass
+class Batch:
+    """A list (agentline.lists): one pipeline started once per row. `state`: active | paused |
+    stopped (nothing more starts; the rows left are left out). Whether it is done follows from
+    its rows' runs and is never stored."""
+
+    id: str
+    flow: str
+    title: str
+    state: str
+    at_once: int
+    created_by: str
+    columns: list[str] = field(default_factory=list)  # the input's column names
+    shared: dict[str, Any] = field(default_factory=dict)  # answers every row gets
+    request_key: str | None = None  # unique: a repeated Start finds the first list
+    paused_because: str | None = None  # person | budget | setup | failing
+    note: str | None = None  # why it paused itself, in a sentence
+    active_since: float = 0.0  # failures before a start, resume or retry don't pause it again
+    created_at: float = 0.0
+    updated_at: float = 0.0
+
+
+@dataclass
+class BatchRow:
+    """A row of a list. `state`: queued (its run starts, or is retried when it has one, as soon
+    as there is room) | started | left-out (`note` says why). The run_* fields are read from its
+    run."""
+
+    batch_id: str
+    idx: int  # 1 for the first row
+    state: str
+    cells: list[str] = field(default_factory=list)  # as given, in the order of Batch.columns
+    payload: dict[str, Any] = field(default_factory=dict)  # this row's own answers
+    note: str | None = None
+    run_id: str | None = None
+    queued_by: str | None = None  # who asked for this start or retry
+    run_status: str | None = None
+    run_error: str | None = None
+    run_title: str | None = None
+    run_cost: float | None = None
+    run_updated_at: float | None = None
+
+
 class LedgerTx(Protocol):
     # runs
     def insert_run(self, run: Run) -> None: ...
     def get_run(self, run_id: str) -> Run | None: ...
     def get_run_by_dedupe(self, dedupe_key: str) -> Run | None: ...
     def update_run(self, run_id: str, **fields: Any) -> None: ...
-    def list_runs(self, status: str | None = None, limit: int = 100) -> list[Run]: ...
+    def list_runs(
+        self, status: str | None = None, limit: int = 100, *, deleted: bool = False
+    ) -> list[Run]:
+        """Newest first. A deleted run is no run (`get_run` is None too) except with
+        `deleted=True`, for totals that must still count it, and in `get_run_by_dedupe`."""
+        ...
+
+    def forget_run(self, run_id: str, at: float) -> bool: ...
+    def forgotten_files(self) -> dict[str, list[str]]: ...
+    def forgotten_done(self, run_id: str) -> None: ...
     def add_cost(
         self,
         run_id: str,
@@ -219,6 +309,50 @@ class LedgerTx(Protocol):
         ...
 
     def list_costs(self, run_id: str) -> list[dict[str, Any]]: ...
+
+    # run names, pins, archive and the run list (agentline.runtitles; schema version 3). None
+    # of these changes a `runs` row.
+    def get_run_info(self, run_id: str) -> RunInfo | None: ...
+    def set_run_info(self, run_id: str, **fields: Any) -> None:
+        """Set `title` (+ `title_search`), `pinned_at` or `archived_at`; the rest stays."""
+        ...
+
+    def put_run_index(self, run_id: str, auto_title: str, search: str, source_at: float) -> None:
+        """Store the derived title and search text, read when `updated_at` was `source_at`."""
+        ...
+
+    def stale_run_ids(self, limit: int, since: float | None = None) -> list[str]:
+        """Runs without derived text, or that ended or stopped for a person after it was
+        filled; newest first. `since`: only runs updated at or after it."""
+        ...
+
+    def run_flows(self) -> list[str]:
+        """The names of the pipelines that have runs, sorted."""
+        ...
+
+    def run_row(self, run_id: str) -> RunRow | None: ...
+    def latest_run_rows(self) -> list[RunRow]:
+        """The newest run of each pipeline."""
+        ...
+
+    def search_runs(
+        self,
+        *,
+        words: Sequence[str] = (),
+        number: int | None = None,
+        statuses: Sequence[str] = (),
+        flow: str | None = None,
+        archived: bool | None = False,
+        pinned: bool | None = None,
+        before: tuple[float, str] | None = None,
+        limit: int = 50,
+        in_list: bool | None = None,
+    ) -> list[RunRow]:
+        """Newest first. `words` (folded, see runtitles.fold): each must be in the title or
+        search text; `number`: the pipeline's nth run; `archived` / `pinned`: None for both;
+        `before`: only runs older than this (created_at, id), for paging; `in_list`: False
+        leaves out the runs a list started, True keeps only those."""
+        ...
 
     # executions
     def insert_execution(self, ex: Execution) -> None: ...
@@ -368,6 +502,56 @@ class LedgerTx(Protocol):
 
     def prune_jobs(self, before: float) -> int:
         """Delete finished jobs older than `before`; returns how many."""
+        ...
+
+    # lists: a pipeline started once per row (agentline.lists; schema version 4)
+    def insert_batch(self, batch: Batch, rows: Sequence[BatchRow]) -> bool:
+        """Insert with its rows; False (nothing written) when its request_key exists."""
+        ...
+
+    def get_batch(self, batch_id: str) -> Batch | None: ...
+    def get_batch_by_key(self, request_key: str) -> Batch | None: ...
+    def list_batches(self, limit: int = 50) -> list[Batch]:
+        """Newest first."""
+        ...
+
+    def update_batch(
+        self, batch_id: str, *, expect_state: str | None = None, **fields: Any
+    ) -> bool:
+        """Set fields (and updated_at); with `expect_state`, only while the list has it."""
+        ...
+
+    def due_batches(self) -> list[Batch]:
+        """Active lists with a queued row, oldest first."""
+        ...
+
+    def next_batch_row(self, batch_id: str) -> BatchRow | None:
+        """The first queued row, with its payload and its run's fields."""
+        ...
+
+    def update_batch_row(
+        self, batch_id: str, idx: int, *, expect_state: str | None = None, **fields: Any
+    ) -> bool: ...
+    def list_batch_rows(self, batch_id: str) -> list[BatchRow]:
+        """In order, with their runs' fields and without payloads."""
+        ...
+
+    def batch_counts(
+        self, batch_ids: Sequence[str]
+    ) -> list[tuple[str, str, str | None, int, float]]:
+        """(list, row state, run status, how many, what their runs cost), grouped."""
+        ...
+
+    def batch_waiting(self, batch_id: str) -> list[tuple[int, Execution]]:
+        """(row, waiting step) of the list's runs, in row order."""
+        ...
+
+    def flow_costs(self, flow: str, limit: int) -> list[float]:
+        """What the pipeline's newest done runs that cost something cost."""
+        ...
+
+    def cost_since(self, since: float) -> float:
+        """What all runs cost since then."""
         ...
 
 

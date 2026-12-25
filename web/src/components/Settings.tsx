@@ -2,7 +2,7 @@
 // Everything is stored on the server: agentline.toml (harnesses/providers/models, edited table by
 // table so comments survive) and the secrets file (keys, write-only).
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import {
   compatibleForKind,
@@ -23,7 +23,7 @@ import { ChatSection, GeneralSection, SkillsSection } from "./SettingsExtra";
 import { ModelsPage } from "./settings/ModelsPage";
 import { AddHarnessDialog } from "./AddHarness";
 import { harnessStatus } from "../lib/models";
-import { tabFromHash } from "../lib/setupFix";
+import { settingsHref, tabFromHash } from "../lib/setupFix";
 import { OtherKeys } from "./settings/parts";
 import { McpSection } from "./Mcp";
 import { PeoplePage } from "./settings/PeoplePage";
@@ -64,6 +64,13 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
     return () => window.removeEventListener("hashchange", on);
   }, []);
   const [selected, setSelected] = useState<Selected>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const ready = data !== null;
+  useEffect(() => {
+    // on a phone the tabs are wider than the screen: show the open one
+    const el = strip.current?.querySelector<HTMLElement>("[aria-selected=true]");
+    el?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [tab, ready]);
 
   useEffect(() => {
     const load = () =>
@@ -100,6 +107,8 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
     }
   };
   const goTab = (t: Tab, sel: Selected = null) => {
+    // the address follows, so a reload opens the same tab; no new entry for the Back button
+    window.history.replaceState(null, "", settingsHref(t));
     setTab(t);
     setSelected(sel);
     setError(null);
@@ -111,7 +120,7 @@ export function Settings({ onChanged }: { onChanged?: () => void }) {
     <div className="settings">
       <div className="toolbar">
         <strong>Settings</strong>
-        <div className="tabs" role="tablist">
+        <div className="tabs" role="tablist" ref={strip}>
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -442,9 +451,9 @@ function HarnessesSection({
       title="AI tools"
       intro={
         <>
-          The program that drives the model for agent steps and the Chat (a harness). Built-in needs only a model
-          from the Models page; Claude Code, Codex and Aider are programs on this computer. Only these can be
-          picked anywhere.
+          The program that works with the AI model, in your AI steps and in the Chat. Built-in needs only a model
+          from the Models page. The others, such as Claude Code or Codex, are programs on this computer; add one
+          here to use it.
         </>
       }
       actions={

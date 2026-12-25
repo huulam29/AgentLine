@@ -2,21 +2,27 @@
 
 Each template is a directory here with a `pipeline.yaml` (its top-level `description:` is what
 `agentline templates` shows) plus any prompts and schemas it refers to by relative path.
+`gallery.json` is the template's card in the web's gallery (phase 83: group `everyday` or
+`software`, order in it, what you give, what you get, optional title); it is not copied.
 `copy_template` writes the pipeline as `<dest>/<name>.yaml`, so a pipelines directory can hold
 several pipelines, and copies the other files next to it with their relative paths.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from importlib import resources
 from importlib.resources.abc import Traversable
 from pathlib import Path
+from typing import Any
 
 from agentline.errors import ValidationError
 
 PIPELINE_FILE = "pipeline.yaml"
+GALLERY_FILE = "gallery.json"
+GROUPS = ("everyday", "software")
 # What an empty pipelines folder starts with (the Mac app's first run, Settings > General):
 # it runs with only a model, so it validates on a clean install (phase 60).
 STARTER_TEMPLATE = "summarize-and-approve"
@@ -31,6 +37,13 @@ class Template:
     description: str
     root: Traversable
 
+    def gallery(self) -> dict[str, Any]:
+        try:
+            d = json.loads((self.root / GALLERY_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            d = {}
+        return d if isinstance(d, dict) else {}
+
     def files(self) -> list[tuple[str, Traversable]]:
         """(relative path, file) for every file in the template, the pipeline first."""
         out: list[tuple[str, Traversable]] = []
@@ -41,7 +54,7 @@ class Template:
                 if child.is_dir():
                     if child.name != "__pycache__":
                         walk(child, rel + "/")
-                elif rel != PIPELINE_FILE:
+                elif rel not in (PIPELINE_FILE, GALLERY_FILE):
                     out.append((rel, child))
 
         walk(self.root, "")
@@ -71,6 +84,10 @@ def get_template(name: str) -> Template:
     raise ValidationError(f"unknown template {name!r} (known: {known})")
 
 
+def valid_name(name: str) -> bool:
+    return bool(_VALID_NAME.match(name))
+
+
 def render_pipeline(text: str, name: str) -> str:
     """The template's pipeline YAML with its top-level `name:` set to `name`."""
     if not _NAME_LINE.search(text):
@@ -87,7 +104,7 @@ def copy_template(
     Returns the files written, the pipeline first."""
     t = get_template(template)
     pipeline_name = name or t.name
-    if not _VALID_NAME.match(pipeline_name):
+    if not valid_name(pipeline_name):
         raise ValidationError(
             f"invalid pipeline name {pipeline_name!r}: use letters, digits, '-', '_' or '.'"
         )
@@ -109,4 +126,11 @@ def copy_template(
     return [p for p, _ in plan]
 
 
-__all__ = ["Template", "copy_template", "get_template", "list_templates", "render_pipeline"]
+__all__ = [
+    "Template",
+    "copy_template",
+    "get_template",
+    "list_templates",
+    "render_pipeline",
+    "valid_name",
+]

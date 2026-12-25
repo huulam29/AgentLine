@@ -18,6 +18,8 @@ from agentline.ids import content_hash
 from agentline.ledger.base import (
     Artifact,
     ArtifactLink,
+    Batch,
+    BatchRow,
     Effect,
     Execution,
     Job,
@@ -130,6 +132,94 @@ def test_list_runs_newest_first_with_status_and_limit(ledger: Ledger) -> None:
         assert [r.id for r in tx.list_runs("done")] == ["r3", "r1"]
         assert [r.id for r in tx.list_runs("running", limit=1)] == ["r4"]
         assert tx.list_runs("cancelled") == []
+
+
+def test_run_info_is_set_field_by_field_and_never_touches_the_run(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_run(mk_run("r1", status="done"))
+        before = tx.get_run("r1")
+        assert tx.get_run_info("r1") is None
+        tx.put_run_index("r1", "Auto", "auto text", T0)
+        tx.set_run_info("r1", title="Mine", title_search="mine")
+        tx.set_run_info("r1", pinned_at=T0 + 1)
+        tx.set_run_info("r1", archived_at=T0 + 2)
+        tx.put_run_index("r1", "Auto 2", "other text", T0 + 3)
+    with ledger.read() as tx:
+        info = tx.get_run_info("r1")
+        assert info is not None and (info.title, info.auto_title) == ("Mine", "Auto 2")
+        assert (info.pinned_at, info.archived_at, info.source_at) == (T0 + 1, T0 + 2, T0 + 3)
+        assert tx.get_run("r1") == before
+    with pytest.raises(ValueError), ledger.tx() as tx:
+        tx.set_run_info("r1", status="done")
+
+
+def test_stale_run_ids_newest_first_until_filled(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        for i, status in enumerate(("done", "running", "waiting")):
+            tx.insert_run(mk_run(f"r{i}", status=status, created_at=T0 + i, updated_at=T0 + i))
+        assert tx.stale_run_ids(10) == ["r2", "r1", "r0"]
+        assert tx.stale_run_ids(1) == ["r2"]
+        assert tx.stale_run_ids(10, since=T0 + 1) == ["r2", "r1"]
+        for i in range(3):
+            tx.put_run_index(f"r{i}", "", "", T0 + i)
+        assert tx.stale_run_ids(10) == []
+        for i in range(3):
+            tx.update_run(f"r{i}", updated_at=T0 + 50)
+        assert tx.stale_run_ids(10) == ["r2", "r0"]  # r1 is still going: its input is known
+        tx.insert_run(mk_run("named", created_at=T0 + 9))
+        tx.set_run_info("named", title="x", title_search="x")
+        assert "named" in tx.stale_run_ids(10)  # a name alone isn't the search text
+
+
+def test_search_runs_filters_pages_and_numbers(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        for i in range(6):
+            flow, status = ("a", "done") if i % 2 == 0 else ("b", "dead")
+            tx.insert_run(mk_run(f"r{i}", flow=flow, status=status, created_at=T0 + i // 2))
+            tx.put_run_index(f"r{i}", f"t{i}", f"text 50%_{i} {flow}", T0)
+        tx.set_run_info("r4", title="Travel", title_search="travel")
+
+        def ids(**kw: Any) -> list[str]:
+            return [r.id for r in tx.search_runs(**kw)]
+
+        assert ids() == ["r5", "r4", "r3", "r2", "r1", "r0"]  # equal times: by id
+        assert ids(words=["travel"]) == ["r4"]
+        assert ids(words=["text", "a"]) == ["r4", "r2", "r0"]
+        assert ids(words=["50%_3"]) == ["r3"]  # not a pattern
+        assert ids(words=["text", "nope"]) == []
+        assert ids(statuses=["dead", "rejected"]) == ["r5", "r3", "r1"]
+        assert ids(flow="a", limit=2) == ["r4", "r2"]
+        assert ids(before=(T0 + 1, "r3")) == ["r2", "r1", "r0"]
+        assert ids(number=2) == ["r3", "r2"] and ids(number=2, flow="a") == ["r2"]
+        assert ids(number=9) == [] and ids(number=0) == []
+        rows = {r.id: r for r in tx.search_runs(statuses=["done"])}
+        assert {i: r.number for i, r in rows.items()} == {"r4": 3, "r2": 2, "r0": 1}
+        assert rows["r4"].title == "Travel" and rows["r4"].auto_title == "t4"
+        row = tx.run_row("r5")
+        assert row is not None and row.number == 3 and row.indexed
+        assert tx.run_row("nope") is None
+        assert tx.run_flows() == ["a", "b"]
+        assert [(r.id, r.number) for r in tx.latest_run_rows()] == [("r4", 3), ("r5", 3)]
+
+
+def test_archived_and_pinned_runs(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        for i in range(3):
+            tx.insert_run(mk_run(f"r{i}", status="done", created_at=T0 + i))
+        tx.set_run_info("r0", archived_at=T0)
+        tx.set_run_info("r1", pinned_at=T0)
+
+        def ids(**kw: Any) -> list[str]:
+            return [r.id for r in tx.search_runs(**kw)]
+
+        assert ids() == ["r2", "r1"] and ids(archived=True) == ["r0"]
+        assert ids(archived=None) == ["r2", "r1", "r0"]
+        assert ids(pinned=True) == ["r1"] and ids(pinned=False) == ["r2"]
+        assert [r.id for r in tx.list_runs()] == ["r2", "r1", "r0"]  # archiving hides nothing here
+        tx.update_run("r0", status="running", updated_at=T0 + 5)  # retried: it's back
+        assert ids() == ["r2", "r1", "r0"]
+        tx.update_run("r0", status="done", updated_at=T0 + 6)
+        assert ids(archived=True) == []
 
 
 def test_run_level_cost_leaves_the_execution_alone(ledger: Ledger) -> None:
@@ -843,3 +933,141 @@ def test_jobs_dedupe_claim_order_and_lease(ledger: Ledger) -> None:
         assert done is not None and done.result == {"record": "t1"} and not done.interactive
         assert tx.prune_jobs(T0 + 100) == 2  # finished ones only
         assert sorted(j.id for j in tx.list_jobs()) == ["j2", "j4"]
+
+
+# -- lists (schema version 4) -------------------------------------------------------------------
+def _list(batch_id: str = "l1", key: str | None = None, at: float = T0, **kw: Any) -> Batch:
+    base: dict[str, Any] = dict(
+        id=batch_id, flow="f", title="Kundenbriefe ü", state="active", at_once=2,
+        created_by="ann", columns=["Name", "Größe"], shared={"tone": "Formal", "n": 3},
+        request_key=key, active_since=at, created_at=at, updated_at=at,
+    )  # fmt: skip
+    return Batch(**{**base, **kw})
+
+
+def _rows(batch_id: str = "l1", n: int = 3) -> list[BatchRow]:
+    return [
+        BatchRow(batch_id, i, "queued", cells=[f"n{i}", "=1+1"], payload={"name": f"n{i}"},
+                 queued_by="ann")
+        for i in range(1, n + 1)
+    ]  # fmt: skip
+
+
+def test_list_round_trip_and_request_key(ledger: Ledger) -> None:
+    b = _list(key="k1")
+    with ledger.tx() as tx:
+        assert tx.insert_batch(b, _rows())
+        assert not tx.insert_batch(_list("l2", key="k1"), _rows("l2"))  # a second click
+        assert tx.insert_batch(_list("l3", at=T0 + 1), _rows("l3", 1))
+    with ledger.read() as tx:
+        assert tx.get_batch("l1") == b and tx.get_batch_by_key("k1") == b
+        assert tx.get_batch("l2") is None and tx.get_batch_by_key("nope") is None
+        assert [x.id for x in tx.list_batches()] == ["l3", "l1"]
+        assert [x.id for x in tx.list_batches(limit=1)] == ["l3"]
+        assert [x.id for x in tx.due_batches()] == ["l1", "l3"]
+        first = tx.next_batch_row("l1")
+        assert first is not None and (first.idx, first.payload) == (1, {"name": "n1"})
+        assert [r.cells for r in tx.list_batch_rows("l1")][2] == ["n3", "=1+1"]
+
+
+def test_list_updates_are_guarded(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_batch(_list(), _rows(n=1))
+        assert tx.update_batch("l1", expect_state="active", state="paused", paused_because="budget")
+        assert not tx.update_batch("l1", expect_state="active", state="stopped")
+        assert tx.due_batches() == []
+        assert tx.update_batch_row("l1", 1, expect_state="queued", state="left-out", note="empty")
+        assert not tx.update_batch_row("l1", 1, expect_state="queued", state="started")
+        assert tx.next_batch_row("l1") is None
+        with pytest.raises(ValueError):
+            tx.update_batch("l1", nope=1)
+    with ledger.read() as tx:
+        got = tx.get_batch("l1")
+        assert got is not None and (got.state, got.paused_because) == ("paused", "budget")
+        assert got.updated_at > T0
+
+
+def test_list_rows_follow_their_runs(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_batch(_list(), _rows())
+        tx.insert_run(mk_run("r1", status="waiting"))
+        tx.insert_run(mk_run("r2", status="done", created_at=T0 + 1))
+        tx.insert_run(mk_run("alone", status="done", created_at=T0 + 2))
+        tx.insert_execution(mk_exec("x1", status="waiting", detail={"kind": "gate"}))
+        tx.insert_execution(mk_exec("x0", node_id="b", status="done"))
+        tx.insert_execution(mk_exec("x2", run_id="r2", status="done"))
+        tx.add_cost("r2", "x2", 1, 0.25, "model")
+        for i in (1, 2):
+            tx.update_batch_row("l1", i, state="started", run_id=f"r{i}")
+        tx.put_run_index("r2", "Travel", "travel", T0)
+    with ledger.read() as tx:
+        rows = tx.list_batch_rows("l1")
+        assert [(r.run_id, r.run_status) for r in rows] == [
+            ("r1", "waiting"), ("r2", "done"), (None, None),
+        ]  # fmt: skip
+        assert (rows[1].run_title, rows[1].run_cost) == ("Travel", 0.25)
+        counts = sorted(tx.batch_counts(["l1", "zz"]), key=str)
+        assert counts == [
+            ("l1", "queued", None, 1, 0.0), ("l1", "started", "done", 1, 0.25),
+            ("l1", "started", "waiting", 1, 0.0),
+        ]  # fmt: skip
+        assert tx.batch_counts([]) == []
+        assert [(i, x.id) for i, x in tx.batch_waiting("l1")] == [(1, "x1")]
+        assert [r.id for r in tx.search_runs(in_list=False)] == ["alone"]
+        assert [r.id for r in tx.search_runs(in_list=True)] == ["r2", "r1"]
+        row = tx.run_row("r2")
+        assert row is not None
+        assert (row.list_id, row.list_title, row.list_row) == ("l1", "Kundenbriefe ü", 2)
+        assert tx.flow_costs("f", 5) == [0.25] and tx.flow_costs("other", 5) == []
+        assert tx.cost_since(T0) == 0.25 and tx.cost_since(time.time() + 60) == 0
+
+
+def test_a_run_belongs_to_one_row(ledger: Ledger) -> None:
+    with ledger.tx() as tx:
+        tx.insert_batch(_list(), _rows())
+        tx.insert_run(mk_run("r1"))
+        tx.update_batch_row("l1", 1, state="started", run_id="r1")
+    with pytest.raises(Exception), ledger.tx() as tx:  # noqa: B017 (each backend has its own)
+        tx.update_batch_row("l1", 2, state="started", run_id="r1")
+
+
+def test_forget_run_leaves_a_stub_and_what_others_use(ledger: Ledger) -> None:
+    def art(h: str, storage: str) -> Artifact:
+        return Artifact(hash=h, kind="json", media_type="application/json", size=1, summary="s",
+                        storage=storage, path=None, created_at=T0)  # fmt: skip
+
+    with ledger.tx() as tx:
+        for i, r in enumerate(("r1", "r2")):
+            tx.insert_run(mk_run(r, status="done", dedupe_key=f"k-{r}", created_at=T0 + i))
+            tx.insert_execution(mk_exec(f"x-{r}", r, status="done", correlation_key=f"g:{r}"))
+            tx.add_cost(r, f"x-{r}", 1, 0.5, "note")
+            tx.add_audit("me", "approve", r, "a", {"gate": "a#1", "comment": "secret"})
+            tx.set_run_info(r, title="T")
+        for h in ("own", "shared"):
+            tx.put_artifact(art(h, "file"))
+        for r, h in (("r1", "own"), ("r1", "shared"), ("r2", "shared")):
+            tx.add_artifact_link(
+                ArtifactLink(run_id=r, execution_id=f"x-{r}", node_id="a", iteration=1, name="o",
+                             hash=h, direction="wrote", at=T0)
+            )  # fmt: skip
+        tx.insert_event("g:r1", {"comment": "secret"}, T0)
+    with ledger.tx() as tx:
+        assert tx.forget_run("r1", T0 + 9)
+        assert not tx.forget_run("r1", T0 + 9) and not tx.forget_run("nope", T0)
+        assert tx.get_run("r1") is None and tx.run_row("r1") is None
+        assert [r.id for r in tx.list_runs()] == ["r2"]
+        assert [r.id for r in tx.list_runs("done", deleted=True)] == ["r2", "r1"]
+        stub = tx.get_run_by_dedupe("k-r1")
+        assert stub is not None and stub.deleted_at == T0 + 9 and stub.cost_usd == 0.5
+        assert tx.list_executions("r1") == [] and tx.list_artifact_links("r1") == []
+        assert [c["usd"] for c in tx.list_costs("r1")] == [0.5]
+        assert tx.list_audit("r1")[0].detail == {"gate": "a#1"}
+        assert tx.list_audit("r2")[0].detail["comment"] == "secret"
+        assert tx.get_artifact("own") is None and tx.get_artifact("shared") is not None
+        assert tx.run_row("r2").number == 2  # type: ignore[union-attr]
+        assert tx.stale_run_ids(10) == ["r2"]
+        assert tx.forgotten_files() == {"r1": ["own"]}
+        tx.put_artifact(art("own", "file"))  # stored again by another run
+        assert tx.forgotten_files() == {"r1": []}
+        tx.forgotten_done("r1")
+        assert tx.forgotten_files() == {}

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { NAME_RE, PROVIDER_PRESETS, submitSecret } from "../../lib/ai";
+import { KEY_HELP, keyMixUp } from "../../lib/keyHelp";
 import { sourceTitle } from "../../lib/models";
 import type { ProviderInfo, ProviderTest, Settings as SettingsData } from "../../types";
 import { ClaudeLoginPanel, ModelCheckList, errText } from "./parts";
@@ -31,7 +32,7 @@ const CHOICES: Choice[] = [
   { id: "anthropic", title: "Anthropic API", hint: "Claude models, billed per token.", provider: "anthropic", preset: "Anthropic API key", kind: "key" },
   { id: "openai", title: "OpenAI", hint: "GPT models, billed per token.", provider: "openai", preset: "OpenAI", kind: "key" },
   { id: "claude", title: "Claude subscription", hint: "Your Pro/Max login, used through Claude Code.", provider: "claude", preset: "Claude subscription", kind: "login" },
-  { id: "ollama", title: "Local server", hint: "Ollama or another server on this computer. No key.", provider: "ollama", preset: "Ollama", kind: "url" },
+  { id: "ollama", title: "Local server", hint: "Ollama or another AI program on this computer. Free, no key; slower.", provider: "ollama", preset: "Ollama", kind: "url" },
   { id: "custom", title: "Custom endpoint", hint: "Any OpenAI-compatible URL: a private server, a gateway.", kind: "custom" },
 ];
 
@@ -63,7 +64,9 @@ export function AddModelsDialog(props: FlowProps) {
 }
 
 /** The three steps. `embedded`: inside another dialog (first-run setup): smaller headings, no
- * Escape handler, and no Cancel on the first step (the host has its own buttons). */
+ * Escape handler, and no Cancel before the models (the host has its own buttons). `onConnected`:
+ * asked when a source works and has models already set up; true = the host goes on, so nobody has
+ * to choose among hundreds of models first. */
 export function AddModelsFlow({
   data,
   start,
@@ -71,7 +74,8 @@ export function AddModelsFlow({
   onReload,
   onClose,
   embedded = false,
-}: FlowProps & { embedded?: boolean }) {
+  onConnected,
+}: FlowProps & { embedded?: boolean; onConnected?: () => Promise<boolean> }) {
   const H = embedded ? "h3" : "h2";
   const initial = choiceFor(start.provider, data);
   const [choice, setChoice] = useState<Choice | null>(initial);
@@ -104,6 +108,8 @@ export function AddModelsFlow({
         setErr(r.error ?? "The source didn't answer.");
         return false;
       }
+      const ready = data.models.some((m) => m.provider === name && r.models.some((x) => x.id === m.model));
+      if (ready && onConnected && (await onConnected())) return true;
       setTested(r);
       setChoice((c) => (c ? { ...c, provider: name } : c)); // a custom endpoint is named in the connect step
       setStep("models");
@@ -191,16 +197,25 @@ export function AddModelsFlow({
             onApplied={onApplied}
             onTest={test}
             onReload={onReload}
+            next={onConnected ? "Connect" : "Next: choose models"}
           />
         )}
 
         {step === "models" && choice?.provider && (
           <>
             <H id="add-models-title">Choose models from {provider ? sourceTitle(provider) : choice.title}</H>
-            {tested ? (
+            {tested && !tested.models.length ? (
+              <>
+                <p>It answers, but it has no models yet.</p>
+                {choice.id === "ollama" ? <GetOllamaModel /> : <p className="help">Add a model there, then check again.</p>}
+                <button type="button" className="primary" disabled={busy} onClick={() => void test(choice.provider ?? "")}>
+                  {busy ? "Checking…" : "Check again"}
+                </button>
+              </>
+            ) : tested ? (
               <>
                 <p className="help ok">
-                  Connected: {tested.count ?? tested.models.length} models
+                  Connected: {tested.models.length === 1 ? "one model" : `${tested.count ?? tested.models.length} models`}
                   {tested.models.some((m) => m.free) ? `, ${tested.models.filter((m) => m.free).length} free` : ""}.
                 </p>
                 <ModelCheckList
@@ -228,13 +243,26 @@ export function AddModelsFlow({
             </button>
           )}
           <span className="grow" />
-          {!(embedded && step === "provider") && (
+          {!(embedded && step !== "models") && (
             <button type="button" disabled={busy} onClick={onClose}>
               {step === "models" ? "Done" : "Cancel"}
             </button>
           )}
         </div>
     </>
+  );
+}
+
+/** The part of the Ollama steps that is also shown when it runs without a model. */
+function GetOllamaModel() {
+  return (
+    <p className="help">
+      Get a model: choose one in Ollama&apos;s window and send it a message, or type{" "}
+      <code>ollama pull llama3.2</code> in Terminal. A model is a download of a few GB.{" "}
+      <a href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">
+        See all models
+      </a>
+    </p>
   );
 }
 
@@ -249,6 +277,7 @@ function ConnectStep({
   onApplied,
   onTest,
   onReload,
+  next,
 }: {
   choice: Choice;
   provider: ProviderInfo | undefined;
@@ -260,6 +289,8 @@ function ConnectStep({
   onApplied: (r: SettingsData) => void;
   onTest: (name: string) => Promise<boolean>;
   onReload: () => void;
+  /** the button's words: what comes after a source that works */
+  next: string;
 }) {
   const [key, setKey] = useState("");
   const [replace, setReplace] = useState(false);
@@ -287,6 +318,8 @@ function ConnectStep({
 
   if (choice.kind === "key" && provider?.api_key_env) {
     const env = provider.api_key_env;
+    const help = KEY_HELP[env];
+    const mixUp = keyMixUp(env, key);
     return (
       <form
         className="connect"
@@ -310,6 +343,20 @@ function ConnectStep({
             </button>
           </p>
         ) : (
+          <>
+          {help && (
+            <ol className="key-steps">
+              <li>
+                Open{" "}
+                <a href={help.link} target="_blank" rel="noopener noreferrer">
+                  {help.place}
+                </a>{" "}
+                and sign in, or make an account.
+              </li>
+              <li>{help.make}</li>
+              <li>Paste it here.</li>
+            </ol>
+          )}
           <label className="field">
             <span className="field-name">{title} API key</span>
             <input
@@ -318,14 +365,21 @@ function ConnectStep({
               spellCheck={false}
               autoFocus
               value={key}
-              placeholder={env}
+              placeholder={help ? `starts with ${help.starts}` : env}
               onChange={(e) => setKey(e.target.value)}
             />
-            <span className="help">Saved on this computer only ({env}); never shown again. Tested before the next step.</span>
+            <span className="help">An API key is like a password for programs. It stays on this computer ({env}) and is never shown again.</span>
           </label>
+          {mixUp && (
+            <p className="issue small" role="status">
+              {mixUp}
+            </p>
+          )}
+          {help && <p className="help">{help.cost}</p>}
+          </>
         )}
         <button type="submit" className="primary" disabled={busy || (!(connected && !replace) && !key)}>
-          {busy ? "Checking…" : "Next: choose models"}
+          {busy ? "Checking…" : next}
         </button>
       </form>
     );
@@ -336,11 +390,18 @@ function ConnectStep({
       <div className="connect">
         <H id="add-models-title">Connect your Claude subscription</H>
         <p className="help">
-          It uses Claude Code&apos;s own login. Sign in with <code>claude auth login</code> in Terminal, then check again.
+          Agentline works through Claude Code, with the login of your Pro or Max plan. No API key needed.
         </p>
-        <ClaudeLoginPanel provider={provider.name} ready={connected} onChanged={onReload} />
+        <ClaudeLoginPanel
+          provider={provider.name}
+          ready={connected}
+          onChanged={() => {
+            setErr(null); // "signed out" from an earlier try
+            onReload();
+          }}
+        />
         <button type="button" className="primary" disabled={busy} onClick={() => void onTest(provider.name)}>
-          {busy ? "Checking…" : "Next: choose models"}
+          {busy ? "Checking…" : next}
         </button>
       </div>
     );
@@ -380,8 +441,29 @@ function ConnectStep({
           <input type="text" value={name} placeholder="homelab" autoFocus onChange={(e) => setName(e.target.value)} />
         </label>
       )}
+      {choice.id === "ollama" && (
+        <>
+          <ol className="key-steps">
+            <li>
+              Get Ollama at{" "}
+              <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">
+                ollama.com/download
+              </a>{" "}
+              and open it.
+            </li>
+            <li>
+              <GetOllamaModel />
+            </li>
+            <li>Press {next} here.</li>
+          </ol>
+          <p className="help">
+            Your text stays on this computer. For long texts, make the context length larger in Ollama&apos;s settings: it
+            reads only the first few pages otherwise.
+          </p>
+        </>
+      )}
       <label className="field">
-        <span className="field-name">Server URL (OpenAI-compatible)</span>
+        <span className="field-name">{choice.id === "ollama" ? "Address (leave it as it is for Ollama)" : "Server URL (OpenAI-compatible)"}</span>
         <input type="url" value={url} placeholder="http://localhost:11434/v1" onChange={(e) => setUrl(e.target.value)} />
       </label>
       {choice.kind === "custom" && (
@@ -405,7 +487,7 @@ function ConnectStep({
         </>
       )}
       <button type="submit" className="primary" disabled={busy || !url.trim() || (isNew && !name.trim())}>
-        {busy ? "Checking…" : "Next: choose models"}
+        {busy ? "Checking…" : next}
       </button>
     </form>
   );

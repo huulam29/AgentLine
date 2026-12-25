@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentline import App, SqliteLedger
+from agentline.api.editor import PipelineFiles
 from agentline.api.server import create_server
 from agentline.assistant import ACTION_TYPES, Live, check_actions, live_text, title
 from agentline.builtins import default_registry
@@ -33,6 +34,17 @@ LIVE = Live(
     gates=[{"run_id": "r1", "node_id": "approve", "prompt": "Ship?"}],
     issues=[{"number": 3, "status": "open", "title": "boom"}],
     incidents=["inc-1"],
+    lists=[
+        {
+            "id": "l1",
+            "flow": "dev-cycle",
+            "title": "June",
+            "state": "active",
+            "note": None,
+            "counts": {"total": 3, "done": 1, "needs_you": 2, "failed": 0},
+        }
+    ],
+    deleted=[{"id": "20261201T080000-0badcafe", "pipeline": "letters", "title": "Briefe"}],
     budget=20.0,
     chat={"telegram": {"linked": False, "keys_set": True}, "notify": {"gates": True}},
     history={"dev": [{"commit": "abcdef1234567890", "message": "edit"}]},
@@ -153,6 +165,9 @@ CASES: list[tuple[dict[str, Any], str]] = [
         "",
     ),
     ({"type": "dry_run", "pipeline": "dev", "routes": ["a"]}, "routes must"),
+    ({"type": "try_step", "pipeline": "dev", "node": "plan", "inputs": {"payload.text": "x"}}, ""),
+    ({"type": "try_step", "pipeline": "dev"}, "node must be"),
+    ({"type": "try_step", "pipeline": "dev", "node": "plan", "inputs": ["x"]}, "inputs must map"),
     ({"type": "restore", "pipeline": "dev", "commit": "abcdef12"}, ""),
     ({"type": "restore", "pipeline": "dev", "commit": "1234567"}, "isn't in the history"),
     ({"type": "restore", "pipeline": "dev", "commit": "HEAD~1"}, "bad commit"),
@@ -161,6 +176,52 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "chat_vision", "choice": "auto"}, ""),  # the built-in model named "auto"
     ({"type": "chat_vision", "choice": "nope"}, "choice must be"),
     ({"type": "delete_pipeline", "pipeline": "nope"}, "nope"),
+    ({"type": "duplicate_pipeline", "pipeline": "dev"}, ""),
+    ({"type": "duplicate_pipeline", "pipeline": "dev", "title": "Dev 2"}, ""),
+    ({"type": "duplicate_pipeline", "pipeline": "nope"}, "nope"),
+    ({"type": "rename_pipeline", "pipeline": "dev", "title": "週報"}, ""),
+    ({"type": "rename_pipeline", "pipeline": "dev"}, "title must be"),
+    ({"type": "rename_pipeline", "pipeline": "dev", "title": "x" * 121}, "title must be"),
+    ({"type": "schedule", "pipeline": "dev", "op": "set", "cron": "0 8 * * 1-5"}, ""),
+    ({"type": "deleted_pipeline", "op": "restore", "id": "20261223T000000-00000000"}, "no deleted"),
+    ({"type": "deleted_pipeline", "op": "restore", "id": "20261201T080000-0badcafe"}, ""),
+    ({"type": "deleted_pipeline", "op": "drop", "id": "x"}, "op must be"),
+    ({"type": "schedule", "pipeline": "dev", "op": "pause"}, ""),
+    ({"type": "watch_folder", "pipeline": "dev", "op": "pause"}, ""),
+    ({"type": "watch_folder", "pipeline": "dev", "op": "stop"}, "op must be"),
+    ({"type": "watch_folder", "pipeline": "dev", "op": "set", "folder": "Offers"}, "full path"),
+    ({"type": "watch_folder", "pipeline": "dev", "op": "set", "folder": "~"}, "inside this one"),
+    ({"type": "schedule", "pipeline": "nope", "op": "pause"}, "nope"),
+    ({"type": "schedule", "pipeline": "dev", "op": "stop"}, "op must be"),
+    ({"type": "schedule", "pipeline": "dev", "op": "set"}, "cron"),
+    ({"type": "schedule", "pipeline": "dev", "op": "set", "cron": "at 8"}, "cron"),
+    (
+        {
+            "type": "schedule",
+            "pipeline": "dev",
+            "op": "set",
+            "cron": "@daily",
+            "timezone": "Mars/X",
+        },
+        "unknown timezone",
+    ),
+    (
+        {"type": "schedule", "pipeline": "dev", "op": "set", "cron": "@daily", "catchup": "some"},
+        "catchup must be",
+    ),
+    (
+        {
+            "type": "schedule",
+            "pipeline": "dev",
+            "op": "set",
+            "cron": "@daily",
+            "input": {"password": "hunter2"},
+        },
+        "looks like a password",
+    ),
+    ({"type": "use_template", "template": "meeting-notes", "example": True}, ""),
+    ({"type": "use_template", "template": "nope"}, "no template 'nope'"),
+    ({"type": "use_template", "template": "meeting-notes", "name": "a b"}, "name must be"),
     ({"type": "start_run", "pipeline": "dev-cycle", "payload": {"key": "T-1"}}, ""),
     ({"type": "start_run", "pipeline": "dev"}, "no loaded pipeline"),
     ({"type": "start_run", "pipeline": "helpdesk", "text": "fix login"}, ""),
@@ -168,9 +229,49 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "run_message", "run": "r1", "text": "retry qa"}, ""),
     ({"type": "run_message", "run": "r1", "text": " "}, "what's the message?"),
     ({"type": "retry", "run": "r1", "node": "plan"}, ""),
+    ({"type": "ask_changes", "run": "r1", "feedback": "shorter"}, ""),
+    (
+        {
+            "type": "gate",
+            "run": "r1",
+            "node": "approve",
+            "decision": "approve",
+            "edits": {"write": "x"},
+        },
+        "",
+    ),
+    (
+        {
+            "type": "gate",
+            "run": "r1",
+            "node": "approve",
+            "decision": "reject",
+            "edits": {"write": "x"},
+        },
+        "edits go with",
+    ),
+    ({"type": "ask_changes", "run": "r1", "feedback": " "}, "what should change"),
+    ({"type": "ask_changes", "run": "bad id!", "feedback": "x"}, "bad run id"),
     ({"type": "try_again", "run": "r1", "feedback": "shorter"}, ""),
     ({"type": "try_again", "run": "bad id!"}, "bad run id"),
     ({"type": "try_again", "run": "r1", "feedback": 3}, "feedback must be text"),
+    ({"type": "run_edit", "runs": ["r9"], "title": "Travel budget", "pinned": True}, ""),
+    ({"type": "run_edit", "runs": ["r9", "r8"], "archived": True}, ""),
+    ({"type": "run_delete", "runs": ["r9", "r8"]}, ""),
+    ({"type": "run_delete", "runs": ["r1"]}, "only ended runs"),
+    ({"type": "run_delete", "runs": []}, "list of run ids"),
+    ({"type": "run_edit", "runs": ["r1"], "archived": True}, "only ended runs"),
+    ({"type": "run_edit", "runs": ["r9", "r8"], "title": "x"}, "for one run"),
+    ({"type": "run_edit", "runs": ["r9"]}, "give a title"),
+    ({"type": "run_edit", "runs": ["r9"], "pinned": "yes"}, "true or false"),
+    ({"type": "run_edit", "runs": "r9"}, "list of run ids"),
+    ({"type": "compare_runs", "runs": ["r1", "r2"]}, ""),
+    ({"type": "compare_runs", "runs": ["r1"]}, "two runs"),
+    ({"type": "compare_runs", "runs": ["r1", "r 2"]}, "bad run id"),
+    ({"type": "find_runs", "search": "travel"}, ""),
+    ({"type": "find_runs", "show": "archived"}, ""),
+    ({"type": "find_runs", "search": "x", "show": "old"}, "show must be"),
+    ({"type": "find_runs"}, "what should the list show?"),
     ({"type": "gate", "run": "r1", "node": "approve", "decision": "approve"}, ""),
     ({"type": "gate", "run": "r1", "node": "approve", "decision": "maybe"}, "approve or reject"),
     ({"type": "gate", "run": "r2", "node": "approve", "decision": "reject"}, "no gate"),
@@ -178,6 +279,8 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "issue", "number": 3, "note": "just a note"}, ""),
     ({"type": "issue", "number": 3, "status": "done"}, "status must"),
     ({"type": "issue", "number": 9, "status": "fixed"}, "no issue #9"),
+    ({"type": "issue", "number": 3, "status": "fixed", "same": True}, ""),
+    ({"type": "issue", "number": 3, "note": "x", "same": True}, "same goes with a status"),
     ({"type": "issue", "number": 3}, "status, add a note"),
     ({"type": "incident", "op": "delete", "id": "inc-1"}, ""),
     ({"type": "incident", "op": "delete", "id": "inc-9"}, "no crash report"),
@@ -215,6 +318,15 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "person", "op": "admin", "name": "bob", "admin": True}, ""),
     ({"type": "person", "op": "admin", "name": "bob"}, "true or false"),
     ({"type": "person", "op": "rename", "name": "bob"}, "op must be"),
+    ({"type": "run_list", "pipeline": "dev-cycle", "rows": [{"key": "A"}, {"key": "B"}]}, ""),
+    ({"type": "run_list", "pipeline": "dev-cycle"}, ""),
+    ({"type": "run_list", "pipeline": "ghost"}, "no loaded pipeline"),
+    ({"type": "run_list", "pipeline": "helpdesk"}, "conversation"),
+    ({"type": "run_list", "pipeline": "dev-cycle", "rows": ["A"]}, "every row"),
+    ({"type": "run_list", "pipeline": "dev-cycle", "rows": [{"key": "A"}] * 201}, "at most 200"),
+    ({"type": "list", "list": "l1", "op": "pause"}, ""),
+    ({"type": "list", "list": "l2", "op": "pause"}, "no list"),
+    ({"type": "list", "list": "l1", "op": "delete"}, "op must be"),
     ({"type": "review", "run": "r1"}, ""),
     ({"type": "review", "run": "r 1"}, "bad run id"),
     ({"type": "probe", "review": "v0123456789ab", "index": 0}, ""),
@@ -387,3 +499,33 @@ def test_people_actions_need_an_admin(tmp_path: Path) -> None:
     text = live_text(live)
     assert "You are talking with kim (not an admin" in text and "PEOPLE" not in text
     assert "PEOPLE (Settings > People" in live_text(LIVE) and "bob" in live_text(LIVE)
+
+
+def test_schedule_actions_follow_live_state(tmp_path: Path) -> None:
+    """A schedule replaces a webhook only with a yes; pause needs a schedule."""
+    from agentline.assistant import _schedules_live
+
+    head = "version: 1\nname: {n}\ntrigger: {t}\nnodes: {{}}\n"
+    hook = "{ type: webhook, source: github, event: push }"
+    cron = '{ type: schedule, schedule: "0 8 * * 1-5", enabled: false }'
+    (tmp_path / "hook.yaml").write_text(head.format(n="hook", t=hook))
+    (tmp_path / "daily.yaml").write_text(head.format(n="daily", t=cron))
+    live = Live(schedules=_schedules_live(PipelineFiles(tmp_path)))
+    assert "  daily: Every weekday at 8:00 AM, UTC (paused)" in live_text(live)
+    put = {"type": "schedule", "op": "set", "pipeline": "hook", "cron": "@daily"}
+
+    def issues(a: dict[str, Any]) -> list[str]:
+        [out] = check_actions([a], tmp_path, None, CFG, live)
+        return out["issues"]
+
+    assert "ask the user" in issues(put)[0]
+    assert issues({**put, "replace": True}) == []
+    assert issues({"type": "schedule", "op": "pause", "pipeline": "hook"}) == [
+        "hook has no schedule"
+    ]
+    assert issues({"type": "schedule", "op": "resume", "pipeline": "daily"}) == []
+    [bad] = check_actions(
+        [{**put, "pipeline": "daily", "input": {"api_key": "s3cretvalue"}}],
+        tmp_path, None, CFG, live,
+    )  # fmt: skip
+    assert "s3cretvalue" not in str(bad)

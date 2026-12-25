@@ -248,6 +248,14 @@ else:
     assert not state.exists()
 
 
+def test_a_copied_key_loses_the_spaces_around_it(isolated_home: Path) -> None:
+    set_secret("OPENROUTER_API_KEY", f" \u200b{KEY} \n")
+    assert read_secrets() == {"OPENROUTER_API_KEY": KEY} and os.environ["OPENROUTER_API_KEY"] == KEY
+    for bad in ("  \n", "one\ntwo"):
+        with pytest.raises(ValidationError):
+            set_secret("OPENROUTER_API_KEY", bad)
+
+
 def test_secrets_api_never_returns_values(
     client: tuple[TestClient, Path], isolated_home: Path
 ) -> None:
@@ -286,7 +294,7 @@ def test_provider_test_lists_free_models_last(
     assert [m["free"] for m in r["models"]] == [False, True, True]
     assert r["models"][0]["id"] == "openai/gpt-big"
     down = c.post("/api/providers/local/test").json()
-    assert not down["ok"] and "can't reach" in down["error"]
+    assert not down["ok"] and "isn't answering" in down["error"] and "urlopen" not in down["error"]
     assert down["problem"] == "unreachable"
 
 

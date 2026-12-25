@@ -1,0 +1,6 @@
+{
+  "group": "software",
+  "order": 10,
+  "give": "A request, by chatting",
+  "get": "A plan you approve, made from the conversation"
+}

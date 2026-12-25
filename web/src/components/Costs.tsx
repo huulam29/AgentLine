@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, api, type CostReport } from "../api";
 import { formatCost } from "../lib/runs";
+import { pipelineTitle, stepTitle } from "../lib/titles";
 
 export function budgetPercent(month: number, budget: number | null | undefined): number | null {
   return budget ? Math.round((100 * month) / budget) : null;
@@ -88,13 +89,19 @@ export function Costs() {
           <span>{r.by_day[r.by_day.length - 1]?.day}</span>
         </div>
         <div className="cost-tables">
-          <CostTable title="By pipeline" rows={r.by_pipeline.map((x) => [x.pipeline, `${x.runs} runs`, x.usd])} />
+          <CostTable title="By pipeline" rows={r.by_pipeline.map((x) => [pipelineTitle(x.pipeline), `${x.runs} ${x.runs === 1 ? "run" : "runs"}`, x.usd])} />
           <CostTable title="By model" rows={r.by_model.map((x) => [x.model, "", x.usd])} />
-          <CostTable title="Most expensive nodes" rows={r.top_nodes.map((x) => [x.node, "", x.usd])} />
+          <CostTable title="Most expensive steps" rows={r.top_nodes.map((x) => [stepOf(x.node), "", x.usd])} />
         </div>
       </div>
     </div>
   );
+}
+
+/** "weekly-update / write" -> "Weekly update: Write" */
+function stepOf(node: string): string {
+  const [flow, step] = node.split(" / ");
+  return step ? `${pipelineTitle(flow)}: ${stepTitle(flow, step)}` : node;
 }
 
 function CostTable({ title, rows }: { title: string; rows: [string, string, number][] }) {
@@ -106,9 +113,9 @@ function CostTable({ title, rows }: { title: string; rows: [string, string, numb
       ) : (
         <table className="table">
           <tbody>
-            {rows.map(([a, b, usd]) => (
-              <tr key={a}>
-                <td className="mono">{a}</td>
+            {rows.map(([a, b, usd], i) => (
+              <tr key={i}>
+                <td>{a}</td>
                 <td className="muted small">{b}</td>
                 <td className="num">{formatCost(usd)}</td>
               </tr>

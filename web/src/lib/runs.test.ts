@@ -89,7 +89,7 @@ describe("run colors and summary", () => {
 describe("shownStatusOf", () => {
   it("shows a step or run that only waits for a usage limit as waiting, not failed", () => {
     expect(shownStatusOf({ status: "failed", limit_wait: true })).toBe("limit-wait");
-    expect(shownStatusOf({ status: "failed", limit_wait: false })).toBe("failed");
+    expect(shownStatusOf({ status: "failed", limit_wait: false })).toBe("retrying"); // between two tries
     expect(colorGroup("limit-wait")).toBe("wait");
   });
   it("shows a dead-by-rejection run or step as rejected", () => {

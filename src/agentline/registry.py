@@ -98,6 +98,10 @@ class ActionCall:
 
 
 class Action(Protocol):
+    """Optional: `value_params` names the `with:` options that get an output's value itself when
+    written as `"{{step}}"`, not its text; `check_params(params)` returns `(option, message)`
+    for options that are wrong as written, shown by the validator."""
+
     name: str
     deploy_class: bool
 

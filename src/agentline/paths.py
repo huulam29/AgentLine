@@ -24,8 +24,9 @@ in the data folder has a name here; `LAYOUT` lists it for people and for `agentl
     incidents/, issues/, triage/, reviews/   problem reports, issues, triage and review records
     telemetry/state.json          OTLP export state
     skills/                       fetched skill sources
-    state/                        jira_poll.json, harnesses-v44.done
+    state/                        jira_poll.json, schedules.json, folders.json, harnesses-v44.done
     mirrors/, worktrees/, probes/ git mirrors, run checkouts, probe clones (rebuildable)
+    files/                        what pipelines save with file.save (not backed up)
     restore-pending/              a backup staged by the GUI, restored at the next engine start
     restore-result.json           how the last staged restore went (shown once in the GUI)
 """
@@ -66,12 +67,15 @@ MIRRORS = "mirrors"
 WORKTREES = "worktrees"
 PROBES = "probes"
 PIPELINES = "pipelines"
+FILES = "files"
+DELETED = "deleted"
 
 # What is in the data folder, and whether a backup takes it. Rebuildable or per-process
 # entries (git mirrors, checkouts, locks, the run marker) are left out of backups.
 LAYOUT: dict[str, tuple[str, bool]] = {
     LEDGER: ("SQLite ledger (copied with the sqlite backup API)", True),
     CONFIG: ("settings, when kept in the data folder (Mac app, `serve` by default)", True),
+    FILES: ("files that pipelines saved (file.save without a folder)", False),
     PIPELINES: ("pipelines, when kept in the data folder (`serve` by default)", True),
     SECRETS: ("API keys and tokens (only with --include-secrets)", False),
     PEOPLE: ("named people and token hashes", True),
@@ -87,7 +91,7 @@ LAYOUT: dict[str, tuple[str, bool]] = {
     REVIEWS: ("run reviews and adoptions", True),
     TELEMETRY: ("telemetry export state", True),
     SKILLS: ("fetched skill sources", True),
-    STATE: ("small state files (Jira poll start, migrations)", True),
+    STATE: ("small state files (Jira poll start, schedules, migrations)", True),
     MIRRORS: ("git mirrors (rebuilt on demand)", False),
     WORKTREES: ("run checkouts (rebuilt on demand)", False),
     PROBES: ("probe clones (temporary)", False),
@@ -170,6 +174,14 @@ def jira_poll_state_file() -> Path:
     return state_dir() / "jira_poll.json"
 
 
+def schedule_state_file() -> Path:
+    return state_dir() / "schedules.json"
+
+
+def folder_state_file() -> Path:
+    return state_dir() / "folders.json"
+
+
 def harness_migration_marker() -> Path:
     return state_dir() / "harnesses-v44.done"
 
@@ -225,6 +237,15 @@ def mirrors_dir() -> Path:
 
 def worktrees_dir() -> Path:
     return home() / WORKTREES
+
+
+def files_dir() -> Path:
+    return home() / FILES
+
+
+def deleted_dir() -> Path:
+    """Deleted pipelines, until someone deletes them for good (agentline.trash)."""
+    return home() / DELETED
 
 
 def probes_dir() -> Path:

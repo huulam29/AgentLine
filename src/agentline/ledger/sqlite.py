@@ -45,6 +45,9 @@ from agentline.ledger.base import (
     RunMessage,
     TaskRecord,
 )
+from agentline.ledger.batches import BatchOps
+from agentline.ledger.forget import ForgetOps
+from agentline.ledger.runinfo import RunInfoOps
 
 log = logging.getLogger(__name__)
 
@@ -274,10 +277,68 @@ CREATE INDEX IF NOT EXISTS jobs_queue ON jobs (status, interactive, created_at);
 CREATE INDEX IF NOT EXISTS jobs_created ON jobs (created_at);
 """
 
+# Version 3 (phase 81): names, pins, archive, titles and search text (ledger.runinfo). `search`
+# is last: reading the columns before it doesn't touch the pages a long text overflows to.
+RUN_INFO_SQL = """
+CREATE TABLE IF NOT EXISTS run_info (
+    run_id TEXT PRIMARY KEY REFERENCES runs (id),
+    title TEXT,
+    title_search TEXT,
+    auto_title TEXT,
+    pinned_at REAL,
+    archived_at REAL,
+    source_at REAL,
+    search TEXT
+);
+CREATE INDEX IF NOT EXISTS run_info_pinned ON run_info (pinned_at) WHERE pinned_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS runs_created ON runs (created_at, id);
+CREATE INDEX IF NOT EXISTS runs_flow ON runs (flow, created_at, id);
+CREATE INDEX IF NOT EXISTS runs_updated ON runs (updated_at);
+"""
+
+# Version 4 (phase 89): lists, a pipeline started once per row (ledger.batches).
+BATCHES_SQL = """
+CREATE TABLE IF NOT EXISTS batches (
+    id TEXT PRIMARY KEY,
+    flow TEXT NOT NULL,
+    title TEXT NOT NULL,
+    state TEXT NOT NULL,
+    at_once INTEGER NOT NULL,
+    created_by TEXT NOT NULL,
+    columns_json TEXT NOT NULL,
+    shared_json TEXT NOT NULL,
+    request_key TEXT UNIQUE,
+    paused_because TEXT,
+    note TEXT,
+    active_since REAL NOT NULL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS batches_created ON batches (created_at, id);
+CREATE TABLE IF NOT EXISTS batch_rows (
+    batch_id TEXT NOT NULL REFERENCES batches (id),
+    idx INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    note TEXT,
+    run_id TEXT UNIQUE REFERENCES runs (id),
+    queued_by TEXT,
+    cells_json TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    PRIMARY KEY (batch_id, idx)
+);
+CREATE INDEX IF NOT EXISTS batch_rows_queued ON batch_rows (batch_id, idx) WHERE state = 'queued';
+"""
+
+# Version 5 (phase 100): deleted runs, of which only this row is left (ledger.forget).
+DELETED_SQL = "ALTER TABLE runs ADD COLUMN deleted_at REAL;"
+
 # Ordered; MIGRATIONS[i].version == i + 1. Append only (see docs/phase-61.md).
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "initial schema", SCHEMA),
     Migration(2, "background AI jobs", JOBS_SQL),
+    Migration(3, "run titles, search, pins and archive", RUN_INFO_SQL),
+    Migration(4, "lists: a pipeline started once per row", BATCHES_SQL),
+    Migration(5, "deleted runs", DELETED_SQL),
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -587,9 +648,19 @@ class _Jobs:
         return cur.rowcount
 
 
-class SqliteTx(_JournalTasks, _Jobs):
+class SqliteTx(_JournalTasks, _Jobs, RunInfoOps, BatchOps, ForgetOps):
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.c = conn
+
+    def _iq(self, sql: str, params: Sequence[Any] = ()) -> sqlite3.Cursor:
+        return self.c.execute(sql, params)
+
+    def forget_run(self, run_id: str, at: float) -> bool:
+        self.c.execute("PRAGMA secure_delete = ON")  # zero what is freed, not only unlink it
+        try:
+            return super().forget_run(run_id, at)
+        finally:
+            self.c.execute("PRAGMA secure_delete = OFF")
 
     # -- runs -----------------------------------------------------------------------------
     def _run(self, row: sqlite3.Row | None) -> Run | None:
@@ -619,7 +690,8 @@ class SqliteTx(_JournalTasks, _Jobs):
         )
 
     def get_run(self, run_id: str) -> Run | None:
-        return self._run(self.c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
+        sql = "SELECT * FROM runs WHERE id = ? AND deleted_at IS NULL"
+        return self._run(self.c.execute(sql, (run_id,)).fetchone())
 
     def get_run_by_dedupe(self, dedupe_key: str) -> Run | None:
         row = self.c.execute("SELECT * FROM runs WHERE dedupe_key = ?", (dedupe_key,)).fetchone()
@@ -632,14 +704,16 @@ class SqliteTx(_JournalTasks, _Jobs):
         cols = ", ".join(f"{k} = ?" for k in fields_)
         self.c.execute(f"UPDATE runs SET {cols} WHERE id = ?", (*fields_.values(), run_id))
 
-    def list_runs(self, status: str | None = None, limit: int = 100) -> list[Run]:
-        if status:
-            rows = self.c.execute(
-                "SELECT * FROM runs WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                (status, limit),
-            )
-        else:
-            rows = self.c.execute("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,))
+    def list_runs(
+        self, status: str | None = None, limit: int = 100, *, deleted: bool = False
+    ) -> list[Run]:
+        where = [] if deleted else ["deleted_at IS NULL"]
+        where += ["status = ?"] if status else []
+        rows = self.c.execute(
+            f"SELECT * FROM runs{' WHERE ' if where else ''}{' AND '.join(where)}"
+            " ORDER BY created_at DESC LIMIT ?",
+            (*([status] if status else []), limit),
+        )
         return [r for r in (self._run(x) for x in rows.fetchall()) if r]
 
     def add_cost(
@@ -1153,6 +1227,12 @@ class SqliteLedger:
                     conn.execute("ROLLBACK")  # nothing to keep; ends the snapshot
             finally:
                 conn.execute("PRAGMA query_only = OFF")
+
+    def compact(self) -> None:
+        """Move the write-ahead log into the database and empty it: until then it still holds
+        the pages as they were before a deletion. Does what it can while others read."""
+        with self._using() as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     def close(self) -> None:
         """Closes idle connections now; one in use by another thread closes when its

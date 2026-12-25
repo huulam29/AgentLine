@@ -74,6 +74,19 @@ def render(template: str, context: dict[str, Any]) -> str:
     return _VAR.sub(var, out)
 
 
+def whole_value(template: Any, context: dict[str, Any]) -> Any:
+    """The value itself when `template` is exactly one `{{a.b}}` (a large one read back from its
+    file), else MISSING: for the options an action wants as a value, not as prompt text."""
+    m = _VAR.fullmatch(template.strip()) if isinstance(template, str) else None
+    value = lookup(context, m.group(1)) if m else MISSING
+    if is_ref(value):
+        try:
+            value = ArtifactRef.from_value(value).read_file()
+        except (OSError, ValueError):
+            return MISSING
+    return MISSING if value is None or isinstance(value, bytes) else value
+
+
 def references(template: str) -> set[str]:
     """Root names a template refers to, e.g. {'ticket', 'review'}."""
     return {m.group(1).rstrip("?").split(".")[0] for m in _ANY.finditer(template)}

@@ -245,7 +245,12 @@ a.button-link {
   font-size: var(--fs-base);
   transition: background var(--dur-fast);
 }
-a.button-link:hover {
+a.button-link.primary {
+  background: var(--accent-action);
+  border-color: var(--accent-action);
+  color: var(--accent-on-action);
+}
+a.button-link:not(.primary):hover {
   background: color-mix(in srgb, var(--accent-action) 12%, transparent);
 }
 .icon-btn {
@@ -704,9 +709,16 @@ a.button-link:hover {
   gap: var(--space-2);
   margin-bottom: var(--space-2);
 }
+.panel-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
 .id-input {
   font-weight: 600;
   width: var(--size-id-input);
+  min-width: 0;
 }
 
 /* inspector fields */
@@ -2190,6 +2202,9 @@ button.chat-history-section {
   gap: var(--space-3);
   animation: rise var(--dur-dialog) var(--ease-out);
 }
+.modal-backdrop:focus {
+  outline: none; /* the window itself; what is in it shows its own */
+}
 .modal.wide {
   width: min(var(--size-modal-wide), 100%);
 }
@@ -2201,6 +2216,19 @@ button.chat-history-section {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+/* a long window: its buttons stay in sight while the rest scrolls */
+.modal {
+  scroll-padding-bottom: calc(2 * var(--space-8));
+}
+.modal > .modal-foot:last-child,
+.modal > form > .modal-foot:last-child {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5));
+  z-index: 1;
+  margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-5));
+  padding: var(--space-3) var(--space-6) var(--space-5);
+  background: var(--decor-tick-end), var(--surface-panel);
 }
 .dry-routes {
   display: flex;
@@ -3036,6 +3064,11 @@ button.ri-main:active:not(:disabled) {
 .add-models .connect .field {
   align-self: stretch;
 }
+.key-steps {
+  margin: 0;
+  padding-left: var(--space-6);
+  line-height: var(--lh-body);
+}
 .add-models .setup-steps {
   list-style: none;
   padding: 0;
@@ -3217,7 +3250,7 @@ button.ri-main:active:not(:disabled) {
   color: var(--text-secondary);
   border-color: var(--border-strong);
 }
-.palette-toggle + .chat-toggle {
+.palette-toggle ~ .chat-toggle {
   margin-left: 0;
 }
 .palette-backdrop {
@@ -3371,15 +3404,6 @@ button.ri-main:active:not(:disabled) {
 .md li + li {
   margin-top: var(--space-0-5);
 }
-.md li.md-depth-1 {
-  margin-left: var(--space-4);
-}
-.md li.md-depth-2 {
-  margin-left: var(--space-8);
-}
-.md li.md-depth-3 {
-  margin-left: var(--space-12);
-}
 .md h4,
 .md h5 {
   margin: var(--space-3) 0 var(--space-1);
@@ -3494,6 +3518,9 @@ button.ri-main:active:not(:disabled) {
 }
 .result-field dd {
   margin: 0;
+}
+fieldset.group > .result-list + button {
+  margin-top: var(--space-2);
 }
 .result-list {
   margin: 0;

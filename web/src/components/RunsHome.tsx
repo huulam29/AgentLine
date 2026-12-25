@@ -33,7 +33,7 @@ export function RunsHome() {
     );
   return (
     <div className="empty-state">
-      <p className="muted">Pick a run on the left to see its steps and result, or start a new one.</p>
+      <p className="muted">Pick a run from the list to see its steps and result, or start a new one.</p>
       <button type="button" onClick={() => startRun()}>
         Start a run
       </button>

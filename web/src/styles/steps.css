@@ -1,0 +1,237 @@
+/* The editor's Steps tab (spec 017) */
+.steps-view {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-6) var(--space-4) var(--space-12);
+}
+.steps-inner {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.steps-view .help .link {
+  padding: 0;
+}
+.step-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) dashed var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+.step {
+  display: flex;
+  align-items: flex-start;
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-panel);
+}
+.step:hover {
+  border-color: var(--border-strong);
+}
+.step.on {
+  border-color: var(--accent-focus);
+}
+.step.has-issues {
+  border-color: var(--status-failed);
+}
+.step-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+.step-main:hover:not(:disabled) {
+  background: none;
+}
+.step-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--size-icon-btn);
+  height: var(--size-icon-btn);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-round);
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+.step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.step-title {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.step-line,
+.step-excerpt {
+  display: block;
+  font-weight: 400;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.step-excerpt {
+  padding-left: var(--space-2-5);
+  border-left: var(--border-width-strong) solid var(--border-strong);
+}
+.step-meta,
+.step-way,
+.step-problem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.step-way {
+  color: var(--text-primary);
+}
+.step-problem {
+  color: var(--status-failed);
+}
+.step-tools {
+  display: flex;
+  padding: var(--space-2) var(--space-2) 0 0;
+}
+.step-tools .icon-btn[aria-disabled] {
+  color: var(--text-disabled);
+  cursor: default;
+}
+.step-tools .flip .icon {
+  transform: rotate(180deg);
+}
+.step-gap {
+  display: block;
+  height: var(--space-6);
+}
+.step-insert {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-1) 0;
+}
+.step-insert::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 50%;
+  border-left: var(--border-width) solid var(--border-strong);
+}
+.step-insert.last::before {
+  bottom: 50%;
+}
+.step-insert > button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 0;
+  padding: var(--space-0-5) var(--space-2-5);
+  border-color: var(--border-strong);
+  border-radius: var(--radius-round);
+  background: var(--surface-page);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.step-insert > button:hover:not(:disabled) {
+  color: var(--accent-action);
+  border-color: var(--accent-action);
+}
+.step-kinds {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  margin: var(--space-2) 0;
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+}
+.step-kinds button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
+.step-kinds button:hover:not(:disabled) {
+  background: var(--surface-panel);
+}
+.step-asks {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) var(--space-4) 0;
+  font-size: var(--fs-sm);
+}
+.editor > .toolbar > strong:first-child {
+  font-family: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.editor-more {
+  position: relative;
+}
+.editor-more-list {
+  display: contents;
+}
+.editor-more-list:not(.open) > button {
+  display: none;
+}
+.editor-more-list.open {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: var(--size-id-input);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
+}
+.editor-more-list.open > button {
+  border-color: transparent;
+  background: none;
+  justify-content: flex-start;
+}
+.editor-more-list.open > button:hover {
+  background: var(--surface-panel);
+}
+@media (max-width: 640px) {
+  .editor-more-list.open {
+    right: auto;
+    left: 0;
+  }
+}

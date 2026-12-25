@@ -9,6 +9,9 @@
 | shell.run           | none (unknown -> on_unknown); idempotent: true -> retry  |
 | env.deploy          | deploy-class; check if the env has `check`, else none    |
 | env.test            | no guard (safe to repeat)                                |
+| web.read            | read-only, no guard                                      |
+| file.save           | check (same name and content already there)              |
+| email.send          | none (unknown -> on_unknown)                             |
 
 Clients are built from env vars when an action runs, so registering never needs tokens.
 """
@@ -16,6 +19,7 @@ Clients are built from env vars when an action runs, so registering never needs 
 from __future__ import annotations
 
 from agentline.actions.env import EnvDeploy, EnvTest
+from agentline.actions.everyday import EmailSend, FileSave, WebRead
 from agentline.actions.github import MergePR, OpenPR, ReadReviews, ReviewWaiter
 from agentline.actions.jira import Comment, GetTicket
 from agentline.actions.shell import ShellRun
@@ -24,7 +28,7 @@ from agentline.registry import Registry
 
 
 def register(registry: Registry, config: Config | None = None) -> None:
-    """Add jira.*, github.*, shell.run, env.* and the github.review waiter."""
+    """Add every built-in action and the github.review waiter."""
     registry.add_action(GetTicket())
     registry.add_action(Comment())
     registry.add_action(OpenPR(config=config))
@@ -33,18 +37,24 @@ def register(registry: Registry, config: Config | None = None) -> None:
     registry.add_action(ShellRun())
     registry.add_action(EnvDeploy(config=config))
     registry.add_action(EnvTest(config=config))
+    registry.add_action(WebRead())
+    registry.add_action(FileSave())
+    registry.add_action(EmailSend())
     registry.add_waiter(ReviewWaiter())
 
 
 __all__ = [
     "Comment",
+    "EmailSend",
     "EnvDeploy",
     "EnvTest",
+    "FileSave",
     "GetTicket",
     "MergePR",
     "OpenPR",
     "ReadReviews",
     "ReviewWaiter",
     "ShellRun",
+    "WebRead",
     "register",
 ]

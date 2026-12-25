@@ -614,6 +614,20 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 | 92 | Run data stays local; an optional OpenTelemetry (OTLP/HTTP JSON) export to a user-named collector, off by default, never with prompts, inputs, outputs, comments or error text | user | Phase 58 |
 | 93 | A thumbs-down or a comment makes the run a review candidate (reviewed again once per batch of new feedback); thumbs-down count as trouble in adopted edits' follow-up. `[review] on_feedback = "off"` opts out | user | Phase 58 |
 | 94 | Chat links (spec 011) record who acted: the person whose token made the pairing code while they are in `people.json`, else the chat user `<platform>:@<name or id>`. Gate `approvers:` lists are checked against that actor, so a list naming only the engine's OS user refuses chat-link approvals (stricter, matches the audit row) | user | Phase 59 |
+| 95 | Run titles, pins, archive marks and search text live in the side table `run_info`, never in `runs`: they are not run state and must not move `updated_at`. Archived means `archived_at >= runs.updated_at` and the run has ended, so a retried run comes back by itself | built under the user's blanket permission (2026-12-23), for review | Phase 81 |
+| 96 | Since when a schedule counts lives in a state file, not in the pipeline file or the ledger; replacing a webhook or Jira start with a schedule needs an explicit yes | same | Phase 82 |
+| 97 | A pipeline can describe its start form (`start.fields`). A file given to a run becomes visible, editable text in the form and is never stored; no PDF, because text taken from one without a real parser is silently wrong | same | Phase 83 |
+| 98 | `web.read` opens public addresses only (every address a name resolves to is checked, and the checked ones are used, on each redirect); `email.send` is not deploy-class but its form and the Chat say to put an approval before it | same | Phase 87 |
+| 99 | Steps that only hand a result on (`file.save`, `email.send`, `chat.send`) are never the run's result or its title; the page says where it went | same | Phase 87 |
+| 100 | A list (one run per row) lives in the ledger, migration 4; a row's run is created in the transaction that marks the row started. A list pauses itself for the month's budget, a setup problem or five failures in a row | same | Phase 89 |
+| 101 | `title:` on pipelines and steps is display only: names and ids never change, and it isn't in the structure hash | same | Phase 92 |
+| 102 | PDFs are read (replaces "no PDF" in row 97) with `pypdf` in a separate process with time, memory and page limits; a scanned PDF is refused with a reason | same | Phase 94 |
+| 103 | A folder start (`trigger: {type: folder}`) runs only for files that come after it was set; what it has seen is in a state file, a run's dedupe key holds the file's hash, and imported pipelines start paused | same | Phase 95 |
+| 104 | Deleting a pipeline keeps it in `<home>/deleted` until a person deletes it for good; a restored one counts its schedule and folder from the restore | same | Phase 96 |
+| 105 | Changing a result is a new run with `feedback` and `last_result` in its input, not an edit of the old run. The engine adds both to the AI step that wrote the result, so existing pipelines need no change | same | Phase 98 |
+| 106 | A person can correct what an AI step wrote before approving: a new artifact becomes that step's output in the approval's own transaction (fenced by the hash it was made from), with an `edited` lineage link; the step's own version is kept. Outputs of actions and `for_each` steps can't be edited | same | Phase 99 |
+| 107 | A run can be deleted for good, once it has ended. Its row stays as a stub (ledger migration 5, `deleted_at`) so numbers, costs, dedupe keys and the audit log hold; free text in its audit rows goes. No recycle bin: archiving is for putting aside | same | Phase 100 |
+| 108 | Problems with one title and one plain summary are one row, and a status goes to all of them. Not grouped by raw error (paths and times differ). A later failure opens a new row, also after "Won't fix" | same | Phase 108 |
 
 ## 13. Open questions
 

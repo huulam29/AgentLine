@@ -1,9 +1,9 @@
 // A run's outcome for people (phase 56): the result of a finished run, the step a failed run
 // stopped at, and the gates waiting for approval. Pure functions over GET /runs/{id}.
 
-import type { Execution, LineageItem, RunDetail } from "../types";
-import { looksLikeMarkdown } from "./markdown";
+import type { Changes, Execution, LineageItem, RunDetail } from "../types";
 import { latestByNode } from "./runs";
+import { asTable, tableMarkdown } from "./table";
 import { fieldLabel, plainError } from "./words";
 
 export interface ResultSource {
@@ -18,26 +18,81 @@ function outputs(detail: RunDetail, x: Execution): LineageItem[] {
   return (lin?.writes ?? []).filter((w) => !(w.name in attachments));
 }
 
+/** Actions that hand a result on instead of making one (src/agentline/runtitles.py DELIVERIES). */
+const DELIVERIES = new Set(["file.save", "email.send", "chat.send"]);
+
+function isDelivery(n: { type: string | null; fields?: Record<string, unknown> }): boolean {
+  return n.type === "action" && DELIVERIES.has(String(n.fields?.uses));
+}
+
+/** The finished steps that saved or sent the result, first to last, with what they recorded. */
+export function deliveries(detail: RunDetail): { node: string; uses: string; hash: string }[] {
+  const nodes = new Map((detail.pipeline?.model?.nodes ?? []).filter(isDelivery).map((n) => [n.id, String(n.fields.uses)]));
+  return [...latestByNode(detail.executions).values()]
+    .map((s) => s.latest)
+    .filter((x) => x.status === "done" && nodes.has(x.node_id))
+    .sort((a, b) => (a.finished_at ?? 0) - (b.finished_at ?? 0))
+    .flatMap((x) => outputs(detail, x).slice(0, 1).map((it) => ({ node: x.node_id, uses: nodes.get(x.node_id)!, hash: it.hash })));
+}
+
+export interface DeliveryLine {
+  text: string;
+  /** the saved file, on the engine's computer */
+  path?: string;
+}
+
+/** What a save or send step did, in a line. */
+export function deliveryLine(uses: string, output: unknown): DeliveryLine {
+  const o = (output && typeof output === "object" ? output : {}) as Record<string, unknown>;
+  if (uses === "file.save") {
+    return { text: `Saved as ${String(o.name ?? "a file")}`, ...(typeof o.path === "string" ? { path: o.path } : {}) };
+  }
+  if (uses === "email.send") {
+    const to = Array.isArray(o.to) ? o.to.join(", ") : String(o.to ?? "");
+    return { text: to ? `Emailed to ${to}` : "Emailed" };
+  }
+  return { text: "Sent to your chat app" };
+}
+
+/** A result text the AI didn't finish: it reached the step's length limit. One that a person
+ * corrected since counts as finished. */
+export function wasCut(sources: ResultSource[]): boolean {
+  return sources.some((s) =>
+    !s.execution.detail.edited &&
+    Object.entries(s.execution.detail).some(
+      ([k, v]) => k.startsWith("runner_meta.first") && typeof (v as { cut_at?: unknown } | null)?.cut_at === "number" && !s.execution.detail["schema_errors" + k.slice("runner_meta".length)],
+    ),
+  );
+}
+
 /** The outputs that make up a finished run's result: the last steps of the graph (no way on)
  * that wrote something; when none did, the step that finished last with an output. Approval
- * steps don't count while another step wrote something: a run that ends "summarize → approve"
- * shows the summary that was approved, not the approval record. */
+ * steps and steps that only hand the result on (save, send) don't count while another step wrote
+ * something: a run that ends "summarize → approve → save" shows the summary, not the file's size. */
 export function resultSources(detail: RunDetail): ResultSource[] {
   const model = detail.pipeline?.model;
-  const gates = new Set((model?.nodes ?? []).filter((n) => n.type === "gate").map((n) => n.id));
+  const aside = new Set((model?.nodes ?? []).filter((n) => n.type === "gate" || isDelivery(n)).map((n) => n.id));
   const done = [...latestByNode(detail.executions).values()]
     .map((s) => s.latest)
     .filter((x) => x.status === "done")
     .map((x) => ({ node: x.node_id, execution: x, items: outputs(detail, x) }))
     .filter((s) => s.items.length > 0);
-  const content = done.filter((s) => !gates.has(s.node));
+  const content = done.filter((s) => !aside.has(s.node));
   const latest = content.length ? content : done;
   if (!latest.length) return [];
   if (model) {
+    const forward = model.edges.filter((e) => e.max_loops == null);
     const leaves = new Set(model.nodes.map((n) => n.id));
-    for (const e of model.edges) if (e.max_loops == null) leaves.delete(e.src);
-    // an approval step that ends the run passes "last" back to the steps that lead into it
-    for (const e of model.edges) if (e.max_loops == null && gates.has(e.dst) && leaves.has(e.dst)) leaves.add(e.src);
+    for (const e of forward) leaves.delete(e.src);
+    // a step that doesn't count and ends the run passes "last" back to the steps that lead into it
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const e of forward) {
+        if (!aside.has(e.dst) || !leaves.has(e.dst) || leaves.has(e.src)) continue;
+        leaves.add(e.src);
+        grew = true;
+      }
+    }
     const ends = latest.filter((s) => leaves.has(s.node));
     if (ends.length) return ends.sort((a, b) => (a.execution.finished_at ?? 0) - (b.execution.finished_at ?? 0));
   }
@@ -95,7 +150,7 @@ export function runRejection(detail: RunDetail): Rejection | null {
 /** The run's status as shown: an older run that ended "dead" only because a person rejected it
  * shows as rejected too. */
 export function shownStatus(detail: RunDetail): string {
-  if (detail.run.status === "failed" && detail.run.limit_wait) return "limit-wait";
+  if (detail.run.status === "failed") return detail.run.limit_wait ? "limit-wait" : "retrying";
   return detail.run.status === "dead" && runRejection(detail) ? "rejected" : detail.run.status;
 }
 
@@ -157,13 +212,15 @@ export function gateInputs(detail: RunDetail, gate: string): ResultSource[] {
 }
 
 /** A value as readable text (Markdown): strings as they are, fields as labelled sections,
- * lists as bullets. What Copy and Save give. */
+ * lists as bullets, lists of flat objects as tables. What Save and (without the marks) Copy give. */
 export function valueToText(value: unknown, depth = 0): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
   if (typeof value !== "object") return String(value);
   const pad = "  ".repeat(depth);
   if (Array.isArray(value)) {
+    const table = asTable(value);
+    if (table) return tableMarkdown(table);
     return value
       .map((v) => {
         const t = valueToText(v, depth + 1);
@@ -181,20 +238,35 @@ export function valueToText(value: unknown, depth = 0): string {
     .join("\n\n");
 }
 
-/** The file Save writes: Markdown when the text uses it, plain text otherwise. */
-export function resultFile(name: string, text: string): { filename: string; type: string } {
-  const base = name.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "result";
-  return looksLikeMarkdown(text)
-    ? { filename: `${base}.md`, type: "text/markdown" }
-    : { filename: `${base}.txt`, type: "text/plain" };
+interface Shape {
+  properties?: Record<string, Shape>;
+  items?: Shape;
 }
 
-/** The field order a step declared (its `output_schema` properties), for showing its output:
- * artifacts are stored as canonical JSON with sorted keys, so the declared order is lost. */
-export function schemaOrder(detail: RunDetail, node: string): string[] {
+/** What a step declared about its output (`output_schema` in the pipeline), when it is known. */
+export function outputShape(detail: RunDetail, node: string): Shape | undefined {
   const n = detail.pipeline?.model?.nodes.find((x) => x.id === node);
-  const schema = n?.fields?.output_schema as { properties?: Record<string, unknown> } | undefined;
-  return schema?.properties && typeof schema.properties === "object" ? Object.keys(schema.properties) : [];
+  return n?.fields?.output_schema as Shape | undefined;
+}
+
+/** `value` with the fields at every level in the order its step declared, so a table of tasks
+ * reads task, owner, due and not due, owner, task. */
+export function inDeclaredOrder(value: unknown, shape: Shape | undefined, top = true): unknown {
+  if (Array.isArray(value)) return value.map((v) => inDeclaredOrder(v, shape?.items, false));
+  if (!value || typeof value !== "object") return value;
+  const props = shape && typeof shape === "object" && shape.properties ? shape.properties : {};
+  const keys = Object.keys(props);
+  const obj = value as Record<string, unknown>;
+  const ordered = (top || keys.length ? orderFields(obj, keys) : obj) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(ordered).map(([k, v]) => [k, inDeclaredOrder(v, props[k], false)]));
+}
+
+/** Titles for the parts of a result: the output's name in words, with the step's name when two
+ * parts would read the same. None for a single part. */
+export function partTitles(parts: { node: string; name: string }[]): string[] {
+  if (parts.length < 2) return parts.map(() => "");
+  const words = parts.map((p) => fieldLabel(p.name));
+  return parts.map((p, i) => (words.indexOf(words[i]) === words.lastIndexOf(words[i]) ? words[i] : `${words[i]} (${fieldLabel(p.node)})`));
 }
 
 /** `value` with its top-level fields in `order` first (then title/name/summary, then the rest). */
@@ -212,6 +284,14 @@ export function orderFields(value: unknown, order: string[]): unknown {
  * that recorded the rejection as `dead` can't: the engine refuses it). */
 export function canTryAgain(status: string): boolean {
   return status === "rejected";
+}
+
+/** What asking for changes repeats, said before it happens; "" when nothing does. */
+export function againSentence(c: Changes): string {
+  if (!c.again.length) return "";
+  const last = c.again[c.again.length - 1];
+  const names = c.again.length > 1 ? `${c.again.slice(0, -1).join(", ")} and ${last}` : last;
+  return `The whole pipeline runs again, with ${names}.`;
 }
 
 /** The message when Try again is refused: the setup message for a 409 from preflight, else the

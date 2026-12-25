@@ -1,0 +1,56 @@
+/* The template gallery: groups, search, what goes in and out (spec 015) */
+.gallery-search {
+  position: relative;
+  display: block;
+  max-width: var(--size-search);
+}
+.gallery-search .icon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-2-5);
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.gallery-search input {
+  width: 100%;
+  padding-left: var(--space-8);
+}
+.gallery-group h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.gallery-group > p {
+  margin: 0 0 var(--space-2);
+}
+.gallery-group + .gallery-group {
+  margin-top: var(--space-4);
+}
+.gallery-group .template-desc {
+  flex: none;
+}
+.template-io {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-content: start;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  flex: 1;
+  font-size: var(--fs-sm);
+}
+.template-io div {
+  display: contents;
+}
+.template-io dt {
+  color: var(--text-secondary);
+}
+.template-io dd {
+  margin: 0;
+}
+.template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-1);
+}

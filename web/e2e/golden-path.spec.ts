@@ -18,7 +18,7 @@ async function startRun(page: Page): Promise<void> {
   await page.goto(`${url()}/#/runs/new`);
   const dialog = page.getByRole("dialog", { name: "Start a run" });
   await expect(dialog.getByRole("combobox")).toHaveValue("summarize-and-approve");
-  await dialog.getByRole("textbox", { name: "Input" }).fill(TEXT);
+  await dialog.getByRole("textbox", { name: "Text to summarize" }).fill(TEXT);
   await dialog.getByRole("button", { name: "Start" }).click();
   await expect(dialog).toBeHidden();
 }
@@ -39,7 +39,7 @@ test("first use: set up, create the starter, run it and approve", async ({ page 
   await expect(done).toBeHidden();
 
   // The gallery: the starter, named as suggested.
-  await page.getByRole("listitem").filter({ hasText: "Summarize and approve" }).click();
+  await page.getByRole("button", { name: "Use this: Summarize and approve" }).click();
   await expect(page.getByRole("textbox", { name: "Name your pipeline" })).toHaveValue("summarize-and-approve");
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page).toHaveURL(/#\/pipelines\/summarize-and-approve/);
@@ -58,20 +58,150 @@ test("first use: set up, create the starter, run it and approve", async ({ page 
   await expect(result).toContainText("Send the new travel policy by Friday");
 });
 
+test("a provider connected from Start a run keeps the run you were starting", async ({ page }) => {
+  const key = `${url()}/api/secrets/OPENROUTER_API_KEY`;
+  const headers = { Authorization: `Bearer ${token()}` };
+  // the engine got the key from its environment: replace it with a saved one, then take that out
+  await page.request.put(key, { headers, data: { value: "to-remove" } });
+  expect((await page.request.delete(key, { headers })).ok()).toBeTruthy();
+  try {
+    await page.addInitScript(() => sessionStorage.setItem("agentline:setup-skipped", "1"));
+    await page.goto(`${url()}/#token=${token()}`);
+    await page.goto(`${url()}/#/runs/new`);
+    const start = page.getByRole("dialog", { name: "Start a run" });
+    await expect(start).toContainText("needs an AI to do its work");
+    await start.getByRole("button", { name: "Connect an AI provider" }).click();
+    const setup = page.getByRole("dialog", { name: "Connect an AI provider" });
+    await setup.getByRole("button", { name: /^OpenRouter/ }).click();
+    await expect(setup.getByRole("link", { name: /openrouter.ai/ })).toBeVisible();
+    await setup.getByLabel("OpenRouter API key").fill("  sk-or-e2e ");
+    await page.keyboard.press("Enter");
+    await expect(setup).toBeHidden();
+    await expect(start.getByRole("textbox", { name: "Text to summarize" })).toBeVisible();
+  } finally {
+    await page.request.put(key, { headers, data: { value: "test-key-not-real" } });
+  }
+});
+
 test("a rejected run shows Rejected and opens no Problem", async ({ page }) => {
   await page.goto(`${url()}/#token=${token()}`);
   await startRun(page);
   const approval = page.getByRole("group", { name: "Approval for approve" }).first();
   await expect(approval).toBeVisible();
-  await approval.getByRole("textbox", { name: "Reason or note (optional)" }).fill("Too vague");
+  await approval.getByRole("textbox", { name: "What should change, or a note" }).fill("Too vague");
   await approval.getByRole("button", { name: "Reject" }).click();
 
   const result = page.getByRole("region", { name: "Result" });
-  await expect(result.getByRole("heading", { name: "Rejected" })).toBeVisible();
+  await expect(result.getByRole("heading", { name: "Rejected", exact: true })).toBeVisible();
   await expect(result).toContainText("Too vague");
 
   const issues = (await api(page, "/api/issues")) as { issues?: unknown[] };
   expect(issues.issues ?? []).toEqual([]);
   const runs = (await api(page, "/api/runs")) as { runs: { status: string }[] };
   expect(runs.runs.map((r) => r.status).sort()).toEqual(["done", "rejected"]);
+});
+
+test("asking for changes on an approval starts a run that knows the last result", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await expect(approval).toBeVisible();
+  const first = page.url();
+  await approval.getByRole("textbox", { name: "What should change, or a note" }).fill("Shorter, please");
+  await approval.getByRole("button", { name: "Ask for changes" }).click();
+  await expect(page).not.toHaveURL(first);
+  await expect(approval).toBeVisible(); // the new run asks again
+
+  const id = page.url().split("/runs/")[1];
+  const { run } = (await api(page, `/api/runs/${id}`)) as { run: { payload: { feedback: string; last_result: Record<string, string> } } };
+  expect(run.payload.feedback).toBe("Shorter, please");
+  expect(Object.values(run.payload.last_result)[0]).toContain("Quarterly budget review");
+  const old = (await api(page, `/api/runs/${first.split("/runs/")[1]}`)) as { run: { status: string } };
+  expect(old.run.status).toBe("rejected");
+});
+
+test("correcting the draft before approving makes my version the result", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await approval.getByRole("button", { name: "Edit", exact: true }).click();
+  await approval.getByRole("textbox", { name: "Title", exact: true }).fill("My own words");
+  await approval.getByRole("button", { name: "Approve with my edits" }).click();
+
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result).toContainText("My own words");
+  await expect(result).toContainText("before it was approved");
+  await result.getByText("What the AI had written").click();
+  await expect(result).toContainText("Quarterly budget review");
+});
+
+test("start from scratch: a pipeline that is ready to run", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("link", { name: "Today" })).toBeVisible();
+  await page.goto(`${url()}/#/pipelines?new`);
+  await page.getByRole("button", { name: "Start from scratch" }).click();
+  await page.getByLabel("What do you call it?").fill("Tóm tắt nhanh");
+  await page.getByLabel("What should the AI do?").fill("Say what this text is about in one sentence.");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+
+  await expect(page.getByText("Asks for: Your text")).toBeVisible();
+  await expect(page.locator(".steps-view .step")).toHaveCount(2);
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  await expect(dialog.getByLabel("Pipeline")).toContainText("Tóm tắt nhanh");
+  await expect(dialog.getByLabel("Your text")).toBeVisible();
+});
+
+test("Escape asks before it throws away what was typed", async ({ page }) => {
+  let keep = true;
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.message());
+    void (keep ? d.dismiss() : d.accept());
+  });
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("link", { name: "Today" })).toBeVisible();
+  await page.goto(`${url()}/#/runs/new`);
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  const text = dialog.getByRole("textbox").first();
+  await text.fill("My notes");
+  await text.press("Escape");
+  await expect(text).toHaveValue("My notes");
+  keep = false;
+  await text.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(asked).toHaveLength(2);
+});
+
+test("a pipeline changed in another tab: save mine, or open the newer one", async ({ page, context }) => {
+  const open = async (p: Page) => {
+    await p.goto(`${url()}/#token=${token()}`);
+    await expect(p.getByRole("link", { name: "Today" })).toBeVisible();
+    await p.goto(`${url()}/#/pipelines/summarize-and-approve/pipeline`);
+    await p.getByRole("button", { name: "YAML" }).click();
+    return p.locator("textarea, .cm-content").first();
+  };
+  const other = await context.newPage();
+  const mine = await open(page);
+  const theirs = await open(other);
+  const text = await mine.inputValue();
+  const save = (p: Page) => p.getByRole("button", { name: "Save YAML" });
+  const saved = async () => ((await api(page, "/api/pipelines/summarize-and-approve/pipeline")) as { source: string }).source;
+
+  await theirs.fill(`${text}# theirs\n`);
+  await save(other).click();
+  await expect.poll(saved).toContain("# theirs");
+  await mine.fill(`${text}# mine\n`);
+  await save(page).click();
+  await expect(page.getByText("changed somewhere else")).toBeVisible();
+  expect(await saved()).toContain("# theirs");
+  await page.getByRole("button", { name: "Save mine" }).click();
+  await expect(page.getByText("changed somewhere else")).toBeHidden();
+  await expect.poll(saved).toContain("# mine");
+
+  await theirs.fill(`${text}# theirs again\n`);
+  await save(other).click();
+  await other.getByRole("button", { name: "Drop mine" }).click();
+  await expect(other.getByText("changed somewhere else")).toBeHidden();
+  expect(await saved()).toContain("# mine");
 });

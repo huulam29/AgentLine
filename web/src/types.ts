@@ -8,6 +8,20 @@ export interface StartPoint {
   node?: string;
   input?: "json" | "text";
   template?: Record<string, unknown>;
+  /** the Start a run form: name -> label, help, kind, choices, required, default, example */
+  fields?: Record<string, Partial<Omit<FormQuestion, "name">>>;
+}
+
+/** One question of a pipeline's Start a run form (`start.fields`). */
+export interface FormQuestion {
+  name: string;
+  kind: "text" | "long" | "choice" | "number" | "yes-no" | "list";
+  required: boolean;
+  label?: string;
+  help?: string;
+  choices?: string[];
+  default?: unknown;
+  example?: unknown;
 }
 
 export type StartInput = "json" | "text" | "chat";
@@ -18,6 +32,8 @@ export interface StartInfo {
   input: StartInput;
   template: Record<string, unknown> | null;
   fields: string[];
+  /** the form the pipeline describes, in order; absent when it describes none */
+  form?: FormQuestion[];
   /** what this computer still needs before a run can start (agentline.preflight) */
   setup?: PreflightStatus;
 }
@@ -50,6 +66,7 @@ export type SetupAction =
   | { kind: "install"; harness: string; label: string }
   | { kind: "settings"; tab: string; label: string }
   | { kind: "editor"; node: string | null; label: string; field?: string }
+  | { kind: "connect"; label: string }
   | { kind: "check"; label: string };
 
 export interface PreflightStatus {
@@ -108,6 +125,8 @@ export interface Issue {
 
 export interface Model {
   name: string | null;
+  /** the name people see; absent: made from `name` */
+  title?: string | null;
   version: number | null;
   description: string | null;
   trigger: Record<string, unknown> | null;
@@ -127,6 +146,10 @@ export interface PipelineSummary {
   name: string;
   path: string;
   pipeline: string | null;
+  /** the names people see, when they were given one */
+  title?: string | null;
+  step_titles?: Record<string, string>;
+  description?: string;
   nodes: number;
   issues: number;
   setup?: PreflightStatus | null;
@@ -144,10 +167,36 @@ export interface FieldSpec {
   min?: number;
 }
 
+/** One option of an action, as a form field (src/agentline/actions/catalog.py). */
+export interface ActionParam {
+  name: string;
+  label: string;
+  kind: "text" | "long" | "choice";
+  required: boolean;
+  help?: string;
+  placeholder?: string;
+  /** starts with the output of the step before */
+  takes?: "result";
+  /** no values from earlier steps */
+  plain?: boolean;
+  options?: [string, string][];
+}
+
+export interface ActionInfo {
+  title: string;
+  group: string;
+  help?: string;
+  gives?: string[];
+  /** null: shown as names and values */
+  params: ActionParam[] | null;
+}
+
 export interface NodeTypes {
   types: Record<string, { required: string[]; fields: FieldSpec[] }>;
   runners: string[];
   actions: string[];
+  /** what each action is called and asks for (absent from older engines) */
+  action_info?: Record<string, ActionInfo>;
   deploy_class_actions: string[];
   waiters: string[];
   workspaces: string[];
@@ -329,6 +378,8 @@ export interface DetectResult {
 export interface Run {
   id: string;
   flow: string;
+  /** which steps and connections it started with (not the instructions in them) */
+  flow_hash?: string;
   status: string;
   payload: unknown;
   cost_usd: number;
@@ -337,8 +388,58 @@ export interface Run {
   created_at: number;
   updated_at: number;
   terminal: boolean;
+  /** `list:<list>:<row>` for a run a list started */
+  dedupe_key?: string | null;
+  /** on GET /runs/{id} (see RunRow) */
+  list?: ListRef | null;
+  title?: string;
+  number?: number;
+  named?: boolean;
+  pinned?: boolean;
+  archived?: boolean;
   /** Only waiting for a provider's usage limit to reset; `error` says until when. */
   limit_wait?: boolean;
+}
+
+/** One line of the run list (GET /runs/search, /runs/latest): a run without its input. */
+export interface RunRow {
+  id: string;
+  flow: string;
+  /** its number within the pipeline, 1 for the oldest */
+  number: number;
+  /** the name a person gave it, else one from its result or input; "" when there is none */
+  title: string;
+  /** `title` is a person's */
+  named: boolean;
+  status: string;
+  error: string | null;
+  limit_wait?: boolean;
+  terminal: boolean;
+  cost_usd: number;
+  created_at: number;
+  updated_at: number;
+  pinned: boolean;
+  archived: boolean;
+  /** the list that started it */
+  list?: ListRef | null;
+}
+
+/** A run's place in a list (Run a list). */
+export interface ListRef {
+  id: string;
+  title: string;
+  row: number;
+}
+
+export interface RunPage {
+  runs: RunRow[];
+  /** the pinned group; only on the first page */
+  pinned: RunRow[];
+  next_cursor: string | null;
+  /** pipelines that have runs; only on the first page */
+  pipelines?: string[];
+  /** older runs are still being read: a search may miss some */
+  catching_up: boolean;
 }
 
 export interface Execution {
@@ -366,6 +467,8 @@ export interface LineageItem {
   summary: string;
   size: number | null;
   from?: string | null;
+  /** a person corrected it before approving; from: hash of the step's own version */
+  edited?: { by: string; at: number; from: string };
 }
 
 export interface LineageEntry {
@@ -384,6 +487,11 @@ export interface NextCommand {
   description: string;
 }
 
+/** Ask for changes is possible (agentline.tryagain.offer): `again` names the steps that act and run again. */
+export interface Changes {
+  again: string[];
+}
+
 export interface RunDetail {
   run: Run;
   executions: Execution[];
@@ -396,6 +504,15 @@ export interface RunDetail {
   tasks?: TaskInfo[];
   /** per node: tasks pending / running / done / failed (a plain node counts as one task) */
   node_counts?: Record<string, TaskCounts>;
+  /** waiting gate -> the steps whose output can be corrected there, with its hash (agentline.gateedits) */
+  editable?: Record<string, Record<string, string>>;
+  /** why the last try of a step that is tried again failed, in plain words */
+  retry_reason?: string | null;
+  /** a failure whose cause is plain (agentline.words.known_failure); `provider`: the AI provider
+   * itself is the problem, so the Chat can't help */
+  failure?: { summary: string; fix: string; link?: string; link_label?: string; provider?: string } | null;
+  /** null: changes can't be asked for on this run */
+  changes?: Changes | null;
 }
 
 export interface TaskCounts {

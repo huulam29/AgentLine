@@ -98,17 +98,34 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | "Needs setup" list (editor, Start a run) | a Fix form value: a key or connection value a pipeline needs (phase 71) | `setup_fix` `{pipeline, name, value?}` (secrets typed on the card; LIVE STATE lists the names) |
 | | sign out of the engine's API token, turn browser notifications on / off (phase 54) | none: sign-out removes this browser's own credential mid-conversation, and browsers allow the notification prompt only from a click |
 | Pipelines | create, edit (save) | `pipeline` (full YAML + files; diff shown for edits) |
+| | create from a template, or try it with an example (phase 83) | `use_template` (`example: true` opens Start a run with the sample filled in) |
 | | export / import | `export` (download) / `import` (the .zip is picked on the card) |
 | | dry run | `dry_run` (the outcome is shown on the card) |
+| | try one step (phase 86) | `try_step` (`inputs` optional; the answer is shown on the card) |
 | | history restore | `restore` (commits from LIVE STATE HISTORY) |
-| | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
+| Pipelines | Recently deleted: restore, delete for good (phase 96; /deleted-pipelines/x) | `deleted_pipeline` op restore / purge |
+| Pipelines, Scheduled | watch a folder, pause, resume, turn off (phase 95; PUT / POST / DELETE /watches/x) | `watch_folder` op set / pause / resume / clear |
+| Pipelines, Scheduled | set or change a schedule, pause, resume, turn off (phase 82; PUT / POST / DELETE /schedules/x) | `schedule` op set / pause / resume / clear |
+| | rename a pipeline, make a copy (phase 92) | `rename_pipeline`, `duplicate_pipeline` (a copy never starts by itself) |
+| | start from scratch, edit the questions, rename or copy a step (phase 92) | `pipeline` (writes the file) |
+| Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
+| Lists | run a pipeline for every row, or open the page to add the rows (phase 89; POST /lists) | `run_list` (`rows`, `shared`; without rows it opens Run a list) |
+| | pause, go on, stop, try the failed again (phase 89) | `list` op pause / resume / stop / retry |
+| | save a list as a spreadsheet (phase 89) | none: a download from the list's page |
+| | add a file to a text field, fill in the example (phase 83) | none: the file is on the person's computer and its text goes into a form they check; the Chat gives the values in `start_run` itself |
+| | save a result as Word, Markdown, text or CSV (phase 83) | none: a download of what is on screen, like Copy |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |
 | | retry a run / a node | `retry` |
+| | ask for changes on a finished or waiting run (Run view, Approvals; phase 98) | `ask_changes` |
 | | try a rejected run again with feedback (Run view, phase 72) | `try_again` (`feedback` optional) |
-| Approvals | approve / reject a gate | `gate` decision approve / reject |
-| Problems | issue status, add a note | `issue` |
+| | delete ended runs for good (Runs list, run page, phase 100) | `run_delete` (`runs`) |
+| | rename, pin, archive runs (Runs list, phase 81) | `run_edit` (`runs`, `title` / `pinned` / `archived`) |
+| | compare two runs (phase 90) | `compare_runs` (opens them side by side) |
+| | search and filter the Runs list (phase 81) | `find_runs` (opens the list with the filter) |
+| Approvals | approve / reject a gate | `gate` decision approve (with `edits`) / reject |
+| Problems | issue status (of every repeat: `same`), add a note | `issue` |
 | | delete a crash report / all | `incident` op delete / clear |
 | App reports | export every report as a .zip (phase 54) | `engine` op export_reports |
 | | dismiss the "quit unexpectedly" banner (phase 54) | `incident` op seen |

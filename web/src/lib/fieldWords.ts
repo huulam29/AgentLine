@@ -10,13 +10,13 @@ interface FieldWord {
 }
 
 const FIELDS: Record<string, FieldWord> = {
-  prompt: { label: "Instructions", help: "What the AI should do. Text here, or the path of a file next to the pipeline." },
+  prompt: { label: "Instructions", help: "What the AI should do with what it gets." },
   description: { label: "Description", help: "One line on what this step does; the graph shows it." },
-  uses: { label: "Action", help: "What this step does: post to GitHub, run a command, and so on." },
+  uses: { label: "Action", help: "What this step does: read a page, save a file, send an email, run a command." },
   with: { label: "Options", help: "The action's settings." },
   for: { label: "Waits for", help: "The event this step waits for." },
   approvers: { label: "Who can approve", help: "People allowed to decide. Empty: anyone signed in." },
-  output_schema: { label: "Output fields", help: "The fields the AI must fill in, as a JSON schema or its file." },
+  output_schema: { label: "Output fields", help: "The named parts of the answer, so later steps can use each one. None: the answer is plain text." },
   skills: { label: "Skills", help: "Extra know-how the AI tool loads for this step." },
   allowed_tools: { label: "Allowed tools", help: "The only tools the AI tool may use in this step." },
   workspace: { label: "Code checkout", help: "Where the step works on a copy of a repository." },
@@ -61,7 +61,8 @@ export function triggerText(trigger: Record<string, unknown> | null | undefined)
   const source = typeof t.source === "string" ? t.source : "";
   const known: Record<string, string> = { github: "GitHub", jira: "Jira", slack: "Slack", kafka: "Kafka" };
   const named = source ? (known[source] ?? source.charAt(0).toUpperCase() + source.slice(1)) : "";
-  if (type === "schedule") return `Runs on a schedule${typeof t.schedule === "string" ? ` (${t.schedule})` : ""}.`;
+  if (type === "schedule") return "Runs on a schedule."; // the editor asks the server for the sentence
+  if (type === "folder") return `Starts for each new file in ${typeof t.folder === "string" ? t.folder : "a folder"}.`;
   if (type === "poll") return `Starts when ${named || "a service"} has new work for you.`;
   if (type === "webhook") return `Starts when ${named || "another service"} sends an event${typeof t.event === "string" ? ` (${t.event})` : ""}.`;
   if (type === "kafka") return "Starts on each message from a Kafka topic.";
@@ -89,6 +90,9 @@ const ACTION_WORDS: Record<string, string> = {
   "jira.transition": "Moves the Jira issue",
   "env.deploy": "Deploys",
   "env.test": "Runs the tests",
+  "web.read": "Reads a web page",
+  "file.save": "Saves a file",
+  "email.send": "Sends an email",
   "chat.send": "Sends a chat message",
   "chat.ask": "Asks in a chat app",
 };

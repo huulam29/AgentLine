@@ -2,18 +2,23 @@ import { describe, expect, it } from "vitest";
 import type { Execution, RunDetail } from "../types";
 import {
   canTryAgain,
+  deliveries,
+  deliveryLine,
   tryAgainError,
   gateInputs,
+  inDeclaredOrder,
   orderFields,
+  partTitles,
   rejectionOf,
   rejectionSentence,
-  resultFile,
   resultSources,
   runFailure,
   runRejection,
   shownStatus,
   valueToText,
+  wasCut,
   waitingGates,
+  againSentence,
 } from "./result";
 
 const ex = (node_id: string, status: string, finished_at: number, more: Partial<Execution> = {}): Execution => ({
@@ -70,6 +75,14 @@ function detail(executions: Execution[], writes: Record<string, string[]>, statu
   } as unknown as RunDetail;
 }
 
+describe("againSentence", () => {
+  it("names what runs again, or says nothing", () => {
+    expect(againSentence({ again: [] })).toBe("");
+    expect(againSentence({ again: ["Send the email"] })).toBe("The whole pipeline runs again, with Send the email.");
+    expect(againSentence({ again: ["A", "B", "C"] })).toBe("The whole pipeline runs again, with A, B and C.");
+  });
+});
+
 describe("resultSources", () => {
   it("takes the last steps of the graph that wrote output", () => {
     const d = detail(
@@ -112,6 +125,27 @@ describe("resultSources", () => {
       { plan: ["plan"], approve: ["approve"], write: ["doc"], notify: ["sent"] },
     );
     expect(resultSources(d).map((s) => s.node)).toEqual(["notify"]);
+  });
+
+  it("shows what was saved, not the record of saving it", () => {
+    const d = detail([ex("digest", "done", 1), ex("approve", "done", 2), ex("save", "done", 3)], {
+      digest: ["digest"],
+      approve: ["approve"],
+      save: ["save"],
+    });
+    d.pipeline!.model!.nodes = [
+      { id: "digest", type: "agent", fields: {} },
+      { id: "approve", type: "gate", fields: {} },
+      { id: "save", type: "action", fields: { uses: "file.save" } },
+    ];
+    d.pipeline!.model!.edges = [
+      { src: "digest", dst: "approve" },
+      { src: "approve", dst: "save" },
+    ];
+    expect(resultSources(d).map((s) => s.node)).toEqual(["digest"]);
+    expect(deliveries(d)).toEqual([{ node: "save", uses: "file.save", hash: "h-save" }]);
+    expect(deliveryLine("file.save", { name: "News.md", path: "/f/News.md" })).toEqual({ text: "Saved as News.md", path: "/f/News.md" });
+    expect(deliveryLine("email.send", { sent: true, to: ["a@x.org", "b@x.org"] }).text).toBe("Emailed to a@x.org, b@x.org");
   });
 
   it("is empty with no outputs", () => {
@@ -176,16 +210,15 @@ describe("runFailure and waitingGates", () => {
   });
 });
 
-describe("valueToText and resultFile", () => {
+describe("valueToText", () => {
   it("renders values as readable text", () => {
     expect(valueToText("hello\nworld")).toBe("hello\nworld");
     expect(valueToText({ title: "Fix", next_steps: ["a", "b"] })).toBe("**Title:** Fix\n\n## Next steps\n\n- a\n- b");
     expect(valueToText([{ a: 1 }])).toBe("- **A:** 1");
   });
 
-  it("picks .md for Markdown and .txt otherwise", () => {
-    expect(resultFile("p #3", "**x**")).toEqual({ filename: "p-3.md", type: "text/markdown" });
-    expect(resultFile("p #3", "plain")).toEqual({ filename: "p-3.txt", type: "text/plain" });
+  it("renders lists of flat objects as a table", () => {
+    expect(valueToText({ tasks: [{ task: "Call", owner: "Ana" }] })).toBe("## Tasks\n\n| Task | Owner |\n| --- | --- |\n| Call | Ana |");
   });
 });
 
@@ -214,5 +247,31 @@ describe("try again with feedback (phase 72)", () => {
       "x needs setup before it can run. Open the pipeline to set it up.",
     );
     expect(tryAgainError(409, { detail: "run r1 is done, not rejected" }, "run r1 is done")).toBe("run r1 is done");
+  });
+});
+
+describe("inDeclaredOrder", () => {
+  it("orders the fields of nested objects as the step declared them", () => {
+    const shape = { properties: { title: {}, tasks: { items: { properties: { task: {}, owner: {}, due: {} } } } } };
+    const stored = { tasks: [{ due: "Fri", owner: "Ana", task: "Call" }], title: "t" };
+    expect(JSON.stringify(inDeclaredOrder(stored, shape))).toBe('{"title":"t","tasks":[{"task":"Call","owner":"Ana","due":"Fri"}]}');
+    expect(inDeclaredOrder([1, "a"], undefined)).toEqual([1, "a"]);
+    expect(inDeclaredOrder({ a: null }, { properties: { a: {} } })).toEqual({ a: null });
+  });
+});
+
+it("partTitles names parts in words", () => {
+  expect(partTitles([{ node: "a", name: "x" }])).toEqual([""]);
+  expect(partTitles([{ node: "find-problems", name: "review" }, { node: "improve", name: "improved_text" }])).toEqual(["Review", "Improved text"]);
+  expect(partTitles([{ node: "a", name: "x" }, { node: "b", name: "x" }])).toEqual(["X (A)", "X (B)"]);
+});
+
+describe("an answer that was cut off", () => {
+  const source = (detail: Record<string, unknown>) => [{ node: "a", execution: ex("a", "done", 1, { detail }), items: [] }];
+  it("is noticed, unless a longer answer replaced it", () => {
+    expect(wasCut(source({ "runner_meta.first": { cut_at: 2048 } }))).toBe(true);
+    expect(wasCut(source({ "runner_meta.first": { model: "x" } }))).toBe(false);
+    expect(wasCut(source({ "runner_meta.first": { cut_at: 2048 }, edited: { by: "me" } }))).toBe(false);
+    expect(wasCut(source({ "runner_meta.first": { cut_at: 2048 }, "schema_errors.first": ["x"] }))).toBe(false);
   });
 });

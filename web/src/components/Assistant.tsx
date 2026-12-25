@@ -2,12 +2,14 @@
 // proposing cards the user applies; each applies through the same API as its GUI page
 // (lib/assistant.ts applyAction). Key values are typed into a password field here and go
 // straight to /api/secrets, never to the model.
+import { defaultChoice, openSetupAndReturn } from "../lib/setup";
 import { harnessTitle } from "../lib/words";
 import { Icon } from "./Icon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TokenDialog } from "./settings/PeoplePage";
+import { schedulesChanged } from "../lib/schedules";
 import { ApiError, api } from "../api";
-import { ADD_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
+import { ADD_HARNESS, BUILTIN_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
 import { AddHarnessDialog, AddHarnessOption } from "./AddHarness";
 import { saveBlob } from "../lib/download";
 import { isMacApp, nativeCall } from "../lib/native";
@@ -45,12 +47,16 @@ import {
 } from "../lib/assistant";
 import { historyGroups, loadCurrent, newConversationId, saveCurrent } from "../lib/conversations";
 import { reviewReply } from "../lib/review";
+import { runsChanged } from "../lib/live";
+import { openCompare } from "../lib/compare";
+import { openRuns } from "../lib/runList";
 import { triageReply } from "../lib/triage";
 import type { NodeTypes } from "../types";
 import { ChatHistory } from "./ChatHistory";
 import { PanelHeader } from "./Chrome";
 import { DiffView } from "./DiffView";
 import { Markdown } from "./Markdown";
+import { tryWithExample } from "./StartRun";
 
 function storage(): Storage | null {
   try {
@@ -105,14 +111,53 @@ export const deps: ApplyDeps = {
     return { filename };
   },
   importPipeline: api.importPipeline,
+  tryStep: async (pipeline, node, inputs) => {
+    const saved = await api.pipeline(pipeline);
+    const step = { pipeline: saved.name, source: saved.source, files: {}, node };
+    const known = await api.tryInputs(step);
+    if (known.problem) throw new Error(known.problem);
+    const values = Object.fromEntries(known.reads.filter((r) => r.found).map((r) => [r.name, r.value]));
+    return api.tryStep({ ...step, inputs: { ...values, ...inputs } });
+  },
   dryRun: api.dryRun,
   historyRestore: api.historyRestore,
+  editRun: async (id, body) => {
+    await api.editRun(id, body);
+    runsChanged();
+  },
+  archiveRuns: async (ids, archived) => {
+    const r = await api.archiveRuns(ids, archived);
+    runsChanged();
+    return r;
+  },
+  openRuns,
+  openCompare,
   deletePipeline: api.deletePipeline,
+  restorePipeline: api.restorePipeline,
+  purgePipeline: api.purgePipeline,
+  duplicatePipeline: api.duplicatePipeline,
+  renamePipeline: api.renamePipeline,
+  createFromTemplate: api.createFromTemplate,
+  tryWithExample,
   startRun: api.startRun,
+  startList: async (body, title) => {
+    const r = await api.startList({ ...body, title, at_once: 3, leave_out: false, request_key: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}` });
+    runsChanged();
+    return r;
+  },
+  listDo: async (id, op) => {
+    await api.listDo(id, op);
+    runsChanged();
+  },
+  openNewList: (pipeline) => {
+    window.location.hash = `#/lists/new?pipeline=${encodeURIComponent(pipeline)}`;
+  },
   sendRunMessage: api.sendRunMessage,
   retryRun: api.retryRun,
+  askChanges: api.askChanges,
   tryAgain: api.tryAgain,
   approve: api.approve,
+  deleteRuns: api.deleteRuns,
   reject: api.reject,
   updateIssue: api.updateIssue,
   deleteIncident: api.deleteIncident,
@@ -156,12 +201,16 @@ export function Assistant({
   const [model, setModel] = useState(() => loadChatModel(storage));
   const [draft, setDraft] = useState("");
   // the default (Settings → Harnesses → "Chat uses"), used when the pickers say "default"
+  const [noAi, setNoAi] = useState(false); // nothing is connected that could answer
   const [saved, setSaved] = useState<{ harness: string; model: string | null } | null>(null);
   useEffect(() => {
     api
       .setup()
-      .then((st) => setSaved(st.choice ?? st.assistant ?? { harness: "claude-code", model: null }))
-      .catch(() => setSaved({ harness: "claude-code", model: null }));
+      .then((st) => {
+        setSaved(st.choice ?? st.assistant ?? { harness: BUILTIN_HARNESS, model: null });
+        setNoAi(!defaultChoice(st));
+      })
+      .catch(() => setSaved({ harness: BUILTIN_HARNESS, model: null }));
   }, [types]);
   const [pending, setPending] = useState<string[]>([]); // attached image ids for the next message
   const [uploading, setUploading] = useState(false);
@@ -189,6 +238,9 @@ export function Assistant({
   );
   const end = useRef<HTMLDivElement>(null);
   const abort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!noAi) setError(null); // just connected: "not connected" no longer holds
+  }, [noAi]);
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!busy) return;
@@ -312,14 +364,14 @@ export function Assistant({
     end.current?.scrollIntoView({ block: "end" });
   }, [messages.length, busy]);
 
-  const harnesses = types?.ai?.harnesses.map((a) => a.name) ?? ["claude-code"];
+  const harnesses = types?.ai?.harnesses.map((a) => a.name) ?? [BUILTIN_HARNESS];
   // the models listed are the ones this harness can use with a source that is ready
   const compatible = types?.ai?.compatible_models ?? {};
-  const effective = harness || saved?.harness || "claude-code";
+  const effective = harness || saved?.harness || BUILTIN_HARNESS;
   const [adding, setAdding] = useState(false); // "+ Add a harness…" popup
   const pickHarness = (h: string) => {
     setHarness(h);
-    setModel((m) => modelAfterHarnessChange(compatible, h || saved?.harness || "claude-code", m));
+    setModel((m) => modelAfterHarnessChange(compatible, h || saved?.harness || BUILTIN_HARNESS, m));
   };
 
   // "Fix this" and friends: send what they hand over (once the panel is idle)
@@ -391,7 +443,7 @@ export function Assistant({
     setMessages((ms) =>
       ms.map((m, k) =>
         k === mi
-          ? { ...m, states: { ...m.states, [ai]: { state, error: err, result: done?.result, run: done?.run } } }
+          ? { ...m, states: { ...m.states, [ai]: { state, error: err, result: done?.result, run: done?.run, list: done?.list } } }
           : m,
       ),
     );
@@ -408,6 +460,10 @@ export function Assistant({
       if (r.changed === "pipelines" && r.pipeline) {
         editorLink.notifyChanged(r.pipeline);
         onPipelinesChanged(r.pipeline);
+      }
+      if (a.type === "schedule") {
+        editorLink.notifyChanged(a.pipeline);
+        schedulesChanged();
       }
       setState(mi, ai, "applied", undefined, r);
       if (r.conversations && a.type === "conversation") {
@@ -505,7 +561,21 @@ export function Assistant({
             </div>
           )}
           <div className="assistant-log" aria-live="polite">
-            {!messages.length && (
+            {noAi && (
+              <div className="assistant-empty">
+                <p>
+                  <strong>The Chat needs an AI to answer you.</strong>
+                </p>
+                <p className="muted">
+                  Connect one and it can build pipelines, start runs and fix problems with you. It takes
+                  about two minutes.
+                </p>
+                <button type="button" className="primary" onClick={openSetupAndReturn}>
+                  Connect an AI
+                </button>
+              </div>
+            )}
+            {!noAi && !messages.length && (
               <div className="assistant-empty">
                 <p className="muted">
                   Ask me to build a pipeline, start a run, or fix a problem. I can also
@@ -569,6 +639,7 @@ export function Assistant({
                         error={m.states?.[ai]?.error}
                         result={m.states?.[ai]?.result}
                         run={m.states?.[ai]?.run}
+                        list={m.states?.[ai]?.list}
                         onApply={(input) => void apply(mi, ai, input)}
                       />
                     ))}
@@ -720,6 +791,7 @@ export function ActionCard({
   error,
   result,
   run,
+  list,
   onApply,
 }: {
   action: AssistantAction;
@@ -727,6 +799,7 @@ export function ActionCard({
   error?: string;
   result?: string;
   run?: string;
+  list?: string;
   onApply: (input: { value?: string; file?: Blob }) => void;
 }) {
   const [value, setValue] = useState("");
@@ -781,6 +854,11 @@ export function ActionCard({
       {done && run && (
         <a className="small" href={`#/runs/${encodeURIComponent(run)}`}>
           Open the run
+        </a>
+      )}
+      {done && list && (
+        <a className="small" href={`#/lists/${encodeURIComponent(list)}`}>
+          Open the list
         </a>
       )}
       {result && <p className="small">{result}</p>}

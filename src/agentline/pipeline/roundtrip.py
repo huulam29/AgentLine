@@ -32,10 +32,12 @@ from ruamel.yaml.error import CommentMark, YAMLError
 from ruamel.yaml.scalarstring import LiteralScalarString
 from ruamel.yaml.tokens import CommentToken
 
+from agentline.pipeline import yamlcache
 from agentline.pipeline.spec import Issue, SpecError, parse_spec
 
 TOP_MODEL_FIELDS = (
     "name",
+    "title",
     "version",
     "description",
     "trigger",
@@ -61,7 +63,7 @@ def _yaml(indent: Indent = (2, 4, 2)) -> YAML:
 
 def load_document(text: str) -> Any:
     """The ruamel round-trip document (a CommentedMap for a valid pipeline). Raises YAMLError."""
-    return _yaml().load(text)
+    return yamlcache.load(text, quotes=True)
 
 
 def _dump(doc: Any, indent: Indent) -> str:
@@ -204,6 +206,7 @@ def _respell(m: Any, old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]
 def _model_from_doc(doc: Any) -> dict[str, Any]:
     model: dict[str, Any] = {
         "name": None,
+        "title": None,
         "version": None,
         "description": None,
         "trigger": None,
@@ -614,6 +617,27 @@ def update_value(container: Any, key: Any, new: Any) -> None:
     _restyle_post(container, key, old, value)
 
 
+def _reorder(m: CommentedMap, order: list[str]) -> None:
+    """Put the entries of `m` in `order`. The comment lines and blank lines above an entry move
+    with it; what follows the whole map stays after it."""
+    keys = list(m)
+    if [str(k) for k in keys] == order or {str(k) for k in keys} != set(order):
+        return
+    if m.fa.flow_style():
+        for k in order:
+            m.move_to_end(k)
+        return
+    tail = _detach_trailing(m)
+    above = {keys[i + 1]: _detach(_entry_slot(m, k)) for i, k in enumerate(keys[:-1])}
+    for k in order:
+        m.move_to_end(k)
+    for prev, k in itertools.pairwise(order):
+        _attach(_entry_slot(m, prev), above.get(k, ""))
+    if first := above.get(order[0], ""):  # nothing above the first entry to hold it
+        _attach(_entry_slot(m, order[0]), first, merge=True)
+    _attach_trailing(m, tail)
+
+
 def _update_map(m: CommentedMap, old: dict[str, Any], new: dict[str, Any]) -> None:
     """Apply field changes `old` -> `new` to the YAML map `m` (whose plain value is `old`)."""
     for k in [k for k in old if k not in new]:
@@ -622,6 +646,10 @@ def _update_map(m: CommentedMap, old: dict[str, Any], new: dict[str, Any]) -> No
     for k, v in new.items():
         if k in m:
             update_value(m, k, v)
+        elif k == "title" and "type" in m:  # what a reader looks for first
+            rest = _detach(_entry_slot(m, "type"))
+            m.insert(list(m).index("type") + 1, k, v)
+            _attach((m, k), rest)
         elif m.fa.flow_style():
             m[k] = build(v, flow=True)
         else:
@@ -854,14 +882,22 @@ def apply_model(text: str, model: dict[str, Any]) -> tuple[str, list[str]]:
         else:
             keys = list(doc)
             nodes_pos = keys.index("nodes") if "nodes" in doc else len(doc)
+            if k == "title" and "name" in doc:
+                nodes_pos = keys.index("name") + 1
             # the blank line / comment after the previous entry introduces `nodes`: keep it
             # after the new key
             prev = _entry_slot(doc, keys[nodes_pos - 1]) if nodes_pos > 0 else None
             rest = _detach(prev) if nodes_pos < len(keys) else ""
-            # `defaults` / `start` are sections of their own: block style, like `trigger`
-            block = k in ("defaults", "start")
+            # sections of their own: block style
+            block = k in ("defaults", "start", "trigger")
             doc.insert(nodes_pos, k, build(value, flow=False if block else None))
             _attach(_entry_slot(doc, k), rest)
+    form = (
+        (model.get("start") or {}).get("fields") if isinstance(model.get("start"), dict) else None
+    )
+    here = doc["start"].get("fields") if isinstance(doc.get("start"), CommentedMap) else None
+    if isinstance(form, dict) and isinstance(here, CommentedMap):
+        _reorder(here, [str(k) for k in form])  # the order the questions are asked in
 
     # nodes
     if "nodes" in model:
@@ -897,7 +933,10 @@ def apply_model(text: str, model: dict[str, Any]) -> tuple[str, list[str]]:
         for nid, n in new_nodes.items():
             fields = dict(n.get("fields") or {})
             if n.get("type") is not None:
-                fields = {"type": n["type"], **{k: v for k, v in fields.items() if k != "type"}}
+                lead = {"type": n["type"]}
+                if "title" in fields:
+                    lead["title"] = fields["title"]
+                fields = {**lead, **{k: v for k, v in fields.items() if k not in lead}}
             if nid in nodes and isinstance(nodes[nid], CommentedMap):
                 fields = _respell(nodes[nid], old_nodes[nid]["fields"], fields)
                 _update_map(nodes[nid], old_nodes[nid]["fields"], fields)

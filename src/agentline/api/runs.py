@@ -2,17 +2,34 @@
 
 Routes (under `/api`):
 - `GET /runs?status=&limit=`  newest first
-- `GET /runs/{id}`            run + executions + lineage + effects + costs + `pipeline` (the
+- `GET /runs/search?q=&status=a,b&pipeline=&archived=&cursor=&limit=`  a page of the run list
+                              (agentline.runtitles.search): slim rows with `title`, `number`,
+                              `pinned`, `archived`; `next_cursor`; the first page has the
+                              `pinned` group and `pipelines`; `lists=apart` leaves out the runs
+                              a list started (each row says its `list: {id, title, row}`)
+- `GET /runs/latest`          the newest run of each pipeline, as such rows
+- `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
+                              archive; 409 for archiving a run that hasn't ended
+- `POST /runs/archive`        `{runs: [ids], archived}` -> `{changed, skipped: [{id, reason}]}`
+- `POST /runs/delete`         `{runs: [ids]}` -> `{deleted, skipped: [{id, reason}]}`: for good
+                              (agentline.runforget)
+- `GET /runs/{id}`            run (+ its list row's fields) + executions + lineage + effects +
+                              costs + `pipeline` (the
                               graph model of the file whose `name:` is the run's flow) +
                               `next_commands` (CLI strings for waiting gates / needs-review)
 - `GET /approvals/history?limit=`  recent gate decisions, newest first: `{run_id, pipeline,
-                              node_id, decision (approved|rejected), by, comment, at, via}`
+                              node_id, decision (approved|rejected), by, comment, at, via, title,
+                              number}`; `GET /approvals` has `title` and `number` too
 - `GET /artifacts/{hash}`     metadata + value; text over 1 MiB is cut (`truncated: true`)
 - `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
                               issues, setup}}` when this computer isn't set up for it (preflight)
+- `POST /runs/{id}/changes`    `{feedback, node?}`: ask for changes on a run that waits at an
+                              approval (rejects it) or is done; a NEW run (agentline.tryagain)
 - `POST /runs/{id}/try-again`  `{feedback?}`: a rejected run as a NEW run with the same input
                               plus `feedback` (agentline.tryagain); 409 like `POST /runs`
+- `GET /runs/{id}/compare-with`  `{suggested}`: the run to compare it with, a list row plus
+                              `why` (`tried-again` | `previous`), or null
 - `GET /runs/{id}/messages?after=`  the conversation with the chat start node + `thinking`
 - `POST /runs/{id}/messages`  `{text}`; `POST /runs/{id}/messages/{mid}/apply` `{index,
                               dismiss?}` confirms (or dismisses) a proposed action
@@ -32,7 +49,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, restart
+from agentline import __version__, gateedits, restart, runforget, runtitles, tryagain
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -41,6 +58,7 @@ from agentline.errors import ValidationError
 from agentline.ledger.base import Execution, Run
 from agentline.scheduler import is_limit_wait, limit_wait_until
 from agentline.states import TERMINAL_RUN
+from agentline.words import known_failure
 
 ARTIFACT_CAP = 1024 * 1024
 _HASH = re.compile(r"^[0-9a-f]{16,128}$")
@@ -73,6 +91,14 @@ def execution_dict(x: Execution) -> dict[str, Any]:
         "started_at": x.started_at,
         "finished_at": x.finished_at,
     }
+
+
+def retry_reason(execs: list[Execution]) -> str | None:
+    """Why the last try of a step between two tries failed, when the cause is plain."""
+    for x in execs:
+        if x.status == "failed" and (known := known_failure(x.error)):
+            return known["summary"]
+    return None
 
 
 def task_dict(t: Any) -> dict[str, Any]:
@@ -206,13 +232,28 @@ class RetryBody(BaseModel):
     node: str | None = None
 
 
+class DeleteRunsBody(BaseModel):
+    runs: list[str]
+
+
+class EditBody(BaseModel):
+    value: Any
+    hash: str | None = None  # the output it was made from
+
+
 class GateBody(BaseModel):
     node: str | None = None
     comment: str = ""
+    edits: dict[str, EditBody] | None = None  # approve only: step -> what it should have written
 
 
 class TryAgainBody(BaseModel):
     feedback: str | None = None
+
+
+class ChangesBody(BaseModel):
+    feedback: str
+    node: str | None = None  # which approval, when several wait
 
 
 class StartBody(BaseModel):
@@ -229,6 +270,17 @@ class MessageBody(BaseModel):
 class CardBody(BaseModel):
     index: int
     dismiss: bool = False
+
+
+class RunEditBody(BaseModel):
+    title: str | None = Field(default=None, max_length=1000)
+    pinned: bool | None = None
+    archived: bool | None = None
+
+
+class ArchiveBody(BaseModel):
+    runs: list[str]
+    archived: bool = True
 
 
 def create_runs_router(
@@ -293,6 +345,59 @@ def create_runs_router(
             runs = tx.list_runs(status or None, limit)
         return {"runs": [run_dict(r) for r in runs]}
 
+    @router.get("/runs/search")
+    def search_runs(
+        q: str = "",
+        status: str = "",
+        pipeline: str = "",
+        archived: bool = False,
+        lists: str = "",
+        cursor: str = "",
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        try:
+            return runtitles.search(
+                app,
+                q,
+                statuses=[s for s in status.split(",") if s],
+                flow=pipeline or None,
+                archived=archived,
+                in_list=False if lists == "apart" else None,
+                cursor=cursor or None,
+                limit=max(1, min(limit, 200)),
+            )
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @router.get("/runs/latest")
+    def latest_runs() -> dict[str, Any]:
+        with app.ledger.read() as tx:
+            return {"runs": [runtitles.row_dict(app, tx, r) for r in tx.latest_run_rows()]}
+
+    @router.post("/runs/archive")
+    def archive_runs(body: ArchiveBody, request: Request) -> dict[str, Any]:
+        try:
+            return runtitles.archive_runs(app, body.runs, body.archived, actor=actor_of(request))
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @router.post("/runs/delete")
+    def delete_runs(body: DeleteRunsBody, request: Request) -> dict[str, Any]:
+        try:
+            return runforget.forget(app, body.runs, actor=actor_of(request))
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @router.patch("/runs/{run_id}")
+    def edit_run(run_id: str, body: RunEditBody, request: Request) -> dict[str, Any]:
+        given = body.model_dump(include=body.model_fields_set)
+        try:
+            row = runtitles.edit_run(app, run_id, actor=actor_of(request), **given)
+        except ValidationError as e:
+            raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+        with app.ledger.read() as tx:
+            return {"run": runtitles.row_dict(app, tx, row)}
+
     @router.get("/runs/{run_id}")
     def get_run(run_id: str) -> dict[str, Any]:
         with app.ledger.read() as tx:
@@ -303,11 +408,19 @@ def create_runs_router(
             effects = tx.list_effects(run_id)
             costs = tx.list_costs(run_id)
             tasks = tx.list_tasks(run_id)
+            row = tx.run_row(run_id)
+            shown = runtitles.row_dict(app, tx, row) if row else {}
+            changes = tryagain.offer(app, tx, run)
+            editable = {
+                x.node_id: gateedits.editable(app, tx, run, x)
+                for x in execs
+                if x.status == "waiting" and x.detail.get("kind") == "gate"
+            }
         pipeline = None
         if files is not None and (found := files.find_by_pipeline_name(run.flow)):
             pipeline = {"name": found[0], "model": found[1]}
         return {
-            "run": run_dict(run),
+            "run": {**shown, **run_dict(run)},
             "executions": [execution_dict(x) for x in execs],
             "lineage": app.lineage(run_id),
             "effects": [asdict(e) for e in effects],
@@ -316,6 +429,11 @@ def create_runs_router(
             "next_commands": next_commands(run, execs),
             "tasks": [task_dict(t) for t in tasks],
             "node_counts": node_counts(execs, tasks),
+            # a failure whose cause is plain: what to do, without asking an AI
+            "failure": known_failure(run.error) if run.status == "dead" else None,
+            "retry_reason": retry_reason(execs) if run.status == "failed" else None,
+            "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
+            "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
         }
 
     @router.get("/runs/{run_id}/journal")
@@ -352,7 +470,7 @@ def create_runs_router(
 
     @router.post("/runs/{run_id}/try-again")
     def try_again(run_id: str, body: TryAgainBody) -> dict[str, Any]:
-        from agentline import preflight, tryagain
+        from agentline import preflight
 
         try:
             return tryagain.try_again(app, run_id, body.feedback)
@@ -360,6 +478,41 @@ def create_runs_router(
             raise HTTPException(409, e.body()) from None
         except ValidationError as e:
             raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+
+    @router.post("/runs/{run_id}/changes")
+    def ask_changes(run_id: str, body: ChangesBody, request: Request) -> dict[str, Any]:
+        """Ask for changes (spec 027): rejects a waiting approval, then starts the new run."""
+        from agentline import preflight
+
+        if not body.feedback.strip():
+            raise HTTPException(422, "Say what should change.")
+        try:
+            return asyncio.run(
+                tryagain.ask(
+                    app, run_id, body.feedback, actor=actor_of(request), node=body.node or None
+                )
+            )
+        except preflight.SetupNeeded as e:
+            raise HTTPException(409, e.body()) from None
+        except PermissionError as e:
+            raise HTTPException(403, str(e)) from None
+        except ValidationError as e:
+            raise HTTPException(404 if str(e).startswith("no run") else 409, str(e)) from None
+
+    @router.get("/runs/{run_id}/compare-with")
+    def compare_with(run_id: str) -> dict[str, Any]:
+
+        try:
+            return {"suggested": tryagain.compare_with(app, run_id)}
+        except ValidationError as e:
+            raise HTTPException(404, str(e)) from None
+
+    def _label(tx: Any, run_id: str) -> dict[str, Any]:
+        """What a run is called: its pipeline, title and number."""
+        row = tx.run_row(run_id)
+        shown = runtitles.row_dict(app, tx, row) if row else {}
+        return {"pipeline": shown.get("flow"), "title": shown.get("title", ""),
+                "number": shown.get("number"), "list": shown.get("list")}  # fmt: skip
 
     @router.get("/approvals")
     def approvals() -> list[dict[str, Any]]:
@@ -372,13 +525,14 @@ def create_runs_router(
                         out.append(
                             {
                                 "run_id": run.id,
-                                "pipeline": run.flow,
+                                **_label(tx, run.id),
                                 "node_id": x.node_id,
                                 "execution_id": x.id,
                                 "prompt": x.detail.get("prompt", ""),
                                 "approvers": x.detail.get("approvers") or [],
                                 "waiting_since": x.started_at or x.created_at,
                                 "payload": run.payload,
+                                "changes": tryagain.offer(app, tx, run),
                             }
                         )
         return sorted(out, key=lambda a: a["waiting_since"] or 0)
@@ -388,17 +542,20 @@ def create_runs_router(
         """Recent approve / reject decisions from the audit log: who decided and why."""
         limit = max(1, min(limit, 200))
         with app.ledger.read() as tx:
-            rows = [a for a in tx.list_audit(None, 2000) if a.action in ("approve", "reject")]
-            rows = rows[-limit:]
-            flows = {}
-            for a in rows:
-                if a.run_id and a.run_id not in flows:
-                    run = tx.get_run(a.run_id)
-                    flows[a.run_id] = run.flow if run else None
+            labels: dict[str, dict[str, Any]] = {}
+            rows: list[Any] = []
+            for a in reversed(tx.list_audit(None, 2000)):
+                if a.action not in ("approve", "reject") or len(rows) == limit:
+                    continue
+                if a.run_id and a.run_id not in labels:
+                    if tx.get_run(a.run_id) is None:  # deleted since
+                        continue
+                    labels[a.run_id] = _label(tx, a.run_id)
+                rows.append(a)
         return [
             {
                 "run_id": a.run_id,
-                "pipeline": flows.get(a.run_id or ""),
+                **labels.get(a.run_id or "", {"pipeline": None, "title": "", "number": None}),
                 "node_id": a.node_id,
                 "decision": "approved" if a.action == "approve" else "rejected",
                 "by": a.actor,
@@ -406,14 +563,21 @@ def create_runs_router(
                 "at": a.at,
                 "via": a.detail.get("via"),
             }
-            for a in reversed(rows)
+            for a in rows
         ]
 
     def _decide(run_id: str, body: GateBody, verb: str, request: Request) -> dict[str, Any]:
         actor = actor_of(request)
         fn = app.approve if verb == "approve" else app.reject
+        more: dict[str, Any] = {}
+        if body.edits:
+            if verb == "reject":
+                raise HTTPException(422, "Only an approval can carry edits.")
+            more["edits"] = {k: v.model_dump() for k, v in body.edits.items()}
         try:
-            gate = asyncio.run(fn(run_id, body.node, actor=actor, comment=body.comment, via="app"))
+            gate = asyncio.run(
+                fn(run_id, body.node, actor=actor, comment=body.comment, via="app", **more)
+            )
         except PermissionError as e:
             raise HTTPException(403, str(e)) from None
         except ValidationError as e:

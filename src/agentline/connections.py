@@ -1,6 +1,6 @@
-"""Test a Jira or GitHub connection before or after saving it (phase 71, the "Needs setup" Fix
-form). `values` are typed but not saved yet; they win over the saved ones (environment and
-secrets file) for this test only and are never stored or logged."""
+"""Test a Jira, GitHub or email connection before or after saving it (phase 71, the "Needs
+setup" Fix form). `values` are typed but not saved yet; they win over the saved ones
+(environment and secrets file) for this test only and are never stored or logged."""
 
 from __future__ import annotations
 
@@ -8,10 +8,11 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
+from agentline.errors import AgentlineError
 from agentline.integrations.http import ApiError, MissingCredentials
 from agentline.secrets import read_secrets
 
-KINDS = ("jira", "github")
+KINDS = ("jira", "github", "email")
 
 
 def _env(values: Mapping[str, str] | None) -> dict[str, str]:
@@ -62,9 +63,21 @@ def _github(env: Mapping[str, str]) -> dict[str, Any]:
     return {"ok": True, "message": f"Connected to GitHub as {me.get('login') or 'your account'}."}
 
 
+def _email(env: Mapping[str, str]) -> dict[str, Any]:
+    from agentline.integrations.email import MailAccount
+
+    try:
+        account = MailAccount.from_env(env)
+        with account.connect():
+            pass
+    except AgentlineError as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": True, "message": f"Signed in to {account.host}. No email was sent."}
+
+
 def test(kind: str, values: Mapping[str, str] | None = None) -> dict[str, Any]:
     """`{ok, message}` or `{ok: false, error}` (plain sentences)."""
     if kind not in KINDS:
         raise ValueError(f"kind must be one of {', '.join(KINDS)}")
     env = _env(values)
-    return _jira(env) if kind == "jira" else _github(env)
+    return {"jira": _jira, "github": _github, "email": _email}[kind](env)

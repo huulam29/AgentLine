@@ -254,3 +254,10 @@ def test_export_zip_has_the_mac_layout_and_is_redacted(client: TestClient, app: 
     assert not any("escape" in n for n in names)
     assert "very-secret-value-42" not in z.read("engine.log").decode()
     assert "boom" in z.read("summary.md").decode()
+
+
+def test_space_used(app: App, pdir: Path, tmp_path: Path) -> None:
+    got = make(app, pdir, tmp_path).get("/api/app/storage").json()
+    keys = {g["key"] for g in got["groups"]}
+    assert {"runs", "pipelines"} <= keys and got["total"] == sum(g["bytes"] for g in got["groups"])
+    assert str(tmp_path) not in json.dumps(got)

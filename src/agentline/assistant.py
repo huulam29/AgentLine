@@ -19,6 +19,8 @@ applies each through the same API the GUI page uses. The main ones:
 
 from __future__ import annotations
 
+import asyncio
+import importlib
 import json
 import re
 import shutil
@@ -28,14 +30,15 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
-from agentline import paths
+from agentline import modelerrors, paths, runtitles
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp
-from agentline.pipeline.spec import SpecError, parse_spec
+from agentline.pipeline.spec import MAX_TITLE, SpecError, parse_spec
 from agentline.pipeline.validate import validate_spec
 from agentline.secrets import secret_status
 from agentline.skills import SUGGESTED, SkillLibrary
+from agentline.states import TERMINAL_RUN
 
 SECTIONS = {
     "providers": parse_provider,
@@ -68,16 +71,30 @@ ACTION_TYPES = (
     "setup_fix",  # fill one value a pipeline needs (the "Needs setup" Fix form)
     # pipelines
     "pipeline",
+    "use_template",  # a pipeline from a packaged template (Pipelines > New pipeline)
     "export",
     "import",
     "dry_run",
+    "try_step",  # run one AI step once and show its answer (Pipelines > Try this step)
     "restore",
     "delete_pipeline",
+    "deleted_pipeline",  # restore | purge one from Recently deleted (Pipelines page)
+    "duplicate_pipeline",  # a copy with its own files, started by hand (Pipelines, card menu)
+    "rename_pipeline",  # the name people see; `name:` stays (Pipelines, card menu)
+    "watch_folder",  # set | pause | resume | clear: start for each new file in a folder
+    "schedule",  # set | pause | resume | clear when a pipeline runs by itself (Scheduled page)
     # runs
     "start_run",
+    "run_list",  # one pipeline once per row (Lists > Run a list)
+    "list",  # pause | resume | stop | retry a list (the list's page)
     "run_message",  # a message to a run's chat start node (Run view > Conversation)
     "retry",
+    "ask_changes",  # change a finished or waiting run's result in a new run (Run view)
     "try_again",  # a rejected run as a new run with the reason as feedback (Run view)
+    "run_delete",  # delete ended runs for good (Runs list)
+    "run_edit",  # name, pin or archive runs (Runs list)
+    "compare_runs",  # two runs side by side (Runs > Compare)
+    "find_runs",  # open the Runs list with a search and filters
     "gate",
     # problems and costs
     "issue",
@@ -104,6 +121,8 @@ ACTION_TYPES = (
     # people with their own API token (agentline.people, Settings > People; spec 007)
     "person",  # add | token | admin | revoke; Studio shows a new token, never the Chat
 )
+FIND_SHOW = ("going", "waiting", "done", "failed", "rejected", "cancelled", "archived")
+SCHEDULE_OPS = ("set", "pause", "resume", "clear")
 PERSON_OPS = ("add", "token", "admin", "revoke")
 NOTIFY_KEYS = ("gates", "failures", "done", "questions", "reviews")
 CHAT_APP_OPS = ("pair", "test", "unlink")
@@ -162,6 +181,11 @@ CHOOSING NODE TYPES (most steps should NOT be AI):
 - wait, for: chat.ask: ask the user a question in their linked chat and continue with the
   reply (`with: { question, choices? }`, out: {text, by}). action, uses: chat.send: report
   to the user (`with: { text }`), e.g. a result summary at the end.
+- everyday actions, no script or MCP server needed: uses: web.read (`with: { url }`, one
+  address or one per line, RSS too; out: {title, text, items}); uses: file.save (`with:
+  { content: "{{step}}", name: "Report.md", folder?, if_exists?: new|replace|append }`, .md .txt
+  .csv .json .html; out: {path, name}); uses: email.send (`with: { to, subject, text }`, from
+  the user's mail account; put a gate before it unless they say otherwise).
 - wait: waiting for an outside event (a PR review).
 Skills belong to agent nodes only; a script step that does what a skill describes is a script.
 When the user's team has conventions no library skill covers (their review checklist, their
@@ -189,7 +213,13 @@ a `retry` action; a for_each node then reruns only its failed tasks. Fix the cau
 failure: a person said no at an approval step (its error says who and why). To do better,
 propose `try_again`: a NEW run with the same input plus the reason as `feedback`, which the
 pipeline's prompts read as {{#payload.feedback?}}...{{payload.feedback}}...{{/payload.feedback?}}.
-A plain `retry` of a rejected run asks the same step again without changes. When automatic
+To change a result that is nearly right ("shorter", "without the prices"), propose `ask_changes` on
+a run that is done or waits at an approval (which it rejects): the AI step gets its own last
+result and the words. A plain `retry` of a rejected run asks the same step again without changes.
+People know a run
+by its title, not its id: say the title when you talk about one. `run_edit` names, pins or
+archives runs (archiving only hides ended runs from the list; nothing is deleted, and they still
+count in costs); `find_runs` opens the Runs list with a search. When automatic
 triage is on, failed runs are triaged (TRIAGE in LIVE STATE: ai-instruction, infrastructure or
 external, with its proposals); a `triage` action triages one.
 
@@ -226,6 +256,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "key", "name": "OPENROUTER_API_KEY", "why": "..."},
     {"type": "fetch_skills", "why": "the skill library isn't downloaded yet"},
     {"type": "retry", "run": "<run id>", "node": "<node id, optional>", "why": "..."},
+    {"type": "ask_changes", "run": "<a run that is done or waits at an approval>", "feedback":
+     "<what should change, in the user's words>", "why": "..."},
     {"type": "try_again", "run": "<a rejected run id>", "feedback": "<optional; default: the
      rejection's reason>", "why": "..."},
     {"type": "skill", "name": "our-conventions", "description": "one line: when to use it",
@@ -259,19 +291,61 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "setup_fix", "pipeline": "<NEEDS SETUP pipeline>", "name": "<a fill: NAME listed
      for it>", "value": "<only for a value that isn't secret and that the user typed here, like
      a Jira site address; never a token or key: the user types those on the card>"},
+    {"type": "use_template", "template": "<name from TEMPLATES>", "name": "<optional new name>",
+     "example": false} (true: also opens Start a run with the template's example filled in),
     {"type": "export", "pipeline": "<pipeline file name>"},
     {"type": "import", "folder": "<optional>", "overwrite": false, "apply_settings": false},
     {"type": "dry_run", "pipeline": "<pipeline file name>", "payload": {...},
      "routes": {"<router>": ["<label per pass>"]}},
+    {"type": "try_step", "pipeline": "<pipeline file name>", "node": "<AI step>", "inputs":
+     {"<what it reads, like payload.text or summary.points>": <value>}} (one real AI call with
+     the saved instructions; left out inputs come from the newest run that has them),
     {"type": "restore", "pipeline": "<pipeline file name>", "commit": "<HISTORY commit>"},
-    {"type": "delete_pipeline", "pipeline": "<pipeline file name>"},
+    {"type": "delete_pipeline", "pipeline": "<pipeline file name>"} (it goes to Recently deleted),
+    {"type": "deleted_pipeline", "op": "restore" | "purge", "id": "<DELETED PIPELINES id>"} (purge:
+     for good, only when the user asked for exactly that),
+    {"type": "duplicate_pipeline", "pipeline": "<pipeline file name>", "title": "<optional>"} (a
+     copy with its own files; it never starts by itself),
+    {"type": "rename_pipeline", "pipeline": "<pipeline file name>", "title": "<new name, any
+     language>"} (what people see: the file and its `name:` stay, so runs and schedules hold),
+    {"type": "schedule", "pipeline": "<pipeline file name>", "op": "set" | "pause" | "resume" |
+     "clear", and for set: "cron": "0 8 * * 1-5" (minute hour day month weekday), "timezone":
+     "<IANA name; left out: kept, or the user's own>", "input": {<the start fields of the
+     pipeline; {"text": "..."} for one that starts from text or chat>} (left out: kept),
+     "catchup": "latest" | "all" | "none" (times missed while agentline was closed), "replace":
+     true (only when the user agreed to replace a webhook or Jira start)}. Use this, not a
+     `pipeline` edit, to change only when a pipeline runs. Say the schedule in plain words. Runs
+     start only while agentline is open; never put a password or key in input,
+    {"type": "watch_folder", "pipeline": "<pipeline file name>", "op": "set" | "pause" | "resume" |
+     "clear", and for set: "folder": "<full path the user named, like ~/Documents/Offers>", "into":
+     "<start field that gets the file's text; left out: the first large text field>", "input":
+     {<answers for the other start fields>}, "replace": true (only when the user agreed to replace
+     another start)} (each file that arrives in the folder later starts a run; files already there
+     don't; ask for the folder, never guess one; resume also goes on after failed runs),
     {"type": "start_run", "pipeline": "<LOADED pipeline name>", "payload": {...}} or, for a
      pipeline whose start input is text or chat, "text": "<what to do>" instead of "payload",
+    {"type": "run_list", "pipeline": "<LOADED pipeline name>", "title": "<short name, optional>",
+     "rows": [{"<start field>": "...", ...}, ...] (at most 200; every start field a run needs in
+     each row, or for all rows in "shared"; for a pipeline that starts from text {"text": "..."}),
+     "shared": {...}} to do the same for many things: one run per row, a few at a time. Leave rows
+     out when they are in a file or the user has them elsewhere: it opens the page where they
+     paste them or add an Excel or CSV file. Never make rows up,
+    {"type": "list", "list": "<list id>", "op": "pause" | "resume" | "stop" | "retry"} (LISTS in
+     LIVE STATE; stop can't be undone, retry repeats only the failed rows),
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
+    {"type": "run_edit", "runs": ["<run id>", ...], "title": "<a new name, one run only; \"\" goes
+     back to the automatic title>", "pinned": true, "archived": true} (only what changes),
+    {"type": "run_delete", "runs": ["<run id>", ...]} (for good: input, results and everything about
+     them; can't be undone, so only when the user asks to delete; else archive),
+    {"type": "find_runs", "search": "<words in the title, input or result>", "pipeline":
+     "<LOADED pipeline name, optional>", "show": "going" | "waiting" | "done" | "failed" |
+     "rejected" | "cancelled" | "archived" (optional)},
+    {"type": "compare_runs", "runs": ["<run id>", "<run id>"]} (opens them side by side),
     {"type": "gate", "run": "<run id>", "node": "<gate node>", "decision": "approve" | "reject",
-     "comment": "..."},
+     "comment": "...", "edits": {"<AI step before the gate>": <its whole corrected output>}
+     (optional, approve only, when the user gave the correction)},
     {"type": "issue", "number": 3, "status": "open" | "in_progress" | "fixed" | "wont_fix",
-     "note": "..."},
+     "note": "...", "same": true (optional: the status for every repeat of the same problem)},
     {"type": "incident", "op": "delete" | "seen", "id": "<crash report id>"} or
     {"type": "incident", "op": "clear"},
     {"type": "budget", "monthly_usd": 50 (null removes it)},
@@ -314,8 +388,13 @@ Claude Code runs Anthropic models only (the built-in `claude` source uses the Cl
 
 RULES = """\
 - Top level: version: 1, name, trigger (optional: {type: webhook, source: jira|github, event},
-  {type: poll, source: jira, jql, every}, {type: schedule, cron}), budget_usd, defaults
+  {type: poll, source: jira, jql, every}, {type: schedule, schedule: "<cron>",
+  timezone, input: {<what its runs start with>}, enabled: false when paused}, {type: folder,
+  folder: "<full path>", into: <start field for the text>, input, enabled}), budget_usd, defaults
   ({harness, model, max_turns}), nodes (a mapping id -> node), edges.
+- `title:` (optional; on the pipeline and on any node): the name people see, in any language, one
+  line. Without it the name or id is shown in words. To rename a step or pipeline set `title`;
+  never change `name:` or a node id for that, runs and templates refer to them.
 - Every node has `type`. `in: [artifact, other?]` lists the artifacts it reads (a trailing ?
   marks an optional one, e.g. review feedback on the first pass); `out: name` the one it writes.
   Use an optional input ONLY inside a block: {{#review?}} ... {{review.comments}} ... {{/review?}}
@@ -336,6 +415,11 @@ RULES = """\
 - gate: prompt (shown to the approver). wait: for (one of WAITERS), poll_every.
 - router: switch: <artifact>.<field> with out-edges labelled `when: <value>` (or default);
   or mode: llm with a prompt and labelled edges.
+- start (optional): how a run is started by hand. `input: text` asks for one text
+  ({{payload.text}}). For anything more give `fields`, a form people fill in: name -> {label,
+  help, kind: text|long|choice|number|yes-no|list, choices: [...], required, default, example};
+  prompts read {{payload.<name>}}. People can add files (Word, Excel, email, text) to `long`
+  fields. Always give a form to a pipeline a person starts, with plain labels.
 - edges: "a -> b -> c" chains, or {from, to, when, max_loops, on_exhausted: needs-review|fail}.
   A cycle needs max_loops on its back edge.
 """
@@ -662,6 +746,22 @@ def check_pipeline(a: dict[str, Any], root: Path, registry: Any, cfg: Config | N
         ]
 
 
+def _issue_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Problems page's rows: the same problem once, with the numbers of its repeats."""
+    from agentline.issues import group_of
+
+    rows: dict[str, dict[str, Any]] = {}
+    for i in items:  # newest activity first
+        row = rows.setdefault(
+            group_of(i),
+            {"number": i["number"], "status": i.get("status"), "title": i.get("title"),
+             "times": 0, "numbers": []},
+        )  # fmt: skip
+        row["times"] += 1
+        row["numbers"].append(i["number"])
+    return list(rows.values())
+
+
 def _setup_fields(issues: list[Any]) -> list[dict[str, Any]]:
     """The values the pipeline's Fix forms ask for, each once."""
     out: dict[str, dict[str, Any]] = {}
@@ -710,7 +810,7 @@ class Live:
     setup: dict[str, list[str]] = field(default_factory=dict)
     # pipeline -> the values its Fix forms ask for ({name, label, secret, ...}; preflight.field)
     setup_fields: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status}
+    runs: list[dict[str, Any]] | None = None  # recent runs {id, flow, status, title, archived}
     gates: list[dict[str, Any]] | None = None  # waiting gates {run_id, node_id, prompt}
     issues: list[dict[str, Any]] | None = None
     incidents: list[str] | None = None  # crash report ids
@@ -723,11 +823,15 @@ class Live:
     reviews: list[dict[str, Any]] | None = None  # recent run reviews (agentline.review)
     lessons: dict[str, str] = field(default_factory=dict)  # pipeline -> its lesson library
     github: dict[str, Any] | None = None  # GitHub reporting setup (github_setup.status)
+    deleted: list[dict[str, Any]] | None = None  # agentline.trash: Recently deleted
     conversations: list[dict[str, Any]] | None = None  # the Chat's past conversations
     me: dict[str, Any] | None = None  # who is chatting: {kind, name, admin} (api.identity)
     people: list[dict[str, Any]] | None = None  # {name, admin}; only for an admin `me`
     background: dict[str, Any] | None = None  # [background] + spent today (agentline.jobs)
     jobs: list[dict[str, Any]] | None = None  # queued / running background AI jobs
+    # pipeline file -> {starts, sentence, enabled}; every pipeline on disk (agentline.schedules)
+    schedules: dict[str, dict[str, Any]] | None = None
+    lists: list[dict[str, Any]] | None = None  # newest lists (agentline.lists)
 
 
 def gather_live(
@@ -758,13 +862,14 @@ def gather_live(
         with contextlib.suppress(Exception):
             live.flows = list(app.flow_names())
         with contextlib.suppress(Exception):
-            from agentline.pipeline.start import start_info
+            from agentline.pipeline.start import form_words, start_info
 
             for name in live.flows or []:
                 spec = app.graph(name).meta.get("spec")
                 if spec is not None:
                     info = start_info(spec)
-                    fields = f": {', '.join(info['fields'])}" if info["fields"] else ""
+                    asked = form_words(spec) or ", ".join(info["fields"])
+                    fields = f": {asked}" if asked else ""
                     live.starts[name] = info["input"] + (fields if info["input"] == "json" else "")
         with contextlib.suppress(Exception):
             from agentline import preflight
@@ -774,8 +879,10 @@ def gather_live(
                     live.setup[name] = [i.sentence() for i in needs]
                     live.setup_fields[name] = _setup_fields(needs)
         with contextlib.suppress(Exception), app.ledger.tx() as tx:
-            runs = tx.list_runs(None, 15)
-            live.runs = [{"id": r.id, "flow": r.flow, "status": r.status} for r in runs]
+            recent = [runtitles.row_dict(app, tx, r)
+                      for r in tx.search_runs(archived=None, limit=15)]  # fmt: skip
+            live.runs = [{k: r[k] for k in ("id", "flow", "status", "title", "archived")}
+                         for r in recent]  # fmt: skip
             gates = []
             for run in tx.list_runs("waiting", 200):
                 for x in tx.list_executions(run.id):
@@ -785,12 +892,19 @@ def gather_live(
                              "prompt": x.detail.get("prompt", "")}
                         )  # fmt: skip
             live.gates = gates
+        with contextlib.suppress(Exception):
+            from agentline.lists import overview
+
+            live.lists = [
+                {k: b[k] for k in ("id", "flow", "title", "state", "note", "counts")}
+                for b in overview(app, 15)
+            ]
+    if files is not None:
+        with contextlib.suppress(Exception):
+            live.schedules = _schedules_live(files)
     if issues is not None:
         with contextlib.suppress(Exception):
-            live.issues = [
-                {"number": i["number"], "status": i.get("status"), "title": i.get("title")}
-                for i in issues.list()[:40]
-            ]
+            live.issues = _issue_rows(issues.list())
     if incidents is not None:
         with contextlib.suppress(Exception):
             live.incidents = [str(r.get("id")) for r in incidents.list(limit=40)]
@@ -855,6 +969,10 @@ def gather_live(
             live.jobs = [{k: getattr(j, k) for k in ("id", "kind", "subject", "status")}
                          for j in active]  # fmt: skip
     with contextlib.suppress(Exception):
+        from agentline import trash
+
+        live.deleted = trash.list_all()[:30]
+    with contextlib.suppress(Exception):
         from agentline import conversations
 
         live.conversations = [
@@ -871,6 +989,139 @@ def _review_live(r: dict[str, Any]) -> dict[str, Any]:
         for i, a in enumerate(r.get("actions") or [])
     ]  # fmt: skip
     return {k: r.get(k) for k in ("id", "run", "flow", "status", "summary")} | {"proposals": props}
+
+
+def _schedules_live(files: Any) -> dict[str, dict[str, Any]]:
+    """How each pipeline on disk starts; a schedule with its sentence."""
+    from agentline.schedule_words import describe
+    from agentline.schedules import CronError, Schedule
+
+    out: dict[str, dict[str, Any]] = {}
+    for path in files.files():
+        model = files.model(path.read_text(encoding="utf-8"), path, validate=False)
+        t = model.get("trigger") if isinstance(model.get("trigger"), dict) else {}
+        row: dict[str, Any] = {"starts": t.get("type") or "manual", "zone": t.get("timezone")}
+        if row["starts"] == "schedule":
+            cron = str(t.get("schedule") or "")
+            row |= {"enabled": t.get("enabled") is not False, "sentence": cron}
+            try:
+                row["sentence"] = describe(Schedule.parse(cron, t.get("timezone"))) or cron
+            except CronError:
+                row["sentence"] = f"{cron} (not valid)"
+        if row["starts"] == "folder":
+            row |= {"enabled": t.get("enabled") is not False, "folder": str(t.get("folder") or "")}
+        out[files.name_of(path)] = row
+    return out
+
+
+LIST_OPS = ("pause", "resume", "stop", "retry")
+
+
+def _check_run_list(a: dict[str, Any], live: Live) -> list[str]:
+    """The shape only: the server checks every row again when the card is applied."""
+    from agentline.tables import MAX_ROWS
+
+    name = str(a.get("pipeline") or "")
+    if not name:
+        return ["which pipeline?"]
+    if live.flows is not None and name not in live.flows:
+        return [f"no loaded pipeline {name!r} (loaded: {', '.join(live.flows) or 'none'})"]
+    if live.starts.get(name) == "chat":
+        return [f"{name} starts with a conversation, so it can't run a list"]
+    if needs := live.setup.get(name):
+        return [f"{name} needs setup before it can run: " + " ".join(needs)]
+    rows = a.get("rows")
+    if rows is None:
+        return []
+    if not isinstance(rows, list) or not rows:
+        return ["rows must be a list of objects, or left out to let the user add them"]
+    if len(rows) > MAX_ROWS:
+        return [f"a list has at most {MAX_ROWS} rows; this one has {len(rows)}"]
+    if any(not isinstance(r, dict) or not r for r in rows):
+        return ["every row must be an object with the pipeline's start fields"]
+    if not isinstance(a.get("shared", {}), dict):
+        return ["shared must map a start field to one answer"]
+    return []
+
+
+def _check_schedule(a: dict[str, Any], live: Live) -> list[str]:
+    from agentline.pipeline.spec import SCHEDULE_FIELDS
+    from agentline.redact import credential_in
+    from agentline.schedule_words import describe
+    from agentline.schedules import CATCHUP_POLICIES, CronError, Schedule, utc_now
+
+    op = a.get("op")
+    if op not in SCHEDULE_OPS:
+        return [f"op must be {' | '.join(SCHEDULE_OPS)}"]
+    now = (live.schedules or {}).get(a["pipeline"])
+    if op != "set":
+        known = now is not None and now["starts"] != "schedule"
+        return [f"{a['pipeline']} has no schedule"] if known else []
+    zone = a.get("timezone")
+    if zone is not None and not isinstance(zone, str):
+        return ["timezone must be an IANA name like America/Chicago"]
+    kept = now.get("zone") if now is not None and now["starts"] == "schedule" else None
+    try:
+        s = Schedule.parse(a.get("cron"), zone or kept)  # type: ignore[arg-type]
+        s.next_after(utc_now())
+    except CronError as e:
+        return [f"cron: {e}"]
+    a["sentence"] = describe(s)  # what the card says
+    if a["sentence"] and not (zone or kept):  # a new schedule gets the user's own timezone
+        a["sentence"] = a["sentence"].removesuffix(", UTC") + ", your time"
+    if a.get("catchup") is not None and a["catchup"] not in CATCHUP_POLICIES:
+        return [f"catchup must be {' | '.join(CATCHUP_POLICIES)}"]
+    if "input" in a:
+        if not isinstance(a["input"], dict):
+            return ["input must be a mapping"]
+        a["input"] = {k: v for k, v in a["input"].items() if k not in SCHEDULE_FIELDS}
+        if where := credential_in(a["input"]):
+            a["input"] = {}  # never carried further, not even in the card
+            return [f"input.{where} looks like a password or a key: never put one in a schedule"]
+    return _check_replaces(a, now, "schedule")
+
+
+def _check_replaces(a: dict[str, Any], now: dict[str, Any] | None, own: str) -> list[str]:
+    if now is None or now["starts"] in ("manual", own) or a.get("replace") is True:
+        return []
+    return [
+        f"{a['pipeline']} starts from a {now['starts']} now, which a {own} replaces:"
+        " ask the user, then set replace: true"
+    ]
+
+
+def _check_watch_folder(a: dict[str, Any], live: Live) -> list[str]:
+    from agentline.folders import FolderProblem, check_folder
+    from agentline.redact import credential_in
+
+    if a.get("op") not in SCHEDULE_OPS:
+        return [f"op must be {' | '.join(SCHEDULE_OPS)}"]
+    now = (live.schedules or {}).get(a["pipeline"])
+    if a["op"] != "set":
+        known = now is not None and now["starts"] != "folder"
+        return [f"{a['pipeline']} doesn't watch a folder"] if known else []
+    try:
+        check_folder(a.get("folder"))
+    except FolderProblem as e:
+        return [str(e)]
+    if a.get("into") is not None and not isinstance(a["into"], str):
+        return ["into must be the name of a start field"]
+    if not isinstance(a.get("input", {}), dict):
+        return ["input must be a mapping"]
+    if where := credential_in(a.get("input", {})):
+        a["input"] = {}  # never carried further, not even in the card
+        return [f"input.{where} looks like a password or a key: never put one there"]
+    return _check_replaces(a, now, "folder")
+
+
+def _check_title(a: dict[str, Any], *, optional: bool) -> list[str]:
+    title = a.get("title")
+    if title is None and optional:
+        return []
+    if not isinstance(title, str) or not title.strip() or len(title) > MAX_TITLE:
+        return [f"title must be one line of text, at most {MAX_TITLE} characters"]
+    a["title"] = " ".join(title.split())
+    return []
 
 
 def live_text(live: Live) -> str:
@@ -896,9 +1147,38 @@ def live_text(live: Live) -> str:
                 if fill := live.setup_fields.get(name):
                     listed = ", ".join(f"{f['name']} ({f['label']})" for f in fill)
                     lines.append(f"  {name} fill (setup_fix): {listed}")
+    if live.schedules is not None:
+        lines.append("SCHEDULES (pipeline file: when it runs by itself):")
+        lines += [
+            f"  {name}: {s['sentence']}" + ("" if s["enabled"] else " (paused)")
+            for name, s in live.schedules.items()
+            if s["starts"] == "schedule"
+        ] or ["  none"]
+        lines.append("WATCHED FOLDERS (pipeline file: each new file there starts a run):")
+        lines += [
+            f"  {name}: {s['folder']}" + ("" if s["enabled"] else " (paused)")
+            for name, s in live.schedules.items()
+            if s["starts"] == "folder"
+        ] or ["  none"]
+    from agentline.templates import list_templates
+
+    lines.append("TEMPLATES (use_template; prefer one that fits over writing a new pipeline):")
+    lines += [f"  {t.name}: {t.description}" for t in list_templates()]
     if live.runs is not None:
         lines.append("Recent runs:")
-        lines += [f"  {r['id']}: {r['flow']} {r['status']}" for r in live.runs] or ["  none"]
+        lines += [
+            f"  {r['id']}: {r['flow']} {r['status']}"
+            + (f' "{r["title"]}"' if r.get("title") else "")
+            + (" (archived)" if r.get("archived") else "")
+            for r in live.runs
+        ] or ["  none"]
+    if live.lists:
+        lines.append("LISTS (one pipeline run once per row; a `list` action takes the id):")
+        for b in live.lists:
+            n = {k: v for k, v in b["counts"].items() if v}
+            counts = ", ".join(f"{v} {k.replace('_', ' ')}" for k, v in n.items())
+            note = f" {b['note']}" if b.get("note") else ""
+            lines.append(f'  {b["id"]}: {b["flow"]} "{b["title"]}" {b["state"]} ({counts}){note}')
     if live.gates is not None:
         lines.append("Gates waiting for a decision:")
         lines += [
@@ -909,7 +1189,8 @@ def live_text(live: Live) -> str:
         lines.append("Issues (Problems):")
         lines += [
             f"  #{i['number']} [{i.get('status')}] {str(i.get('title') or '')[:120]}"
-            for i in live.issues
+            + (f" (the same {i['times']} times)" if i.get("times", 1) > 1 else "")
+            for i in live.issues[:40]
         ] or ["  none"]
     if live.incidents is not None:
         lines.append("Crash reports: " + (", ".join(live.incidents[:20]) or "none"))
@@ -1001,6 +1282,9 @@ def live_text(live: Live) -> str:
             f"{d['repo']} ({d['where']}, {d['protocol']})" for d in g.get("detected") or []
         )
         lines.append(f"  DETECTED remotes: {det or 'none'}")
+    if live.deleted:
+        lines.append("DELETED PIPELINES (Pipelines > Recently deleted, newest first):")
+        lines += [f"  {d['id']}: {d.get('title') or d['pipeline']}" for d in live.deleted]
     if live.conversations is not None:
         import time
 
@@ -1158,14 +1442,27 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if "path" in a and not (isinstance(a["path"], str) and a["path"].strip()):
             return ["path must be a full folder path"]
         return []
-    if kind in ("export", "dry_run", "restore", "delete_pipeline"):
+    if kind in ("export", "dry_run", "try_step", "restore", "delete_pipeline", "schedule",
+                "watch_folder", "duplicate_pipeline", "rename_pipeline"):  # fmt: skip
         issues = _pipeline_known(a.get("pipeline"), root)
         if issues:
             return issues
         a["pipeline"] = str(a["pipeline"]).removesuffix(".yaml")
+        if kind == "schedule":
+            return _check_schedule(a, live)
+        if kind == "watch_folder":
+            return _check_watch_folder(a, live)
+        if kind in ("duplicate_pipeline", "rename_pipeline"):
+            return _check_title(a, optional=kind == "duplicate_pipeline")
         if kind == "dry_run":
             if "routes" in a and not isinstance(a["routes"], dict):
                 return ["routes must map a router to a list of labels"]
+            return []
+        if kind == "try_step":
+            if not isinstance(a.get("node"), str) or not a["node"].strip():
+                return ["node must be the name of an AI step"]
+            if not isinstance(a.get("inputs", {}), dict):
+                return ["inputs must map what the step reads to values"]
             return []
         if kind == "restore":
             commit = str(a.get("commit") or "")
@@ -1179,6 +1476,18 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         folder = a.get("folder")
         if folder and not _safe_rel(str(folder)):
             return [f"bad folder {folder!r}"]
+        return []
+    if kind == "use_template":
+        from agentline.templates import list_templates, valid_name
+
+        known = [t.name for t in list_templates()]
+        if a.get("template") not in known:
+            return [f"no template {a.get('template')!r} (templates: {', '.join(known)})"]
+        name = a.get("name")
+        if name is not None and not (isinstance(name, str) and valid_name(name)):
+            return ["name must be letters, digits, '-', '_' or '.'"]
+        if not isinstance(a.get("example", False), bool):
+            return ["example must be true or false"]
         return []
     if kind == "start_run":
         name = str(a.get("pipeline") or "")
@@ -1194,6 +1503,20 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if needs := live.setup.get(name):  # the same refusal as POST /api/runs (preflight)
             return [f"{name} needs setup before it can run: " + " ".join(needs)]
         return []
+    if kind == "run_list":
+        return _check_run_list(a, live)
+    if kind == "list":
+        if a.get("op") not in LIST_OPS:
+            return [f"op must be {' | '.join(LIST_OPS)}"]
+        known_lists = {b["id"]: b for b in live.lists or []}
+        found = known_lists.get(str(a.get("list")))
+        if live.lists is not None and found is None:
+            return [f"no list {a.get('list')!r}"]
+        if not _RUN.match(str(a.get("list") or "")):
+            return ["bad list id"]
+        if found:
+            a["title"] = found["title"]
+        return []
     if kind == "run_message":
         if not _RUN.match(str(a.get("run") or "")):
             return ["bad run id"]
@@ -1201,11 +1524,50 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         return [] if isinstance(text, str) and text.strip() else ["what's the message?"]
     if kind == "retry":
         return [] if _RUN.match(str(a.get("run") or "")) else ["bad run id"]
+    if kind == "ask_changes":
+        if not _RUN.match(str(a.get("run") or "")):
+            return ["bad run id"]
+        fb = a.get("feedback")
+        return [] if isinstance(fb, str) and fb.strip() else ["say what should change (feedback)"]
     if kind == "try_again":
         if not _RUN.match(str(a.get("run") or "")):
             return ["bad run id"]
         fb = a.get("feedback")
         return [] if fb is None or isinstance(fb, str) else ["feedback must be text"]
+    if kind == "run_edit":
+        ids = a.get("runs")
+        if not isinstance(ids, list) or not ids or not all(_RUN.match(str(i)) for i in ids):
+            return ["runs must be a list of run ids"]
+        if not any(k in a for k in ("title", "pinned", "archived")):
+            return ["give a title, pinned or archived"]
+        if "title" in a and (len(ids) != 1 or not isinstance(a["title"], str)):
+            return ["a title is text, for one run"]
+        if any(k in a and not isinstance(a[k], bool) for k in ("pinned", "archived")):
+            return ["pinned and archived are true or false"]
+        states = {r["id"]: r["status"] for r in live.runs or []}
+        going = [i for i in ids if i in states and states[i] not in TERMINAL_RUN]
+        if a.get("archived") and going:
+            return [f"only ended runs can be archived; still open: {', '.join(going)}"]
+        return []
+    if kind == "run_delete":
+        ids = a.get("runs")
+        if not isinstance(ids, list) or not ids or not all(_RUN.match(str(i)) for i in ids):
+            return ["runs must be a list of run ids"]
+        states = {r["id"]: r["status"] for r in live.runs or []}
+        going = [i for i in ids if i in states and states[i] not in TERMINAL_RUN]
+        return [f"only ended runs can be deleted; still open: {', '.join(going)}"] if going else []
+    if kind == "compare_runs":
+        runs = a.get("runs")
+        if not isinstance(runs, list) or len(runs) != 2 or runs[0] == runs[1]:
+            return ["runs must be the ids of two runs"]
+        bad = [r for r in runs if not (isinstance(r, str) and _RUN.match(r))]
+        return [f"bad run id {bad[0]!r}"] if bad else []
+    if kind == "find_runs":
+        if a.get("show") and a["show"] not in FIND_SHOW:
+            return [f"show must be one of {', '.join(FIND_SHOW)}"]
+        if not any(str(a.get(k) or "").strip() for k in ("search", "show", "pipeline")):
+            return ["what should the list show?"]
+        return []
     if kind == "gate":
         run, node = str(a.get("run") or ""), str(a.get("node") or "")
         if not _RUN.match(run) or not node:
@@ -1216,15 +1578,23 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
             g["run_id"] == run and g["node_id"] == node for g in live.gates
         ):
             return [f"no gate {node!r} waiting in run {run}"]
+        edits = a.get("edits")
+        if edits is not None and (not isinstance(edits, dict) or a["decision"] != "approve"):
+            return ["edits go with approve: {step: its whole corrected output}"]
         return []
     if kind == "issue":
         n = a.get("number")
         if not isinstance(n, int) or isinstance(n, bool):
             return ["number must be the issue number"]
-        if live.issues is not None and n not in {i["number"] for i in live.issues}:
+        known = {k for i in live.issues or [] for k in i.get("numbers", [i["number"]])}
+        if live.issues is not None and n not in known:
             return [f"no issue #{n}"]
         if a.get("status") is None and not str(a.get("note") or "").strip():
             return ["change the status, add a note, or both"]
+        if not isinstance(a.get("same", False), bool):
+            return ["same must be true or false"]
+        if a.get("same") and a.get("status") is None:
+            return ["same goes with a status: it sets it for every repeat of the problem"]
         if a.get("status") is not None and a["status"] not in STATUSES:
             return [f"status must be one of {', '.join(STATUSES)}"]
         return [] if len(str(a.get("note") or "")) <= MAX_NOTE else ["the note is too long"]
@@ -1295,6 +1665,15 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
                 return ["auto must be true or false"]
             if not repo and "auto" not in a:
                 return ["give the repo (owner/name), auto, or both"]
+        return []
+    if kind == "deleted_pipeline":
+        if a.get("op") not in ("restore", "purge"):
+            return ["op must be restore or purge"]
+        found = next((d for d in live.deleted or [] if d["id"] == a.get("id")), None)
+        if live.deleted is not None and found is None:
+            return [f"no deleted pipeline {a.get('id')!r} (see DELETED PIPELINES)"]
+        if found is not None:  # what the card says
+            a["title"] = found.get("title") or found["pipeline"]
         return []
     if kind == "conversation":
         if a.get("op") not in ("archive", "unarchive"):
@@ -1452,15 +1831,41 @@ def title(a: dict[str, Any]) -> str:
         "restore_backup": "restore the data folder from a backup",
         "setup_fix": f"set {a.get('label') or a.get('name')} for {a.get('pipeline')}",
         "pipeline": f"{'update' if a.get('exists') else 'create'} pipeline {a.get('path')}",
+        "use_template": f"create {a.get('name') or a.get('template')} from a template",
         "export": f"export {a.get('pipeline')}",
         "import": "import a pipeline",
         "dry_run": f"dry run {a.get('pipeline')}",
+        "try_step": f"try the step {a.get('node')} of {a.get('pipeline')}",
         "restore": f"restore {a.get('pipeline')} to {str(a.get('commit'))[:8]}",
         "delete_pipeline": f"delete pipeline {a.get('pipeline')}",
+        "deleted_pipeline": f"{'restore' if a.get('op') == 'restore' else 'delete for good'}"
+        f" {a.get('title') or a.get('id')}",
+        "duplicate_pipeline": f"copy pipeline {a.get('pipeline')}",
+        "rename_pipeline": f"rename {a.get('pipeline')} to {a.get('title')}",
+        "schedule": {
+            "set": f"run {a.get('pipeline')} on a schedule",
+            "clear": f"turn off the schedule of {a.get('pipeline')}",
+        }.get(str(a.get("op")), f"{a.get('op')} the schedule of {a.get('pipeline')}"),
+        "watch_folder": {
+            "set": f"start {a.get('pipeline')} for new files in {a.get('folder')}",
+            "clear": f"stop {a.get('pipeline')} from watching its folder",
+        }.get(str(a.get("op")), f"{a.get('op')} the folder of {a.get('pipeline')}"),
         "start_run": f"start {a.get('pipeline')}",
+        "run_list": f"run {a.get('pipeline')} for "
+        + (f"{len(a['rows'])} rows" if isinstance(a.get("rows"), list) else "a list"),
+        "list": {
+            "resume": "go on with",
+            "retry": "try the failed rows again of",
+        }.get(str(a.get("op")), str(a.get("op")))
+        + f" the list {a.get('title') or a.get('list')}",
         "run_message": f"message run {a.get('run')}",
         "retry": f"retry run {a.get('run')}" + (f" at {a.get('node')}" if a.get("node") else ""),
+        "ask_changes": f"ask for changes to run {a.get('run')}: {a.get('feedback')}",
         "try_again": f"try run {a.get('run')} again with feedback",
+        "run_delete": f"delete {len(a.get('runs') or [])} run(s) for good",
+        "run_edit": f"name, pin or archive {len(a.get('runs') or [])} run(s)",
+        "compare_runs": "compare two runs",
+        "find_runs": f"show runs matching {a.get('search') or a.get('show') or 'a filter'}",
         "gate": f"{a.get('decision')} {a.get('node')} in run {a.get('run')}",
         "issue": f"update issue #{a.get('number')}",
         "incident": {"clear": "delete crash reports", "seen": "mark a crash report seen"}.get(
@@ -1504,17 +1909,21 @@ def title(a: dict[str, Any]) -> str:
 def json_text(reply: dict[str, Any]) -> str:
     """A reply as the JSON the agent sent (without the checker's additions)."""
     clean = [
-        {k: v for k, v in a.items() if k not in ("issues", "exists")} for a in reply["actions"]
+        {k: v for k, v in a.items() if k not in ("issues", "exists", "sentence")}
+        for a in reply["actions"]
     ]
     return json.dumps({**reply, "actions": clean})
 
 
 # actions whose issues the agent can fix by looking again (a pipeline that doesn't validate, a
 # run / gate / issue / commit / server that isn't there): one repair round, like pipelines
-REPAIRABLE = ("pipeline", "start_run", "gate", "issue", "restore", "mcp_import", "delete_skill",
+REPAIRABLE = ("pipeline", "start_run", "run_list", "list", "gate", "issue", "restore",
+              "mcp_import", "delete_skill",
               "install_skills",
-              "delete_setting", "incident", "dry_run", "export", "report_issue",
-              "delete_pipeline", "conversation")  # fmt: skip
+              "delete_setting", "incident", "dry_run", "try_step", "export", "report_issue",
+              "delete_pipeline", "duplicate_pipeline", "rename_pipeline",
+              "conversation", "schedule", "watch_folder",
+              "deleted_pipeline")  # fmt: skip
 
 
 def repair_note(actions: list[dict[str, Any]]) -> str | None:
@@ -1676,10 +2085,10 @@ async def _ask(
     except RunnerError as e:  # no cost reported: the estimate stands (it may have been billed)
         if e.cost_usd:
             jobs.call_ended(meter, float(e.cost_usd))
-        raise AssistantError(502, f"{harness} failed: {e}") from None
+        raise AssistantError(502, _failed(harness, res, e)) from None
     except (AgentlineError, OSError) as e:  # it never got to a model: nothing was spent
         jobs.call_ended(meter, 0.0)
-        raise AssistantError(502, f"{harness} failed: {e}") from None
+        raise AssistantError(502, _failed(harness, res, e)) from None
     jobs.call_ended(meter, float(result.cost_usd or 0.0))
     return result.output, result.cost_usd
 
@@ -1702,6 +2111,17 @@ async def transcribe_images(files: Any, messages: list[dict[str, Any]]) -> dict[
             except (AgentlineError, RunnerError, OSError) as e:
                 raise AssistantError(502, f"reading the image failed: {e}") from None
     return out
+
+
+def _failed(harness: str, res: Any, e: Exception) -> str:
+    """Why there is no answer: what an AI provider's error means, else the error as it is."""
+    url = str(getattr(res.provider, "base_url", None) or "") if res.provider else ""
+    if m := re.match(r"([A-Z][A-Z0-9_]+) is not set\b", str(e)):
+        return (
+            f"The Chat's AI isn't connected yet: {m.group(1)} is not set. Add the key under"
+            " Settings → Models, then send your message again."
+        )
+    return modelerrors.for_chat(str(e), url) or f"The Chat couldn't answer ({harness}): {e}"
 
 
 async def converse(
@@ -1817,8 +2237,8 @@ async def _builtin_turn(
     transcripts: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
     """A turn on the built-in harness (chat_harness.py): a tool loop instead of one call."""
-    from agentline import chat_harness
-
+    # the first import takes a second or more: not on the loop that answers every page
+    chat_harness = await asyncio.to_thread(importlib.import_module, "agentline.chat_harness")
     res = ai.resolve(harness, model, files.config)
     try:
         runner = files.registry.get_runner(res.runner)
@@ -1840,7 +2260,7 @@ async def _builtin_turn(
     except chat_harness.HarnessError as e:
         if e.timeout:
             raise AssistantError(504, str(e)) from None
-        raise AssistantError(502, f"{harness} failed: {e}") from None
+        raise AssistantError(502, _failed(harness, res, e)) from None
     cost = out["cost_usd"] + sum(
         float(t.get("cost_usd") or 0) for t in transcripts.values() if not t["cached"]
     )

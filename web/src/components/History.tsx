@@ -31,6 +31,7 @@ function HistoryDialog({
   const [available, setAvailable] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [files, setFiles] = useState<Record<string, { then: string; now: string | null }>>({});
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     api
@@ -46,7 +47,10 @@ function HistoryDialog({
     setSource(null);
     api
       .historyShow(name, picked)
-      .then((r) => setSource(r.source))
+      .then((r) => {
+        setSource(r.source);
+        setFiles(r.files ?? {});
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
   }, [name, picked]);
   return (
@@ -70,7 +74,13 @@ function HistoryDialog({
             {picked && source !== null ? (
               <>
                 <p className="small muted">From this version to the current file:</p>
-                <DiffView before={source} after={current} />
+                {(source !== current || !Object.keys(files).length) && <DiffView before={source} after={current} />}
+                {Object.entries(files).map(([path, f]) => (
+                  <div key={path}>
+                    <h4 className="mono small">{path}</h4>
+                    <DiffView before={f.then} after={f.now ?? ""} />
+                  </div>
+                ))}
               </>
             ) : (
               <p className="muted small">Pick a version to compare it with the current file.</p>
@@ -78,7 +88,7 @@ function HistoryDialog({
           </div>
         </div>
         <div className="modal-foot row">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={onClose} data-esc>
             Close
           </button>
           <button

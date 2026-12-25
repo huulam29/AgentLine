@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from agentline import agents as ai
-from agentline import paths
+from agentline import paths, readiness
 from agentline.config import Config
 from agentline.errors import ValidationError
 
@@ -109,9 +109,12 @@ def source_status(provider: Any, cfg: Config | None, check_local: bool) -> dict[
     }
     if provider.auth == "subscription":
         found = _claude_cli(cfg)
-        out["available"] = bool(found)
+        signed_in = bool(found) and bool(readiness.claude_login(cfg)["logged_in"])
+        out["available"] = signed_in
         out["hint"] = (
-            f"found {found}; if it isn't logged in yet, run claude once in Terminal"
+            f"found {found}; signed in"
+            if signed_in
+            else f"found {found}, signed out: run claude auth login in Terminal"
             if found
             else "Install Claude Code (npm install -g @anthropic-ai/claude-code), run claude"
             " once to log in, then Check again"
@@ -170,6 +173,12 @@ def harness_status(
         binary = profile.bin or kind.default_bin
         found = shutil.which(binary)
         out["available"] = bool(found) and (not kind.needs_model or bool(models))
+        if kind.name == "claude-code":  # installed isn't enough: a login, or an Anthropic key
+            out["available"] = bool(found) and any(
+                sources[p.name]["available"]
+                for p in provs.values()
+                if p.type in kind.provider_types and p.name in sources
+            )
         out["hint"] = f"found {found}" if found else f"{binary} isn't installed (or not on PATH)"
         if kind.name == "claude-code" and found:
             out["hint"] += "; uses your Claude login (or an Anthropic key)"

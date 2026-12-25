@@ -9,15 +9,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.error import YAMLError
 
 from agentline.errors import ValidationError
+from agentline.pipeline import yamlcache
 from agentline.registry import EffectPolicy, WorkspaceSpec
 
 NODE_TYPES = ("agent", "action", "router", "gate", "wait", "chat")
-COMMON_FIELDS = {"type", "in", "out", "max_attempts", "budget_usd", "description"}
+COMMON_FIELDS = {"type", "title", "in", "out", "max_attempts", "budget_usd", "description"}
 TIMEOUT_TYPES = ("agent", "action")  # what waits for a person or an event has no timeout
 TYPE_FIELDS: dict[str, set[str]] = {
     "agent": {
@@ -66,6 +66,7 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 TOP_FIELDS = {
     "version",
     "name",
+    "title",
     "description",
     "trigger",
     "start",
@@ -74,16 +75,22 @@ TOP_FIELDS = {
     "nodes",
     "edges",
 }
-TRIGGER_TYPES = ("manual", "webhook", "poll", "schedule")
-START_FIELDS = {"node", "input", "template"}
+TRIGGER_TYPES = ("manual", "webhook", "poll", "schedule", "folder")
+SCHEDULE_FIELDS = ("scheduled_for", "pipeline")  # a scheduled run's payload always has these
+FOLDER_FIELDS = ("file_name", "pipeline")  # and one that starts from a file, these
+START_FIELDS = {"node", "input", "template", "fields"}
+FORM_FIELDS = {"label", "help", "kind", "choices", "required", "default", "example"}
+FORM_KINDS = ("text", "long", "choice", "number", "yes-no", "list")
 START_INPUTS = ("json", "text")  # a chat start node takes "chat"
 EDGE_FIELDS = {"from", "to", "when", "max_loops", "on_exhausted"}
 DEFAULTS_FIELDS = {"harness", "agent", "model", "max_turns"}
 OLD_FIELDS = {"agent"}  # read as `harness` (its name before phase 35); never offered
 ROUTER_MODES = ("switch", "llm")
 SUPPORTED_VERSIONS = (1,)
+MAX_TITLE = 120
 _DURATION = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(ms|s|m|h)?\s*$")
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+_FORM_NAME = re.compile(r"^[A-Za-z_]\w*$", re.ASCII)
 _PATHLIKE = re.compile(r"^[\w./-]+\.(md|txt|tmpl|prompt|j2)$")
 
 
@@ -126,8 +133,36 @@ class TriggerSpec:
     schedule: str | None = None  # cron, for type: schedule (checked by the validator)
     timezone: str | None = None  # IANA name for the schedule; default UTC
     catchup: str = "latest"  # after downtime: latest | all | none (see agentline.schedules)
+    enabled: bool = True  # schedule: False is paused (kept, but nothing starts)
+    input: dict[str, Any] | None = None  # schedule: what its runs start with (their payload)
     every: float = 300.0  # poll triggers: seconds between polls (agentline.sources.jira_poll)
+    folder: str | None = None  # folder: where new files start runs (agentline.folders)
+    into: str | None = None  # folder: the start field that gets the file's text
     line: int | None = None  # line of `schedule:` (else of `trigger:`)
+
+
+@dataclass
+class FormFieldSpec:
+    """One question of the Start a run form (`start.fields.<name>`): the value reaches the
+    pipeline as `{{payload.<name>}}`."""
+
+    name: str
+    label: str | None = None  # default: the name in words
+    help: str | None = None
+    kind: str = "text"  # FORM_KINDS
+    choices: tuple[str, ...] = ()
+    required: bool = False
+    default: Any = None
+    example: Any = None  # what "Fill in the example" puts in
+
+    @property
+    def blank(self) -> Any:
+        """The value when nobody answered: the default, else the kind's empty value."""
+        if self.default is not None:
+            return self.default
+        if self.kind == "choice":
+            return self.choices[0] if self.choices else ""
+        return {"number": None, "yes-no": False, "list": []}.get(self.kind, "")
 
 
 @dataclass
@@ -137,6 +172,7 @@ class StartSpec:
     node: str | None = None  # default: the graph's start node
     input: str | None = None  # json | text; a chat node is always "chat"
     template: dict[str, Any] | None = None  # json: what the Start run popup is pre-filled with
+    fields: dict[str, FormFieldSpec] = field(default_factory=dict)  # the form, in order
     line: int | None = None
 
 
@@ -144,6 +180,7 @@ class StartSpec:
 class NodeSpec:
     id: str
     type: str
+    title: str = ""  # what people read instead of the id; nothing refers to it
     inputs: tuple[str, ...] = ()
     out: str | None = None
     max_attempts: int = 3
@@ -207,6 +244,7 @@ class DefaultsSpec:
 class PipelineSpec:
     name: str
     version: int = 1
+    title: str = ""  # what people read instead of the name; nothing refers to it
     description: str = ""
     trigger: TriggerSpec = field(default_factory=TriggerSpec)
     start: StartSpec = field(default_factory=StartSpec)
@@ -265,7 +303,7 @@ class _Parser:
 
     def parse(self) -> PipelineSpec:
         try:
-            data = YAML(typ="rt").load(self.source)
+            data = yamlcache.load(self.source)
         except YAMLError as e:
             mark = getattr(e, "problem_mark", None)
             pos = (mark.line, mark.column) if mark else None
@@ -293,6 +331,7 @@ class _Parser:
         spec = PipelineSpec(
             name=name,
             version=version if isinstance(version, int) else 1,
+            title=self._title(data, "title"),
             description=str(data.get("description", "")),
             budget_usd=self._number(data, "budget_usd", "budget_usd"),
             path=self.path,
@@ -359,7 +398,7 @@ class _Parser:
         if raw is None:
             return StartSpec()
         if not isinstance(raw, dict):
-            self.issue("start", "start must be a mapping (node, input, template)", pos)
+            self.issue("start", "start must be a mapping (node, input, template, fields)", pos)
             return StartSpec()
         for k in raw:
             if k not in START_FIELDS:
@@ -384,7 +423,83 @@ class _Parser:
                            self.key_pos(raw, "template"))  # fmt: skip
             else:
                 s.template = _plain(t)
+        if "fields" in raw:
+            s.fields = self._form(raw["fields"], self.key_pos(raw, "fields"))
         return s
+
+    def _form(self, raw: Any, pos: Any) -> dict[str, FormFieldSpec]:
+        """`start.fields`: the Start a run form, one entry per question."""
+        out: dict[str, FormFieldSpec] = {}
+        if not isinstance(raw, dict) or not raw:
+            self.issue("start.fields", "fields must be a mapping of name -> description", pos,
+                       "for example fields: { notes: { label: Notes, kind: long } }")  # fmt: skip
+            return out
+        for key, v in raw.items():
+            name, p, at = str(key), f"start.fields.{key}", self.key_pos(raw, key)
+            if not _FORM_NAME.match(name) or name == "feedback":
+                self.issue(p, "can't be a field name", at,
+                           "use letters, digits, _ ('feedback' is set by Try again)")  # fmt: skip
+                continue
+            v = {} if v is None else v
+            if not isinstance(v, dict):
+                self.issue(p, "must be a mapping (label, help, kind, ...)", at)
+                continue
+            for k in v:
+                if k not in FORM_FIELDS:
+                    self.issue(f"{p}.{k}", "unknown field", self.key_pos(v, k),
+                               _suggest(k, FORM_FIELDS))  # fmt: skip
+            f = FormFieldSpec(name)
+            for k in ("label", "help"):
+                if v.get(k) is not None and not isinstance(v[k], str):
+                    self.issue(f"{p}.{k}", "must be text", self.key_pos(v, k))
+                elif v.get(k):
+                    setattr(f, k, str(v[k]))
+            kind = v.get("kind", "choice" if "choices" in v else "text")
+            if kind not in FORM_KINDS:
+                self.issue(f"{p}.kind", f"unknown kind {kind!r}", self.key_pos(v, "kind"),
+                           f"kinds are: {', '.join(FORM_KINDS)}")  # fmt: skip
+                continue
+            f.kind = str(kind)
+            choices = _plain(v.get("choices"))
+            if f.kind == "choice":
+                if (
+                    not isinstance(choices, list)
+                    or len(choices) < 2
+                    or not all(isinstance(c, str) and c for c in choices)
+                    or len(set(choices)) != len(choices)
+                ):
+                    self.issue(f"{p}.choices", "a choice needs two or more different texts",
+                               self.key_pos(v, "choices") or at)  # fmt: skip
+                    continue
+                f.choices = tuple(choices)
+            elif "choices" in v:
+                self.issue(f"{p}.choices", "only a field of kind choice has choices",
+                           self.key_pos(v, "choices"))  # fmt: skip
+            required = v.get("required", False)
+            if not isinstance(required, bool):
+                self.issue(f"{p}.required", "must be true or false", self.key_pos(v, "required"))
+            else:
+                f.required = required
+            for k in ("default", "example"):
+                value = _plain(v.get(k))
+                if value is None:
+                    continue
+                if (why := _form_value_problem(f, value)) is not None:
+                    self.issue(f"{p}.{k}", why, self.key_pos(v, k))
+                else:
+                    setattr(f, k, value)
+            out[name] = f
+        return out
+
+    def _title(self, m: Any, path: str) -> str:
+        v = m.get("title")
+        if v is None:
+            return ""
+        if not isinstance(v, str) or not v.strip() or "\n" in v or len(v) > MAX_TITLE:
+            self.issue(path, f"a title is one line of text, at most {MAX_TITLE} characters",
+                       self.key_pos(m, "title"))  # fmt: skip
+            return ""
+        return v.strip()
 
     def _number(self, m: Any, key: str, path: str) -> float | None:
         if key not in m or m[key] is None:
@@ -401,7 +516,8 @@ class _Parser:
         if not isinstance(raw, dict):
             self.issue("trigger", "trigger must be a mapping", self.key_pos(parent, "trigger"))
             return TriggerSpec()
-        known = {"type", "source", "event", "filter", "schedule", "timezone", "catchup", "every"}
+        known = {"type", "source", "event", "filter", "schedule", "timezone", "catchup", "every",
+                 "enabled", "input", "folder", "into"}  # fmt: skip
         for k in raw:
             if k not in known:
                 self.issue(
@@ -435,14 +551,30 @@ class _Parser:
                 "trigger.timezone", "timezone must be a string", self.key_pos(raw, "timezone")
             )
             t.timezone = None
-        for k in ("schedule", "timezone", "catchup"):
-            if k in raw and t.type != "schedule":
-                self.issue(
-                    f"trigger.{k}",
-                    f"'{k}' only applies to schedule triggers",
-                    self.key_pos(raw, k),
-                    "set type: schedule or remove it",
-                )
+        enabled = raw.get("enabled")
+        if enabled is not None and not isinstance(enabled, bool):
+            self.issue(
+                "trigger.enabled",
+                "enabled must be true or false (false: it is paused)",
+                self.key_pos(raw, "enabled"),
+            )
+        elif enabled is not None:
+            t.enabled = enabled
+        self._schedule_input(raw, t)
+        self._folder(raw, t, parent)
+        for keys, types in (
+            (("schedule", "timezone", "catchup"), ("schedule",)),
+            (("folder", "into"), ("folder",)),
+            (("enabled", "input"), ("schedule", "folder")),
+        ):
+            for k in keys:
+                if k in raw and t.type not in types:
+                    self.issue(
+                        f"trigger.{k}",
+                        f"'{k}' only applies to {' and '.join(types)} triggers",
+                        self.key_pos(raw, k),
+                        f"set type: {' or '.join(types)}, or remove it",
+                    )
         if "every" in raw:
             if t.type != "poll":
                 self.issue(
@@ -462,7 +594,7 @@ class _Parser:
                 "trigger.type",
                 f"unknown trigger type {t.type!r}",
                 self.key_pos(raw, "type"),
-                "use manual, webhook, poll or schedule",
+                "use manual, webhook, poll, schedule or folder",
             )
         if t.type == "poll" and (t.source, t.event) != ("jira", "issue_assigned"):
             self.issue(
@@ -483,6 +615,57 @@ class _Parser:
                 self.key_pos(parent, "trigger"),
             )
         return t
+
+    def _folder(self, raw: Any, t: TriggerSpec, parent: Any) -> None:
+        for k in ("folder", "into"):
+            v = raw.get(k)
+            if v is not None and not (isinstance(v, str) and v.strip()):
+                self.issue(f"trigger.{k}", f"{k} must be text", self.key_pos(raw, k))
+            elif v is not None:
+                setattr(t, k, v.strip())
+        if t.type != "folder":
+            return
+        if not t.folder:
+            pos = self.key_pos(parent, "trigger")
+            self.issue("trigger", "folder triggers need 'folder' (a full path)", pos)
+        elif not re.match(r"^(~[/\\]|/|[A-Za-z]:[/\\]|\\\\)", t.folder):
+            self.issue(
+                "trigger.folder",
+                "give the folder's full path",
+                self.key_pos(raw, "folder"),
+                "for example ~/Documents/Offers",
+            )
+
+    def _schedule_input(self, raw: Any, t: TriggerSpec) -> None:
+        """`trigger.input`: what a scheduled run starts with, next to the engine's own fields."""
+        from agentline.redact import credential_in
+
+        given = raw.get("input")
+        if given is None:
+            return
+        pos = self.key_pos(raw, "input")
+        if not isinstance(given, dict):
+            self.issue("trigger.input", "input must be a mapping (or {text: ...})", pos)
+            return
+        own = FOLDER_FIELDS if t.type == "folder" else SCHEDULE_FIELDS
+        for k in own:
+            if k in given:
+                self.issue(
+                    f"trigger.input.{k}",
+                    f"these runs fill in {k!r} themselves",
+                    self.key_pos(given, k),
+                    "remove it",
+                )
+        value = json.loads(json.dumps(_plain(given), default=str))  # a YAML date stays text
+        if where := credential_in(value):
+            self.issue(
+                f"trigger.input.{where}",
+                "this looks like a password or a key; it would be stored in the pipeline file",
+                pos,
+                "put it in Settings instead and let the step use it from there",
+            )
+            return
+        t.input = value
 
     def _node(self, node_id: str, raw: Any, parent: Any) -> NodeSpec | None:
         p = f"nodes.{node_id}"
@@ -544,6 +727,7 @@ class _Parser:
             except ValueError as e:
                 self.issue(f"{p}.timeout", str(e), self.key_pos(raw, "timeout"))
         node.budget_usd = self._number(raw, "budget_usd", f"{p}.budget_usd")
+        node.title = self._title(raw, f"{p}.title")
         node.description = str(raw.get("description", ""))
         if "with" in raw:
             if isinstance(raw["with"], dict):
@@ -878,3 +1062,18 @@ def parse_spec(
 def load_spec(path: str | Path) -> PipelineSpec:
     p = Path(path)
     return parse_spec(p.read_text(encoding="utf-8"), path=p)
+
+
+def _form_value_problem(f: FormFieldSpec, value: Any) -> str | None:
+    """Why `value` can't answer the field, or None."""
+    if f.kind == "choice":
+        return None if value in f.choices else f"must be one of: {', '.join(f.choices)}"
+    if f.kind == "number":
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        return None if ok else "must be a number"
+    if f.kind == "yes-no":
+        return None if isinstance(value, bool) else "must be true or false"
+    if f.kind == "list":
+        ok = isinstance(value, list) and all(isinstance(x, str) for x in value)
+        return None if ok else "must be a list of texts"
+    return None if isinstance(value, str) else "must be text"

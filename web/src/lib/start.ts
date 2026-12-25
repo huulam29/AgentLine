@@ -1,6 +1,7 @@
 // A pipeline's start point (`start:`) and the Start run popup's input. Pure functions.
 
 import type { Model, StartInfo, StartInput, StartPoint } from "../types";
+import { fieldLabel } from "./words";
 
 /** Nodes without an incoming edge (edges with max_loops go back, so they don't count). */
 export function startNodes(model: Model): string[] {
@@ -30,8 +31,21 @@ export function setStart<K extends keyof StartPoint>(
   const next: StartPoint = { ...(model.start ?? {}) };
   if (value === undefined || value === "") delete next[key];
   else next[key] = value;
-  if (key === "input" && value !== "json" && value !== undefined) delete next.template;
+  if (key === "input" && value !== "json" && value !== undefined) {
+    delete next.template;
+    delete next.fields;
+  }
   return { ...model, start: Object.keys(next).length ? next : null };
+}
+
+/** The questions of the pipeline's own start form, as the editor lists them: "Tone: Friendly or
+ * Formal", "Your notes (needed)". */
+export function formQuestions(model: Model): string[] {
+  return Object.entries(model.start?.fields ?? {}).map(([name, f]) => {
+    const label = f?.label || fieldLabel(name);
+    if (f?.choices?.length) return `${label}: ${f.choices.join(", ")}`;
+    return f?.required ? `${label} (needed)` : label;
+  });
 }
 
 /** The text the popup starts with: the JSON template, or nothing to type over. */

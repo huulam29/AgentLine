@@ -102,6 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--open", action="store_true", help="open the page in your browser, signed in")
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument("--lease-ttl", type=float, default=30.0)
     p.add_argument(
@@ -113,12 +114,21 @@ def build_parser() -> argparse.ArgumentParser:
         " also AGENTLINE_ALLOW_HOSTS=name,name. 127.0.0.1, localhost and IP addresses always work",
     )
 
-    runs = add(sub, "runs", None, "list, show, retry or cancel runs")
+    runs = add(sub, "runs", None, "list, find, show, name, archive, retry or cancel runs")
     rs = runs.add_subparsers(dest="runs_command", required=True, metavar="subcommand")
     p = add(rs, "list", c.cmd_runs_list, "list runs, newest first")
     p.add_argument("--status")
+    p.add_argument("--search", help="runs with these words in their title, input or result (or #N)")
+    p.add_argument("--archived", action="store_true", help="only archived runs")
     p.add_argument("--limit", type=int, default=50)
     p.add_argument("--json", action="store_true")
+    p = add(rs, "rename", c.cmd_runs_rename, 'name a run ("" goes back to the automatic title)')
+    p.add_argument("run")
+    p.add_argument("title")
+    p = add(rs, "archive", c.cmd_runs_archive, "hide ended runs from the run list")
+    p.add_argument("run", nargs="+")
+    p = add(rs, "unarchive", c.cmd_runs_archive, "bring archived runs back to the run list")
+    p.add_argument("run", nargs="+")
     p = add(rs, "show", c.cmd_runs_show, "everything about one run, plus what to do next")
     p.add_argument("run")
     p.add_argument("--json", action="store_true")
@@ -186,6 +196,23 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add(sub, "schedules", c.cmd_schedules, "list schedule pipelines and next fire times")
     p.add_argument("--count", type=int, default=3, help="fire times per pipeline (default 3)")
+    p.add_argument("--json", action="store_true")
+
+    p = add(
+        sub, "lists", c.cmd_lists, "lists (one pipeline run once per row): show, start, control"
+    )
+    p.add_argument(
+        "op",
+        nargs="?",
+        default="show",
+        choices=("show", "start", "pause", "resume", "stop", "retry"),
+    )
+    p.add_argument("target", nargs="?", help="a list id; for start, the pipeline's name")
+    p.add_argument("file", nargs="?", help="start: an .xlsx or .csv file with one row per run")
+    p.add_argument("--title", default="", help="start: a name for the list")
+    p.add_argument(
+        "--leave-out", action="store_true", help="start: without the rows that can't run"
+    )
     p.add_argument("--json", action="store_true")
 
     p = add(sub, "templates", c.cmd_templates, "list the pipeline templates for 'new'")

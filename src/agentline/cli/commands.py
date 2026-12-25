@@ -15,16 +15,20 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+from agentline import runforget, runtitles
 from agentline.app import App
 from agentline.cli import proposal as props
 from agentline.cli import view
 from agentline.cli.env import CliEnv
 from agentline.errors import ValidationError
+from agentline.folders import run_folders
 from agentline.incidents import asyncio_handler, install_process_hooks
 from agentline.ledger.base import Execution
+from agentline.lists import ListRunner
 from agentline.pipeline import Pipeline, SpecError, load_spec, validate_spec
 from agentline.poller import run_poller
 from agentline.registry import Registry
+from agentline.runtitles import RunIndex
 from agentline.schedules import next_fire_times, run_schedules, utc_now
 from agentline.sources.jira_poll import run_jira_poll
 from agentline.states import TERMINAL_RUN, RunStatus
@@ -204,6 +208,7 @@ async def _work(
     app = env.app
     if app.incidents is not None:
         asyncio.get_running_loop().set_exception_handler(asyncio_handler(app.incidents))
+    await asyncio.to_thread(runforget.finish, app)  # files of deleted runs, if a crash left any
     worker = app.worker(concurrency=args.concurrency, lease_ttl=args.lease_ttl)
     if getattr(args, "until_idle", False):
         await worker.run_until_idle()
@@ -216,6 +221,7 @@ async def _work(
             _review_loop(stop, jobs),
             _runchat_loop(stop, jobs),
             _telemetry_loop(env, stop, jobs),
+            RunIndex(app).run(stop),  # run titles and search text
         ]
     await asyncio.gather(
         _watch_parent(stop),
@@ -223,7 +229,9 @@ async def _work(
         run_poller(app, env.registry, stop, _poll_interval(env)),
         env.live.watch(stop),  # settings and pipeline changes, no restart needed
         run_schedules(app, env.live, stop),
+        run_folders(app, env.live, stop),
         run_jira_poll(app, env.live, stop),
+        ListRunner(app).run(stop),  # the next rows of lists
         *([_chat_loop(env, stop)] if chat else []),
         *background,
     )
@@ -322,7 +330,8 @@ def _announce_schedules(env: CliEnv, args: argparse.Namespace) -> None:
     if getattr(args, "until_idle", False):
         return
     for row in next_fire_times(env.pipelines, utc_now()):
-        env.err(f"  schedule {row['pipeline']}: {row['schedule']} next {row['next'][0]}")
+        when = f"next {row['next'][0]}" if row["next"] else "paused"
+        env.err(f"  schedule {row['pipeline']}: {row['schedule']} {when}")
 
 
 def allowed_hosts(args: argparse.Namespace) -> list[str]:
@@ -403,6 +412,8 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         env.err(f"agentline serve needs the server extra ({e}): pip install 'agentline[server]'")
         return 1
     from agentline import advisor, paths, runmarker
+    from agentline.cli.openpage import OpenPage
+    from agentline.cli.ports import port_problem
     from agentline.enginelock import EngineLock, EngineLocked
 
     runner = asgi.state.jobs  # the background AI runner and its dependencies (agentline.jobs)
@@ -417,12 +428,22 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
         lock.acquire(address, wait=10.0 if runmarker.in_mac_app() else 0.0)
     except EngineLocked as e:
         env.err(f"serve: {e}")
+        if e.address:
+            env.err(
+                f"serve: Agentline is already running: use {e.address} in your browser, or stop"
+                " it first (Ctrl+C in its window)"
+            )
+        return 1
+    if problem := port_problem(args.host, args.port):
+        env.err(f"serve: {problem}")
+        lock.release()
         return 1
     runmarker.check_previous(home, env.app.incidents)
     runmarker.write(home, address)
     asgi.state.address = address
     if fresh:
         env.err(f"serve: open {address}/#token={fresh} to sign in (a new token each start)")
+    page = OpenPage(address, fresh) if args.open else None
     asgi.state.pipelines_from_cli = bool(getattr(args, "pipelines", None))
     asgi.state.restart = False
 
@@ -447,17 +468,28 @@ def cmd_serve(env: CliEnv, args: argparse.Namespace) -> int:
                 await stop.wait()
                 server.should_exit = True
 
+            async def open_page(page: OpenPage) -> None:
+                while not server.started:
+                    await asyncio.sleep(0.05)
+                if not await asyncio.to_thread(page.open):
+                    env.err(f"serve: no browser to open here; the page is at {address}")
+
             stopper = asyncio.create_task(exit_when_stopped())
+            opener = asyncio.create_task(open_page(page)) if page else None
             try:
                 await server.serve()
             finally:
                 stop.set()
                 await work
                 stopper.cancel()
+                if opener:
+                    opener.cancel()
 
     try:
         asyncio.run(main())
     finally:
+        if page:
+            page.close()
         runmarker.remove(home)  # a normal stop; a kill leaves it for the next start
         lock.release()
     if asgi.state.restart:
@@ -472,18 +504,53 @@ def _restart_in_place(env: CliEnv) -> None:
     env.err("serve: restarting")
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execv(sys.executable, [sys.executable, "-m", "agentline.cli", *sys.argv[1:]])
+    again = [a for a in sys.argv[1:] if a != "--open"]  # the page is open already
+    os.execv(sys.executable, [sys.executable, "-m", "agentline.cli", *again])
 
 
 # -- runs -------------------------------------------------------------------------------------
 def cmd_runs_list(env: CliEnv, args: argparse.Namespace) -> int:
-    with env.app.ledger.tx() as tx:
-        runs = tx.list_runs(args.status, args.limit)
-    if args.json:
-        env.out_json([view.run_dict(r) for r in runs])
+    app = env.app
+    if args.search is not None or args.archived:
+        if not RunIndex(app).catch_up():
+            env.err("still reading older runs: some may be missing, run it again to go on")
+        found = runtitles.search(
+            app,
+            args.search or "",
+            statuses=[args.status] if args.status else [],
+            archived=args.archived,
+            limit=args.limit,
+        )
+        ids = [r["id"] for r in found["pinned"] + found["runs"]][: args.limit]
+        with app.ledger.read() as tx:
+            runs = [r for r in (tx.get_run(i) for i in ids) if r]
     else:
-        env.out(view.render_runs(runs))
+        with app.ledger.read() as tx:
+            runs = tx.list_runs(args.status, args.limit)
+    with app.ledger.read() as tx:
+        rows = [r for r in (tx.run_row(run.id) for run in runs) if r]
+        titles = {r.id: runtitles.row_dict(app, tx, r)["title"] for r in rows}
+    if args.json:
+        env.out_json([{**view.run_dict(r), "title": titles.get(r.id, "")} for r in runs])
+    else:
+        env.out(view.render_runs(runs, titles))
     return 0
+
+
+def cmd_runs_rename(env: CliEnv, args: argparse.Namespace) -> int:
+    row = runtitles.edit_run(env.app, args.run, actor=env.actor, title=args.title)
+    env.out(f"run {args.run}: {'now called ' + repr(row.title) if row.title else 'name removed'}")
+    return 0
+
+
+def cmd_runs_archive(env: CliEnv, args: argparse.Namespace) -> int:
+    on = args.runs_command == "archive"
+    out = runtitles.archive_runs(env.app, args.run, on, actor=env.actor)
+    for run_id in out["changed"]:
+        env.out(f"run {run_id}: {'archived' if on else 'back in the list'}")
+    for s in out["skipped"]:
+        env.err(f"run {s['id']}: {s['reason']}")
+    return 1 if out["skipped"] else 0
 
 
 def cmd_runs_show(env: CliEnv, args: argparse.Namespace) -> int:
@@ -927,7 +994,7 @@ def cmd_issues(env: CliEnv, args: argparse.Namespace) -> int:
         with env.app.ledger.tx() as tx:
             for s in FAILED_RUN_STATUSES:
                 runs += [asdict(r) for r in tx.list_runs(s, 500)]
-        store.sync(incidents.list(1000), runs)
+        store.sync(incidents.list(1000), runs, env.app)
         items = store.list(None if args.all else "active")
         if args.json:
             env.out_json({"dir": str(store.root), "issues": items})
@@ -1244,6 +1311,57 @@ def cmd_keys(env: CliEnv, args: argparse.Namespace) -> int:
     return 0
 
 
+# -- lists ----------------------------------------------------------------------------------------
+def cmd_lists(env: CliEnv, args: argparse.Namespace) -> int:
+    from agentline import lists, tables, textfiles
+
+    if args.op == "show" and not args.target:
+        rows = lists.overview(env.app)
+        if args.json:
+            env.out_json(rows)
+            return 0
+        for b in rows:
+            n = b["counts"]
+            parts = [f"{n['done']} of {n['total'] - n['left_out']} done"]
+            parts += [f"{n[k]} {w}" for k, w in LIST_WORDS.items() if n[k]]
+            env.out(f"{b['id']}  {b['state']:<8} {b['flow']}  {b['title']}  ({', '.join(parts)})")
+            if b["note"]:
+                env.out(f"    {b['note']}")
+        if not rows:
+            env.out("no lists yet")
+        return 0
+    if not args.target:
+        raise ValidationError("which list? see 'agentline lists'")
+    if args.op == "show":
+        env.out_json(lists.view(env.app, args.target))
+    elif args.op == "start":
+        if not args.file:
+            raise ValidationError("start needs a pipeline and a file: lists start NAME rows.csv")
+        path = Path(args.file)
+        try:
+            t = tables.read_rows(path.name, path.read_bytes())
+        except (OSError, textfiles.FileProblem) as e:
+            raise ValidationError(f"{path}: {e}") from None
+        list_id, _ = lists.start(
+            env.app,
+            lists.Wanted(args.target, t.rows, t.header),
+            actor=env.actor,
+            title=args.title or path.stem,
+            leave_out=args.leave_out,
+        )
+        env.out(f"started list {list_id} (its runs start while 'agentline serve' is running)")
+    else:
+        act = {"pause": lists.pause, "resume": lists.resume, "stop": lists.stop,
+               "retry": lists.retry_failed}[args.op]  # fmt: skip
+        act(env.app, args.target, actor=env.actor)
+        env.out(f"{args.op}: {args.target}")
+    return 0
+
+
+LIST_WORDS = {"working": "running", "needs_you": "need you", "failed": "failed",
+              "queued": "not started"}  # fmt: skip
+
+
 # -- schedules, templates -------------------------------------------------------------------
 def cmd_schedules(env: CliEnv, args: argparse.Namespace) -> int:
     rows = next_fire_times(env.pipelines, utc_now(), max(1, args.count))
@@ -1254,7 +1372,10 @@ def cmd_schedules(env: CliEnv, args: argparse.Namespace) -> int:
         env.out(f"no pipelines with a schedule trigger in {env.pipelines_dir}")
         return 0
     for r in rows:
-        env.out(f"{r['pipeline']}  {r['schedule']}  ({r['timezone']}, catchup: {r['catchup']})")
+        paused = ", paused" if r.get("paused") else ""
+        env.out(
+            f"{r['pipeline']}  {r['schedule']}  ({r['timezone']}, catchup: {r['catchup']}{paused})"
+        )
         for utc, local in zip(r["next"], r["next_local"], strict=True):
             env.out(f"  {utc}" + ("" if r["timezone"] == "UTC" else f"  ({local})"))
     return 0

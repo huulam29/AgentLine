@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from agentline import App, SqliteLedger
+from agentline.api.issues import create_issues_router
 from agentline.api.server import create_server
 from agentline.errors import ValidationError
 from agentline.incidents import IncidentStore
-from agentline.issues import IssueStore
+from agentline.issues import IssueStore, group_of
 from agentline.ledger.base import Run
 
 
@@ -162,3 +165,75 @@ def test_an_old_dead_title_is_renamed_on_sync(tmp_path: Path) -> None:
     s.sync([], [run])
     rec = s.list()[0]
     assert rec["title"] == "My flow failed at step a" and rec["summary"] == "Boom."
+
+
+def test_a_refresh_reads_the_issues_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hundreds of failed runs: each refresh read every issue again for every run (minutes)."""
+    s = IssueStore(tmp_path)
+    runs = [
+        {"id": f"r{i}", "flow": "x", "status": "dead", "error": "boom", "updated_at": i + 1}
+        for i in range(60)
+    ]
+    assert s.sync([], runs)["created"] == 60
+    assert sorted(i["number"] for i in s.list()) == list(range(1, 61))
+    reads: list[Path] = []
+    read = IssueStore._read
+    monkeypatch.setattr(
+        IssueStore, "_read", staticmethod(lambda p: reads.append(p) or read(p))  # type: ignore[func-returns-value]
+    )  # fmt: skip
+    assert s.sync([], runs) == {"created": 0, "reopened": 0}
+    assert len(reads) == 60
+
+
+def _hourly(n: int, error: str = "boom", first: int = 0) -> list[dict[str, Any]]:
+    return [
+        {"id": f"{error}{i}", "flow": "x", "status": "dead", "error": error, "updated_at": i + 1}
+        for i in range(first, first + n)
+    ]
+
+
+def test_the_same_problem_is_closed_together(tmp_path: Path) -> None:
+    s = IssueStore(tmp_path)
+    s.sync([], _hourly(5) + _hourly(1, "another cause"))
+    groups = {group_of(i) for i in s.list("active")}
+    assert len(groups) == 2
+    one = next(i for i in s.list() if i["source"]["ref"] == "boom3")
+    same = [i["number"] for i in s.list() if group_of(i) == group_of(one)]
+    assert len(same) == 5
+    s.update(one["number"], status="fixed", note="new path", same=True)
+    closed = s.list("closed")
+    assert sorted(i["number"] for i in closed) == sorted(same)
+    assert {i["history"][-1]["note"] for i in closed} == {"new path"}
+    assert len({group_of(i) for i in closed}) == 1
+    # one more failure is a new row; the old ones stay closed
+    s.sync([], _hourly(6) + _hourly(1, "another cause"))
+    assert len(s.list("closed")) == len(same)
+
+
+def test_the_api_groups_and_counts_problems(tmp_path: Path) -> None:
+    app = App(SqliteLedger(tmp_path / "l.db"))
+    incidents, store = IncidentStore(tmp_path / "inc"), IssueStore(tmp_path / "iss")
+    web = FastAPI()
+    web.include_router(create_issues_router(app, incidents, store))
+    c = TestClient(web)
+    store.sync([], _hourly(4))
+    got = c.get("/issues").json()
+    assert got["counts"]["problems"] == 1 and got["counts"]["open"] == 4
+    assert len({i["group"] for i in got["issues"]}) == 1
+    n = got["issues"][0]["number"]
+    assert c.patch(f"/issues/{n}", json={"status": "fixed", "same": True}).status_code == 200
+    got = c.get("/issues").json()
+    assert got["counts"]["problems"] == 0 and got["counts"]["fixed"] == 4
+    assert c.get("/issues?status=active").json()["issues"] == []
+
+
+def test_the_chat_sees_repeats_once() -> None:
+    from agentline.assistant import _issue_rows
+
+    items = [
+        {"number": n, "status": "open", "title": "x failed", "summary": "boom", "source": {}}
+        for n in (9, 7, 3)
+    ]
+    assert _issue_rows(items) == [
+        {"number": 9, "status": "open", "title": "x failed", "times": 3, "numbers": [9, 7, 3]}
+    ]

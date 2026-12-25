@@ -103,7 +103,7 @@ uv sync --extra server
 agentline templates
 agentline new ticket-to-eod pipelines
 agentline validate pipelines/ticket-to-eod/pipeline.yaml
-agentline serve                   # webhooks + editor + run view on http://127.0.0.1:8080
+agentline serve --open            # webhooks + editor + run view on http://127.0.0.1:8080
 ```
 
 Proof that it holds up: [demo/README.md](demo/README.md) (a naive worker duplicates PRs

@@ -1,0 +1,104 @@
+/* The Today page (phase 88; components/TodayPage.tsx) */
+.today {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+}
+.today ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.today .grow {
+  display: grid;
+  gap: var(--space-0-5);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.today-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.today-head h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+}
+.today-needs {
+  border: var(--border-width) solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface-raised);
+}
+.today-ask,
+.today-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.today-ask {
+  padding: var(--space-3) var(--space-4);
+}
+.today-line {
+  padding: var(--space-2) 0;
+}
+.today-ask + .today-ask,
+.today-line + .today-line {
+  border-top: var(--border-width) solid var(--border-hairline);
+}
+.today-ask > .icon {
+  color: var(--status-attention);
+}
+.today-ask .grow > a {
+  font-weight: 600;
+}
+.today .grow > a,
+.today a.grow {
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.today .grow > a:hover,
+.today a.grow:hover {
+  text-decoration: underline;
+}
+.today-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-8);
+}
+.today-columns > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+.today-part-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-1);
+  border-bottom: var(--border-width) solid var(--border-strong);
+}
+.today-part h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.today-none {
+  padding: var(--space-3) 0;
+}
+@media (max-width: 860px) {
+  .today-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+}
+@media (max-width: 480px) {
+  .today-ask {
+    flex-wrap: wrap;
+  }
+  .today-ask .grow {
+    flex: 1 1 70%;
+  }
+}

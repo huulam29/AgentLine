@@ -1,0 +1,6 @@
+- [x] T001 group and update together in the store, with tests
+- [x] T002 API fields and counts
+- [x] T003 Problems page rows, badges, Today
+- [x] T004 Chat action and live state
+- [x] T005 search on Pipelines
+- [x] T006 docs

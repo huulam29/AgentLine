@@ -169,6 +169,13 @@ export function removeNode(model: Model, id: string): Model {
   return m;
 }
 
+/** Does a step list `name` in `in:`, or use it in a text, a condition or a list? */
+function isRead(model: Model, name: string): boolean {
+  const esc = name.replace(/[^\w]/g, "\\$&");
+  const used = new RegExp(`(\\{\\{[#/]?\\s*|")${esc}(?![\\w-])`);
+  return model.nodes.some((n) => n.id !== name && used.test(JSON.stringify(n.fields)));
+}
+
 export function renameNode(model: Model, from: string, to: string): Model {
   if (from === to || !to || model.nodes.some((n) => n.id === to)) return model;
   const m = clone(model);
@@ -176,8 +183,11 @@ export function renameNode(model: Model, from: string, to: string): Model {
     if (n.id === from) {
       n.prev_id = n.prev_id ?? from;
       n.id = to;
+      // steps read an output by name, which is the id unless `out` says otherwise: keep it
+      if (!n.fields.out && isRead(model, from)) n.fields.out = from;
     }
   }
+  if (m.start?.node === from) m.start.node = to;
   for (const e of m.edges) {
     if (e.src === from) e.src = to;
     if (e.dst === from) e.dst = to;

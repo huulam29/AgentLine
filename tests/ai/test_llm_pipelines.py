@@ -76,8 +76,9 @@ def test_llm_runner_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
     rate_limited = FakeLLM(replies=[(429, {"error": "rate limited"}), (400, {"error": "bad"})])
     with fake_llm(rate_limited) as (base, _):
-        with pytest.raises(RunnerError, match="429"):  # retryable
+        with pytest.raises(RunnerError, match="429") as busy:  # retryable, not at once
             asyncio.run(LLMRunner().run(request(base)))
+        assert busy.value.retry_in == 15
         with pytest.raises(PermanentError, match="400"):
             asyncio.run(LLMRunner().run(request(base)))
 
@@ -203,3 +204,77 @@ nodes:
     assert "use either 'harness'" in text
     assert "an llm router decides by prompt, not switch" in text
     assert "'prompt' needs mode: llm" in text
+
+
+CUT = """\
+name: cut
+defaults: {{ harness: builtin, model: cheap }}
+nodes:
+  write:
+    type: agent
+    prompt: "Write about {{{{payload.text}}}}"
+    out: result
+    {more}
+"""
+SCHEMA = "output_schema: { type: object, required: [text] }"
+
+
+def run_cut(base: str, tmp_path: Path, more: str) -> tuple[App, str]:
+    cfg = config(base)
+    app = App(SqliteLedger(tmp_path / "l.db"), backoff_base=0)
+    app.register_pipeline(
+        build_pipeline(parse_spec(CUT.format(more=more)), default_registry(cfg), cfg)
+    )
+    sub = app.submit_sync("cut", {"text": "bees"})
+    asyncio.run(app.worker(concurrency=1).run_until_idle())
+    return app, sub.run_id
+
+
+def cut(text: str) -> dict[str, Any]:
+    return {"content": text, "finish_reason": "length"}
+
+
+def test_a_cut_answer_is_asked_again_with_more_room(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    with fake_llm(FakeLLM(replies=[cut('{"text": "Bees a'), '{"text": "Bees are"}'])) as (base, st):
+        app, run = run_cut(base, tmp_path, SCHEMA)
+    assert app.result(run, "write") == {"text": "Bees are"}
+    first, second = st.requests
+    assert second["max_tokens"] == 2 * first["max_tokens"]
+    assert second["messages"] == first["messages"]  # not asked to repair half an answer
+
+
+def test_an_answer_cut_twice_stops_with_the_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline.modelerrors import explain
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    with fake_llm(FakeLLM(reply=lambda _: cut('{"text": "Bees a'))) as (base, st):
+        app, run = run_cut(base, tmp_path, SCHEMA)
+    (x,) = app.executions(run)
+    assert len(st.requests) == 2 and x.attempt == 1  # permanent: no paid retries
+    got = explain(x.error or "")
+    assert got is not None and "longer than this step allows" in got["summary"]
+
+
+def test_cut_plain_text_is_kept_and_marked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    with fake_llm(FakeLLM(replies=[cut("Bees are")])) as (base, _):
+        app, run = run_cut(base, tmp_path, "with: { max_tokens: 100 }")
+    (x,) = app.executions(run)
+    assert app.result(run, "write") == "Bees are"
+    assert x.detail["runner_meta.first"]["cut_at"] == 100
+
+
+def test_a_model_that_cannot_write_more_gives_the_same_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+    refused = (400, {"error": {"message": "max_tokens is too large: 4096. At most 3000"}})
+    with fake_llm(FakeLLM(replies=[cut('{"text": "Bees a'), refused])) as (base, st):
+        app, run = run_cut(base, tmp_path, SCHEMA)
+    (x,) = app.executions(run)
+    assert len(st.requests) == 2 and "cut off at its length limit (2048" in (x.error or "")

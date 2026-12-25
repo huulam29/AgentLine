@@ -50,6 +50,9 @@ def test_list_and_get(client: TestClient) -> None:
         "name": NAME,
         "path": "ticket-to-eod/pipeline.yaml",
         "pipeline": "ticket-to-eod",
+        "title": None,
+        "step_titles": {},
+        "description": p["description"],
         "nodes": 9,
         "issues": 0,
         "setup": p["setup"],
@@ -231,11 +234,11 @@ def test_delete_a_pipeline_in_its_own_folder_takes_the_folder(
     )
     (pdir / "shared.md").write_text("used by loose")
     r = client.delete(f"/api/pipelines/{NAME}")
-    assert r.json() == {"deleted": NAME, "removed": "ticket-to-eod/"}
+    assert r.json().items() >= {"deleted": NAME, "removed": "ticket-to-eod/"}.items()
     assert not (pdir / "ticket-to-eod").exists()
     # a loose file goes alone: files beside it may be shared
     gone = client.delete("/api/pipelines/loose").json()
-    assert gone == {"deleted": "loose", "removed": "loose.yaml"}
+    assert gone.items() >= {"deleted": "loose", "removed": "loose.yaml"}.items()
     assert not (pdir / "loose.yaml").exists() and (pdir / "shared.md").exists()
     assert client.get("/api/pipelines").json()["pipelines"] == []
     assert client.delete("/api/pipelines/loose").status_code == 404
@@ -248,3 +251,16 @@ def test_delete_keeps_a_folder_that_holds_another_pipeline(client: TestClient, p
         "name: ticket-to-eod", "name: variant", 1))  # fmt: skip
     assert client.delete(f"/api/pipelines/{NAME}").json()["removed"] == f"{NAME}.yaml"
     assert other.exists() and (pdir / "ticket-to-eod" / "prompts").is_dir()
+
+
+def test_put_source_conflict(client: TestClient, pdir: Path) -> None:
+    url = f"/api/pipelines/{NAME}/source"
+    old = client.get(f"/api/pipelines/{NAME}").json()["source"]
+    path = pdir / "ticket-to-eod" / "pipeline.yaml"
+    path.write_text(old + "# elsewhere\n", newline="\n")
+    mine = old + "# mine\n"
+    r = client.put(url, json={"source": mine, "base_source": old})
+    assert r.status_code == 409 and r.json()["source"].endswith("# elsewhere\n")
+    assert path.read_text().endswith("# elsewhere\n")
+    r = client.put(url, json={"source": mine, "base_source": old + "# elsewhere\n"})
+    assert r.status_code == 200 and path.read_text() == mine

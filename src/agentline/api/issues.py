@@ -5,8 +5,9 @@ GET    /issues?status=           sync with the failed runs, then the issues (new
                                  wont_fix | active | closed. App problems (crash reports,
                                  infrastructure triages) aren't issues here: see /app-reports
 GET    /issues/{number}
-PATCH  /issues/{number}          {"status"?, "note"?, "title"?}  a status change records the
-                                 note with it in the history; a note alone is added to notes
+PATCH  /issues/{number}          {"status"?, "note"?, "title"?, "same"?}  a status change records
+                                 the note with it in the history; a note alone is added to notes.
+                                 `same`: the status for every repeat of the problem (its group)
 GET    /issues/{number}/fix   {prompt, pipeline, run}: a fix request for the editor assistant
 DELETE /issues/{number}
 """
@@ -21,13 +22,14 @@ from pydantic import BaseModel
 
 from agentline.errors import ValidationError
 from agentline.incidents import IncidentStore
-from agentline.issues import FAILED_RUN_STATUSES, STATUSES, IssueStore
+from agentline.issues import CLOSED, FAILED_RUN_STATUSES, STATUSES, IssueStore, group_of
 
 
 class IssueBody(BaseModel):
     status: str | None = None
     note: str | None = None
     title: str | None = None
+    same: bool = False  # the status for every issue of the same group (spec 030)
 
 
 def create_issues_router(
@@ -37,7 +39,7 @@ def create_issues_router(
 
     def failed_runs() -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
-        with app.ledger.tx() as tx:
+        with app.ledger.read() as tx:
             for s in FAILED_RUN_STATUSES:
                 out += [asdict(r) for r in tx.list_runs(s, 500)]
         return out
@@ -46,7 +48,7 @@ def create_issues_router(
     def list_issues(status: str | None = None) -> dict[str, Any]:
         from agentline.triage import TriageStore
 
-        synced = issues.sync(incidents.list(limit=1000), failed_runs())
+        synced = issues.sync(incidents.list(limit=1000), failed_runs(), app)
         # runs triaged as infrastructure are app problems too, even if the issue missed the link
         infra = {
             r["run"]
@@ -61,9 +63,14 @@ def create_issues_router(
                 if not (i["source"]["kind"] == "run" and i["source"]["ref"] in infra)
             ]
 
-        every = mine(issues.list())
+        every = [{**i, "group": group_of(i)} for i in mine(issues.list())]
         counts = {s: sum(1 for i in every if i.get("status") == s) for s in STATUSES}
-        return {"issues": mine(issues.list(status or None)), "counts": counts, "synced": synced}
+        # how many different things there are to fix: what the badges show
+        counts["problems"] = len({i["group"] for i in every if i.get("status") not in CLOSED})
+        if status:
+            wanted = {i["number"] for i in issues.list(status)}
+            every = [i for i in every if i["number"] in wanted]
+        return {"issues": every, "counts": counts, "synced": synced}
 
     @router.get("/issues/{number}")
     def get_issue(number: int) -> dict[str, Any]:
@@ -75,7 +82,9 @@ def create_issues_router(
     @router.patch("/issues/{number}")
     def update_issue(number: int, body: IssueBody) -> dict[str, Any]:
         try:
-            return issues.update(number, status=body.status, note=body.note, title=body.title)
+            return issues.update(
+                number, status=body.status, note=body.note, title=body.title, same=body.same
+            )
         except KeyError:
             raise HTTPException(404, f"no issue #{number}") from None
         except ValidationError as e:

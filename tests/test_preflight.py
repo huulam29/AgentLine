@@ -289,3 +289,36 @@ def test_a_code_checkout_needs_a_configured_repository(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert not [i for i in preflight.check(team, Config.load(with_repo)) if i.kind == "repository"]
+
+
+def test_a_newcomer_is_asked_for_any_provider_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import preflight, readiness
+    from agentline.pipeline import parse_spec
+    from agentline.secrets import set_secret
+
+    monkeypatch.setattr(readiness, "server_up", lambda url: False)
+    monkeypatch.setattr(
+        readiness, "claude_login", lambda cfg=None: {"cli": None, "logged_in": False}
+    )
+    for key in ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    text = """\
+version: 1
+name: two
+nodes:
+  a: {{ type: agent, prompt: "Write"{own} }}
+  b: {{ type: agent, prompt: "Check" }}
+edges: [{{ from: a, to: b }}]
+"""
+    [one] = preflight.check(parse_spec(text.format(own="")))
+    assert one.action == {"kind": "connect", "label": "Connect an AI provider"}
+    assert "none is connected yet" in one.message and "openrouter" not in one.message.lower()
+
+    both = preflight.check(parse_spec(text.format(own=", model: gpt")))
+    assert {i.node for i in both} == {None, "a"}  # a step's own model is still named
+
+    set_secret("ANTHROPIC_API_KEY", "x")  # connected, but nothing says to use it
+    [choose] = preflight.check(parse_spec(text.format(own="")))
+    assert choose.action == {"kind": "connect", "label": "Choose the AI"}

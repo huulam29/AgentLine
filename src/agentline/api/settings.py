@@ -51,6 +51,8 @@ from agentline.builtins import default_registry
 from agentline.config import Config, parse_harness, parse_model, parse_provider
 from agentline.errors import ValidationError
 from agentline.mcp import parse_mcp, public, test_server, used_by
+from agentline.modeltimeout import is_own_server
+from agentline.preflight import SOURCE_LABELS
 from agentline.readiness import claude_bin, claude_login, forget_login, ready_sources
 from agentline.secrets import delete_secret, read_secrets, secret_status, set_secret
 from agentline.tomlwrite import delete_table, set_plain_table, set_table, write_file
@@ -138,6 +140,13 @@ class ProviderProblem(Exception):
         self.key = key
 
 
+# models that don't write text: an AI step can't use them
+_NOT_TEXT = re.compile(
+    r"embed|whisper|rerank|dall-e|moderation|transcribe|realtime|gpt-image|(?:^|[-/])tts(?:$|[-:])",
+    re.I,
+)
+
+
 def list_models(provider: Any, timeout: float = 15) -> list[dict[str, Any]]:
     """The provider's models: id, name, free (when the provider says so), context length."""
     if provider.type == "anthropic":
@@ -178,7 +187,7 @@ def list_models(provider: Any, timeout: float = 15) -> list[dict[str, Any]]:
     out = []
     recommended = ai.recommended_ids(provider.name)
     for m in items:
-        if not isinstance(m, dict) or "id" not in m:
+        if not isinstance(m, dict) or "id" not in m or _NOT_TEXT.search(str(m["id"])):
             continue
         pricing = m.get("pricing") or {}
         free = str(m["id"]).endswith(":free") or (
@@ -209,10 +218,13 @@ def provider_failure(provider: Any, e: BaseException) -> dict[str, Any]:
         return out
     if isinstance(e, urllib.error.HTTPError):
         auth = e.code in (401, 403)
+        who = SOURCE_LABELS.get(provider.name, provider.name)
         out = {
             "ok": False,
-            "error": f"HTTP {e.code} from {provider.name}"
-            + (": the key was refused" if auth else ""),
+            "error": f"{who} didn't accept the key (HTTP {e.code}). Copy the whole key again, or"
+            " make a new one there."
+            if auth
+            else f"HTTP {e.code} from {provider.name}",
             "problem": "auth" if auth else "http",
             "models": [],
         }
@@ -220,9 +232,15 @@ def provider_failure(provider: Any, e: BaseException) -> dict[str, Any]:
             out["key"] = provider.api_key_env
         return out
     if isinstance(e, (urllib.error.URLError, TimeoutError, OSError)):
+        if is_own_server(provider.base_url):
+            who = "Ollama" if provider.name == "ollama" else "The AI program"
+            msg = f"{who} isn't answering at {provider.base_url}. Open it, then try again."
+        else:
+            msg = f"Couldn't reach {provider.base_url}. Check the address and your internet."
         return {
             "ok": False,
-            "error": f"can't reach {provider.base_url}: {e}",
+            "error": msg,
+            "detail": str(e),
             "problem": "unreachable",
             "models": [],
         }

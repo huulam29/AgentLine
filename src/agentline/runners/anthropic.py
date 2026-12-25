@@ -21,7 +21,13 @@ from typing import Any
 from agentline.errors import BudgetExceeded, PermanentError
 from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
 from agentline.registry import RunRequest, RunResult
-from agentline.runners.common import ModelTimeout, RunnerError, parse_json_text
+from agentline.runners.common import (
+    RETRY_AWAY,
+    ModelTimeout,
+    RunnerError,
+    parse_json_text,
+    retry_in,
+)
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 DEFAULT_BASE_URL = "https://api.anthropic.com"
@@ -111,6 +117,7 @@ class AnthropicRunner:
         transcript = json.dumps({"request": shown, "response": resp}, indent=2)
         if resp.get("stop_reason") == "max_tokens":
             meta.setdefault("warnings", []).append("output was cut off at max_tokens")
+            meta["cut_at"] = body["max_tokens"]
         ok, value = parse_json_text(text)
         if request.limits.budget_usd is not None and cost > request.limits.budget_usd:
             meta["budget_exceeded"] = True  # the engine's spend() turns this into needs-review
@@ -137,9 +144,9 @@ def _post(url: str, body: dict[str, Any], key: str, timeout: float) -> dict[str,
         detail = e.read().decode(errors="replace")[:500]
         msg = f"anthropic API {e.code}: {detail}"
         if e.code in (408, 409, 429) or e.code >= 500:
-            raise RunnerError(msg) from None  # retryable
+            raise RunnerError(msg, retry_in=retry_in(e.code, e.headers)) from None
         raise PermanentError(msg) from None
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         if is_timeout(e):
             raise ModelTimeout(timeout_message(timeout, "the node's model settings")) from None
-        raise RunnerError(f"anthropic API unreachable: {e}") from None
+        raise RunnerError(f"anthropic API unreachable: {e}", retry_in=RETRY_AWAY) from None

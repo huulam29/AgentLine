@@ -5,7 +5,8 @@ through `pipeline.roundtrip.apply_model` (minimal, comment-preserving edits); `P
 saves raw text. Both save even when the pipeline is invalid and report its issues.
 
 Routes (all under `/api`):
-- `GET  /pipelines`                      list `*.yaml` (recursively): name, path, pipeline, issues
+- `GET  /pipelines`                      list `*.yaml` (recursively): name, path, pipeline, title,
+                                         step_titles ({step id: title}), issues
                                          (structural), setup (this computer's preflight)
 - `GET  /pipelines/{name}`               `{name, path, source, model, setup}`
 - `GET  /pipelines/{name}/preflight`     `{status: ready | needs_setup | invalid, issues}`
@@ -24,7 +25,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -32,11 +32,13 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from agentline import history, restart
+from agentline import history, steptext
+from agentline.actions.catalog import describe as action_info
 from agentline.agents import summary as ai_summary
 from agentline.config import Config
+from agentline.errors import ValidationError
 from agentline.pipeline.files import pipeline_files
 from agentline.pipeline.roundtrip import apply_model, to_model
 from agentline.pipeline.spec import COMMON_FIELDS, NODE_TYPES, OLD_FIELDS, REQUIRED, TYPE_FIELDS
@@ -48,6 +50,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*
 # How the property panel edits each field. Anything missing falls back to "yaml".
 FIELD_KINDS: dict[str, dict[str, Any]] = {
     "type": {"kind": "enum", "options": list(NODE_TYPES)},
+    "title": {"kind": "string"},
     "description": {"kind": "string"},
     "in": {"kind": "list", "help": "input artifacts; suffix ? for optional (review?)"},
     "out": {"kind": "string", "help": "name of the artifact this node writes"},
@@ -108,7 +111,7 @@ FIELD_KINDS: dict[str, dict[str, Any]] = {
     "for": {"kind": "select", "source": "waiters"},
     "poll_every": {"kind": "duration"},
 }
-_COMMON_ORDER = ["description", "in", "out", "max_attempts", "timeout", "budget_usd"]
+_COMMON_ORDER = ["title", "description", "in", "out", "max_attempts", "timeout", "budget_usd"]
 _TYPE_ORDER: dict[str, list[str]] = {
     "agent": [
         "harness",
@@ -169,6 +172,7 @@ def node_types(registry: Registry, config: Config | None = None) -> dict[str, An
         "types": types,
         "runners": sorted(registry.runners),
         "actions": sorted(registry.actions),
+        "action_info": action_info(sorted(registry.actions)),
         "deploy_class_actions": sorted(
             n for n, a in registry.actions.items() if getattr(a, "deploy_class", False)
         ),
@@ -184,19 +188,30 @@ def node_types(registry: Registry, config: Config | None = None) -> dict[str, An
     }
 
 
+def _changed(source: str) -> JSONResponse:
+    detail = "the file changed on disk since it was loaded; reload it"
+    return JSONResponse({"detail": detail, "source": source}, status_code=409)
+
+
 class SourceBody(BaseModel):
     source: str
+    base_source: str | None = None  # what the edit started from; 409 when the file is newer
 
 
 class ModelBody(BaseModel):
     model: dict[str, Any]
     base_source: str
+    # step instructions kept in files next to the pipeline (agentline.steptext): the new text,
+    # and the text it was edited from (null: the file didn't exist)
+    files: dict[str, str] = Field(default_factory=dict)
+    base_files: dict[str, str | None] = Field(default_factory=dict)
 
 
 class ValidateBody(BaseModel):
     source: str
     name: str | None = None
     model: dict[str, Any] | None = None  # with `model`, `source` is the base it applies to
+    files: dict[str, str] = Field(default_factory=dict)  # unsaved step instructions
 
 
 def _read(path: Path) -> str:
@@ -308,6 +323,11 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                     "name": files.name_of(p),
                     "path": p.relative_to(files.root).as_posix(),
                     "pipeline": m.get("name"),
+                    "title": m.get("title"),
+                    "step_titles": {
+                        n["id"]: t for n in m["nodes"] if (t := n["fields"].get("title"))
+                    },
+                    "description": m.get("description") or "",
                     "nodes": len(m["nodes"]),
                     "issues": len(m["issues"]),
                     "setup": m.get("setup"),  # this computer's preflight (phase 64)
@@ -349,33 +369,13 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
             "setup": model.get("setup"),
         }
 
-    @router.delete("/pipelines/{name:path}")
-    def delete_pipeline(name: str) -> dict[str, Any]:
-        """Delete a pipeline. One in its own folder (`<name>/pipeline.yaml` with no other
-        pipeline beside it) goes with its folder (prompts, schemas, scripts); a loose `x.yaml`
-        goes alone, since files next to it may be shared. Pipeline history keeps it."""
-        path = files.resolve(name)
-        if not path.is_file():
-            raise HTTPException(404, f"no pipeline {name!r}")
-        folder = path.parent
-        others = [p for p in files.files() if p != path and p.is_relative_to(folder)]
-        whole = folder != files.root and path.name == "pipeline.yaml" and not others
-        label = files.name_of(path)
-        with files.lock:
-            history.record(files.root, "before delete")
-            if whole:
-                shutil.rmtree(folder)
-            else:
-                path.unlink()
-            history.record(files.root, f"delete {label}")
-        restart.note(f"pipeline {label} deleted")
-        removed = folder.relative_to(files.root).as_posix() + "/" if whole else label + ".yaml"
-        return {"deleted": label, "removed": removed}
-
-    @router.put("/pipelines/{name:path}/source")
-    def put_source(name: str, body: SourceBody) -> dict[str, Any]:
+    @router.put("/pipelines/{name:path}/source", response_model=None)
+    def put_source(name: str, body: SourceBody) -> dict[str, Any] | JSONResponse:
         path = files.resolve(name)
         with files.lock:
+            current = _read(path) if path.is_file() else ""
+            if body.base_source is not None and current != body.base_source:
+                return _changed(current)
             history.record(files.root, "before edit")  # keeps the version before the first save
             _write(path, body.source)
             history.record(files.root, f"edit {files.name_of(path)} (YAML)")
@@ -393,20 +393,24 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
         with files.lock:
             current = _read(path) if path.is_file() else ""
             if current != body.base_source:
-                return JSONResponse(
-                    {
-                        "detail": "the file changed on disk since it was loaded; reload it",
-                        "source": current,
-                    },
-                    status_code=409,
-                )
+                return _changed(current)
             try:
+                steptext.check(path, body.files)
+                for rel in body.files:
+                    if steptext.read(path, rel) != body.base_files.get(rel):
+                        return JSONResponse(
+                            {"detail": f"{rel} changed on disk since it was loaded; reload it"},
+                            status_code=409,
+                        )
                 source, warnings = apply_model(current, body.model)
-            except ValueError as e:
+            except (ValueError, ValidationError) as e:
                 raise HTTPException(422, str(e)) from None
-            if source != current:
+            if source != current or body.files:
                 history.record(files.root, "before edit")
-                _write(path, source)
+                for rel, text in body.files.items():
+                    _write(steptext.locate(path, rel), text)
+                if source != current:
+                    _write(path, source)
                 history.record(files.root, f"edit {files.name_of(path)}")
         model = files.model(source, path)
         return {"source": source, "model": model, "warnings": warnings, "issues": model["issues"]}
@@ -422,7 +426,11 @@ def create_editor_router(files: PipelineFiles) -> APIRouter:
                 source, warnings = apply_model(body.source, body.model)
             except ValueError as e:
                 raise HTTPException(422, str(e)) from None
-        model = files.model(source, path)
+        try:
+            with steptext.overlay(path, files.root, body.files) as at:
+                model = files.model(source, at)
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
         return {"model": model, "issues": model["issues"], "source": source, "warnings": warnings}
 
     @router.get("/node-types")

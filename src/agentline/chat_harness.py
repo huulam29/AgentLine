@@ -36,7 +36,9 @@ from typing import Any
 from pydantic import BaseModel, Field
 from pydantic_ai import RunContext
 
-from agentline.modeltimeout import is_timeout, model_timeout, timeout_message
+from agentline.modelerrors import too_long
+from agentline.modeltimeout import is_own_server, is_timeout, model_timeout, timeout_message
+from agentline.runners.llm import CUT, was_cut
 
 MAX_LOOKUPS = 5  # lookups per turn before the model must reply (the user's "5 times")
 SAME_CALL_LOOP = 3  # the same lookup this many times is a loop
@@ -160,6 +162,19 @@ def run_details(ctx: RunContext[Turn], run_id: str, node: str = "") -> str:
     return _cap(json.dumps(out, indent=1, default=str))
 
 
+def find_runs(ctx: RunContext[Turn], search: str) -> str:
+    """Runs with these words in their title, pipeline name, input or result, newest first."""
+    turn = ctx.deps
+    from agentline import runtitles
+
+    if stop := _note(turn, "find_runs", {"search": search}, f"runs matching {search!r}"):
+        return stop
+    if turn.app is None:
+        return "error: runs aren't available here"
+    found = runtitles.search(turn.app, search, limit=20)
+    return _cap(runtitles.dumps_rows(found["pinned"] + found["runs"]) or "no runs match")
+
+
 def engine_logs(ctx: RunContext[Turn], limit: int = 200) -> str:
     """The engine's last log lines (secrets redacted), newest last."""
     turn = ctx.deps
@@ -192,7 +207,7 @@ def cant_do(ctx: RunContext[Turn], what: str, why: str) -> str:
     return "Noted for agentline's maintainers. Now reply and tell the user it isn't possible yet."
 
 
-TOOLS = (read_pipeline_file, run_details, engine_logs, read_skill, cant_do)
+TOOLS = (read_pipeline_file, run_details, find_runs, engine_logs, read_skill, cant_do)
 
 
 # -- the model --------------------------------------------------------------------------------
@@ -303,6 +318,8 @@ def _user_side(e: Exception, timeout: float | None = None) -> str | None:
         return str(e)
     if is_timeout(e):
         return timeout_message(timeout or model_timeout())
+    if isinstance(e, ModelHTTPError) and too_long(str(e.body or "")):
+        return f"model API {e.status_code}: {str(e.body)[:300]}"
     if isinstance(e, ModelHTTPError) and e.status_code in USER_SIDE_STATUS:
         what = {
             401: "the key was refused",
@@ -349,7 +366,7 @@ async def run_turn(
     """One Chat turn on the built-in harness. `res` is the agents.resolve() result, `check`
     turns raw actions into checked ones (assistant.check_actions bound to this turn).
     Returns {reply: {message, choices, actions (checked)}, cost_usd, steps, report}."""
-    from pydantic_ai import Agent, ModelRetry, PromptedOutput, ToolOutput
+    from pydantic_ai import Agent, ModelRetry, PromptedOutput, ToolOutput, capture_run_messages
     from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded
     from pydantic_ai.toolsets import FunctionToolset
     from pydantic_ai.usage import UsageLimits
@@ -395,6 +412,22 @@ async def run_turn(
         a.output_validator(validate)
         return a
 
+    async def ask(tools: bool) -> Any:
+        """One run. A local server that dropped a part of the instructions answers without
+        knowing the rules: say so, whatever it answered."""
+        with capture_run_messages() as seen:
+            try:
+                return await agent(tools).run(
+                    prompt, message_history=history, deps=turn, usage_limits=limits
+                )
+            finally:
+                if is_own_server(res.params.get("base_url")) and any(
+                    was_cut(instructions, m.usage.input_tokens)
+                    for m in seen
+                    if m.kind == "response"
+                ):
+                    raise HarnessError(CUT, user_side=True)
+
     limits = UsageLimits(request_limit=REQUEST_LIMIT)
     report = None
     reply: Reply | None = None
@@ -402,17 +435,13 @@ async def run_turn(
     tools = key not in _NO_TOOLS
     try:
         try:
-            result = await agent(tools).run(
-                prompt, message_history=history, deps=turn, usage_limits=limits
-            )
+            result = await ask(tools)
         except Exception as e:  # a model that can't call tools: the same turn as prompted JSON
             if not (tools and _rejects_tools(e)):
                 raise
             _NO_TOOLS.add(key)
             turn.trace.append({"fallback": "prompted-json"})
-            result = await agent(False).run(
-                prompt, message_history=history, deps=turn, usage_limits=limits
-            )
+            result = await ask(False)
         reply = result.output
         cost = _cost(result.usage, res, pricing or {})
     except UsageLimitExceeded:

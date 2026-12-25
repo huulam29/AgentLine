@@ -69,6 +69,7 @@ def test_try_again_starts_a_new_run_whose_ai_step_reads_the_reason(app: App) -> 
     out = try_again(app, first)
     assert out["previous_run"] == first and out["run_id"] != first
     new = app.get_run(out["run_id"])
+    assert set(new.payload.pop("last_result")) == {"write"}  # spec 027
     assert new.payload == {"text": "hello", "feedback": "Mention the dollar figures"}
     drain(app)
     assert "FEEDBACK=Mention the dollar figures" in str(prompt_seen(app, new.id))
@@ -117,3 +118,26 @@ def test_gate_templates_read_feedback_and_never_ask_for_it() -> None:
         assert "{{#payload.feedback?}}" in prompts, name
         text = (t.root / PIPELINE_FILE).read_text(encoding="utf-8")
         assert "feedback" not in payload_fields(parse_spec(text, base_dir=Path(str(t.root)))), name
+
+
+def test_compare_with_suggests_the_original_else_the_run_before(app: App, tmp_path: Path) -> None:
+    first = rejected(app, "too long")
+    other = app.submit_sync("summ", {"text": "something else"}).run_id
+    second = try_again(app, first, "Shorter")["run_id"]
+    drain(app)
+    asyncio.run(app.reject(second, actor="ann", comment="still too long"))
+    third = try_again(app, second)["run_id"]
+    (tmp_path / "p").mkdir()
+    with TestClient(create_server(app, [], pipelines_dir=tmp_path / "p", token="")) as c:
+
+        def suggested(run_id: str) -> Any:
+            return c.get(f"/api/runs/{run_id}/compare-with").json()["suggested"]
+
+        assert suggested(first) is None
+        assert (suggested(other)["id"], suggested(other)["why"]) == (first, "previous")
+        assert (suggested(second)["id"], suggested(second)["why"]) == (first, "tried-again")
+        assert (suggested(third)["id"], suggested(third)["why"]) == (second, "tried-again")
+        assert "payload" not in suggested(third)
+        own = app.submit_sync("summ", {"text": "new", "feedback": "typed by hand"}).run_id
+        assert (suggested(own)["id"], suggested(own)["why"]) == (third, "previous")
+        assert c.get("/api/runs/nope/compare-with").status_code == 404

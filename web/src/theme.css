@@ -94,11 +94,13 @@
   --focus-ring: 2px solid var(--accent-focus);
   --focus-offset: 2px;
   --shadow-float: 0 8px 28px var(--black-a30); /* menus and dialogs only */
+  --decor-tick-end: /* the bottom right one */
+    linear-gradient(var(--decor-tick), var(--decor-tick)) bottom var(--space-1-5) right var(--space-1-5) / var(--size-tick) var(--border-width) no-repeat,
+    linear-gradient(var(--decor-tick), var(--decor-tick)) bottom var(--space-1-5) right var(--space-1-5) / var(--border-width) var(--size-tick) no-repeat;
   --decor-ticks:
     linear-gradient(var(--decor-tick), var(--decor-tick)) top var(--space-1-5) left var(--space-1-5) / var(--size-tick) var(--border-width) no-repeat,
     linear-gradient(var(--decor-tick), var(--decor-tick)) top var(--space-1-5) left var(--space-1-5) / var(--border-width) var(--size-tick) no-repeat,
-    linear-gradient(var(--decor-tick), var(--decor-tick)) bottom var(--space-1-5) right var(--space-1-5) / var(--size-tick) var(--border-width) no-repeat,
-    linear-gradient(var(--decor-tick), var(--decor-tick)) bottom var(--space-1-5) right var(--space-1-5) / var(--border-width) var(--size-tick) no-repeat;
+    var(--decor-tick-end);
 
   /* -- motion ------------------------------------------------------------------------------ */
   --dur-fast: 120ms; /* hover, press */
@@ -146,6 +148,8 @@
   --size-search: 320px;
   --size-cost-card: 200px;
   --size-home-card: 300px; /* a pipeline or template card on the home page */
+  --size-run-page: 760px; /* a run's result and steps: a readable line */
+  --size-run-graph: 420px;
   --size-home: 1080px; /* the home page's width */
   --size-cost-col: 260px;
   --size-problem-list-min: 280px;

@@ -40,6 +40,7 @@ describe("badges", () => {
   it("the title shows the count, nothing at zero", () => {
     expect(titleFor(0)).toBe(BASE_TITLE);
     expect(titleFor(3)).toBe(`(3) ${BASE_TITLE}`);
+    expect(titleFor(3, "Runs")).toBe(`(3) Runs · ${BASE_TITLE}`);
   });
   it("the icon carries the count", () => {
     expect(decodeURIComponent(badgedIcon(4))).toContain(">4</text>");

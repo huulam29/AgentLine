@@ -9,6 +9,7 @@ PUT  /app/pipelines-dir     {path}: saved to agentline.toml and live in the runn
 POST /app/reveal            {path} or {target}: the system file manager; local requests only
 POST /app/backup            the data folder as a .zip download (`agentline.backup`; never
                             secrets.env); local requests only
+GET  /app/storage           how much room the data takes, by kind (`agentline.storage`)
 POST /app/restore           body: a backup .zip. Checked, staged in <home>/restore-pending/ and
                             restored at the next engine start (this call restarts `serve`; in
                             the Mac app the web asks the app to). Local requests only
@@ -237,6 +238,14 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         except OSError as e:
             raise HTTPException(400, f"couldn't open the file manager: {e}") from None
         return {"revealed": str(path.resolve())}
+
+    @router.get("/app/storage")
+    def storage_overview() -> dict[str, Any]:
+        from agentline import storage
+
+        ledger = getattr(getattr(state, "agentline", None), "ledger", None)
+        path = getattr(ledger, "path", None)
+        return storage.overview(Path(path) if path else None, files.root)
 
     @router.post("/app/backup")
     def backup_now(request: Request, background: BackgroundTasks) -> FileResponse:

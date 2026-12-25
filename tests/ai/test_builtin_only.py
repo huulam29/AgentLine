@@ -111,12 +111,15 @@ def test_setup_offers_an_installed_cli_and_adds_it_when_used(
 ) -> None:
     from fastapi.testclient import TestClient
 
-    from agentline import App, SqliteLedger
+    from agentline import App, SqliteLedger, readiness
     from agentline.api.server import create_server
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     fake_bin(bin_dir, "claude")
+    monkeypatch.setattr(
+        readiness, "claude_login", lambda cfg=None, fresh=False: {"cli": "x", "logged_in": True}
+    )
     monkeypatch.setenv("PATH", str(bin_dir))
     toml = tmp_path / "agentline.toml"
     monkeypatch.setenv("AGENTLINE_CONFIG", str(toml))

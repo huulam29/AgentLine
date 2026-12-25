@@ -1,0 +1,6 @@
+{
+  "group": "software",
+  "order": 50,
+  "give": "A Jira ticket",
+  "get": "A reviewed pull request, and a test deploy you approve"
+}

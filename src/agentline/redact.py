@@ -27,6 +27,42 @@ def is_secret_name(name: str) -> bool:
     return upper in SECRET_NAMES or upper.endswith(SECRET_SUFFIXES)
 
 
+# Values people paste by mistake, by their published shape (never a proof that one is safe).
+_CREDENTIAL = re.compile(
+    r"\bsk-[A-Za-z0-9_-]{16,}|\bgh[pousr]_[A-Za-z0-9]{16,}|\bgithub_pat_[A-Za-z0-9_]{16,}"
+    r"|\bglpat-[A-Za-z0-9_-]{16,}|\bxox[abeprs]-[A-Za-z0-9-]{8,}|\bATATT[A-Za-z0-9_=-]{16,}"
+    r"|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\bAIza[A-Za-z0-9_-]{30,}"
+    r"|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    r"|\bBearer [A-Za-z0-9._~+/-]{16,}|://[^/\s:@]+:[^/\s:@]+@"
+)
+_CREDENTIAL_NAME = re.compile(
+    r"(^|_)(password|passwd|passphrase|secret|token|api_?key|access_key|private_key)$"
+)
+
+
+def _snake(name: str) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).replace("-", "_").replace(" ", "_").lower()
+
+
+def credential_in(value: Any, path: str = "") -> str | None:
+    """Where a JSON-like value holds something that looks like a credential: a field named like
+    one (`password`, `apiKey`, `x_token`) that isn't empty, or text shaped like a known kind of
+    key. Returns the field's path (`"text"`, `"auth.token"`), never the value; None: nothing."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            at = f"{path}.{k}" if path else str(k)
+            if isinstance(v, str) and v.strip() and _CREDENTIAL_NAME.search(_snake(str(k))):
+                return at
+            if hit := credential_in(v, at):
+                return hit
+        return None
+    if isinstance(value, list):
+        return next((hit for v in value if (hit := credential_in(v, path))), None)
+    if isinstance(value, str) and _CREDENTIAL.search(value):
+        return path or "text"
+    return None
+
+
 class Redactor:
     def __init__(self, secrets: Mapping[str, str] | None = None, *, min_len: int = MIN_LEN):
         self.min_len = min_len

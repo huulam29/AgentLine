@@ -171,7 +171,7 @@ def test_failures_are_reported_once(world: Any) -> None:
     app.submit_sync("broken", {})
     drain(app)
     step(link)
-    assert tg.last()["text"].startswith("❌ Broken failed at step boom (run ")
+    assert tg.last()["text"].startswith("❌ Broken failed at step Boom (run ")
     assert "\nDisk full." in tg.last()["text"] and ": dead" not in tg.last()["text"]
     assert tg.buttons(tg.last()) == [
         ("Retry boom", "rt:1"), ("Fix it", "fx:1"), ("👍", "fu:1"), ("👎", "fd:1"),
@@ -331,7 +331,7 @@ def test_gatekeeper_talks_in_the_chat(tmp_path: Path, monkeypatch: pytest.Monkey
         drain(app)
         step(link)
         ask = tg.last()
-        assert "· intake:\n\nWhich repo?" in ask["text"] and "Reply to this" in ask["text"]
+        assert "· Intake:\n\nWhich repo?" in ask["text"] and "Reply to this" in ask["text"]
         tg.text("acme/web", reply_to=ask["message_id"])
         step(link)
         drain(app)
@@ -341,7 +341,7 @@ def test_gatekeeper_talks_in_the_chat(tmp_path: Path, monkeypatch: pytest.Monkey
         before = len(tg.sent)
         step(link)
         texts = [m["text"] for m in tg.sent[before:]]
-        assert any("intake:\n\nStarting." in t for t in texts)
+        assert any("Intake:\n\nStarting." in t for t in texts)
         assert any("pipeline:\n\nwork failed: RuntimeError: disk full" in t for t in texts), texts
         assert not any(t.startswith("❌") for t in texts)  # no generic notice: the thread has it
         card = tg.sent[-1]
@@ -518,7 +518,7 @@ def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
     asyncio.run(app.reject(run_id, actor="alice", comment="not this week"))
     step(link)
     texts = [m["text"] for m in tg.sent]
-    assert any(t.startswith(f"🚫 g run {run_id}: Rejected by alice: not this week") for t in texts)
+    assert any(t.startswith(f"🚫 G run {run_id}: Rejected by alice: not this week") for t in texts)
     assert not any(t.startswith("❌") for t in texts)
     last = next(m for m in reversed(tg.sent) if m["text"].startswith("🚫"))
     assert f"/again {run_id}" in last["text"]
@@ -533,3 +533,85 @@ def test_a_rejection_is_reported_as_who_rejected_not_as_a_failure(
     tg.text(f"/again {new}")
     step(link)
     assert "not rejected" in tg.last()["text"]
+
+
+def test_a_form_pipeline_takes_plain_words(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`/run <pipeline> <words>` answers the form's main question; the rest get their defaults
+    (start.fields, phase 83). Nothing starts while a required answer is missing."""
+    form = (
+        "version: 1\nname: reply\nstart:\n  fields:\n"
+        "    subject: { label: Subject }\n"
+        "    message: { label: The message, kind: long, required: true }\n"
+        "    tone: { choices: [Friendly, Formal] }\n"
+        "nodes:\n  a: { type: agent, runner: say, prompt: 'x {{payload.message}}', out: r }\n"
+    )
+    with fake_telegram() as (base, tg):
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+        monkeypatch.setenv("AGENTLINE_TELEGRAM_API", base)
+        reg = default_registry()
+
+        async def say(req: RunRequest) -> RunResult:
+            return RunResult(output={})
+
+        reg.add_runner(FunctionRunner("say", say))
+        app = App(SqliteLedger(tmp_path / "l.db"))
+        app.register_pipeline(build_pipeline(parse_spec(form), reg))
+        link = ChatLink(app, registry=reg, poll_wait=0)
+        pair(link, tg)
+        tg.text("/run reply")
+        step(link)
+        assert "it needs: The message" in tg.last()["text"]
+        for typed, message in (
+            ("where is my order?", "where is my order?"),
+            ('{"message": "hi", "tone": "Formal"}', "hi"),
+        ):
+            tg.text(f"/run reply {typed}")
+            step(link)
+            run = app.get_run(tg.last()["text"].split("run ")[1].split(".")[0])
+            assert run is not None and run.payload["message"] == message
+            assert run.payload["subject"] == ""
+            assert run.payload["tone"] == ("Formal" if message == "hi" else "Friendly")
+
+
+def test_a_list_sends_one_message_not_one_per_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from agentline import lists
+
+    gated = """
+version: 1
+name: gated-list
+start: { fields: { message: { label: Message, required: true } } }
+nodes:
+  hold: { type: gate, prompt: "OK? {{payload.message}}" }
+edges: []
+"""
+    with fake_telegram() as (base, tg):
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
+        monkeypatch.setenv("AGENTLINE_TELEGRAM_API", base)
+        reg = default_registry()
+        app = App(SqliteLedger(tmp_path / "l.db"))
+        app.register_pipeline(build_pipeline(parse_spec(gated), reg))
+        link = ChatLink(app, registry=reg, poll_wait=0)
+        pair(link, tg)
+        with link.state.edit() as d:
+            d["notify"] = {"gates": True, "failures": True, "done": True}
+        want = lists.Wanted("gated-list", [["one"], ["two"]], False)
+        list_id, _ = lists.start(app, want, actor="sam", title="June")
+        lists.ListRunner(app).step()
+        drain(app)
+        n = len(tg.sent)
+        step(link)
+        step(link)
+        assert [m["text"].split(" for you")[0] for m in tg.sent[n:]] == [
+            "🔔 The list June (Gated list) has answers"
+        ]
+        for w in lists.view(app, list_id)["waiting"]:
+            asyncio.run(app.approve(w["run_id"], w["node_id"], actor="sam"))
+        drain(app)
+        lists.ListRunner(app).step()
+        step(link)
+        step(link)
+        assert [m["text"] for m in tg.sent[n + 1 :]] == [
+            "✅ The list June (Gated list) is finished: 2 of 2 done."
+        ]

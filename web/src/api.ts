@@ -1,14 +1,20 @@
 // Thin fetch wrapper. The bearer token (when the server has AGENTLINE_API_TOKEN set) is kept in
 // localStorage; a 401 forgets it and fires AUTH_NEEDED_EVENT, and App shows the sign-in screen.
 
+import type { ScratchBody } from "./components/StartFromScratch";
+import { forSave } from "./lib/graph";
 import type { ChatMessage, ChatReply } from "./lib/assistant";
 import type { ConversationSummary } from "./lib/conversations";
+import type { DocxBlock } from "./lib/exports";
+import type { FileText } from "./lib/files";
 import type { GithubLogin, GithubSetup, GithubTest } from "./lib/github";
 import type { Identity, Person } from "./lib/people";
+import type { ListBody, ListCheck, ListPage, ListSummary, RowsRead } from "./lib/lists";
 import type { TemplateInfo } from "./lib/templates";
 import type { GithubStatus, TriageRecord } from "./lib/triage";
 import type { Adoption, Lesson, LessonStatus, Probe, ReviewConfig, ReviewRecord } from "./lib/review";
 import type {
+  Changes,
   ClaudeLogin,
   DetectedMcp,
   ArtifactValue,
@@ -16,6 +22,7 @@ import type {
   Issue,
   JournalEntry,
   KeyStatus,
+  ListRef,
   Model,
   NodeTypes,
   PipelineSummary,
@@ -25,6 +32,8 @@ import type {
   Run,
   RunCard,
   RunDetail,
+  RunPage,
+  RunRow,
   RunMessage,
   StartInfo,
   Settings,
@@ -177,11 +186,12 @@ async function call<T>(
 }
 
 /** For binary bodies and downloads (export / import), with the same token handling. */
-async function raw(method: string, path: string, body?: Blob): Promise<Response> {
+async function raw(method: string, path: string, body?: Blob | string, extra?: Record<string, string>): Promise<Response> {
   const headers: Record<string, string> = {};
   const t = token();
   if (t) headers["Authorization"] = `Bearer ${t}`;
   if (body) headers["Content-Type"] = "application/zip";
+  Object.assign(headers, extra);
   const res = await fetch(`/api${path}`, { method, headers, body });
   if (res.status === 401) authNeeded();
   if (!res.ok) {
@@ -281,7 +291,41 @@ export interface Approval {
   prompt: string;
   approvers: string[];
   waiting_since: number | null;
+  /** what the run is called (RunRow) */
+  title?: string;
+  number?: number | null;
   payload?: unknown;
+  list?: ListRef | null;
+  changes?: Changes | null;
+}
+
+/** The pipeline as it is in the editor, saved or not. */
+export interface StepSource {
+  pipeline: string;
+  source: string;
+  files: Record<string, string>;
+  node: string;
+}
+
+/** POST /api/try-step/inputs: what a step reads, filled in from a run. */
+export interface StepInputs {
+  node: string;
+  /** why it can't be tried alone */
+  problem: string | null;
+  reads: { name: string; value: unknown; found: boolean }[];
+  from_run: string | null;
+  runs: { id: string; created_at: number; complete: boolean }[];
+  tools: string[];
+  mcp_off: string[];
+}
+
+export interface StepTrial {
+  output: unknown;
+  error: string | null;
+  schema_errors: string[];
+  cost_usd: number;
+  seconds: number;
+  notes: string[];
 }
 
 /** GET /api/approvals/history: a recent gate decision. */
@@ -294,6 +338,8 @@ export interface ApprovalDecision {
   comment: string;
   at: number;
   via?: string | null;
+  title?: string;
+  number?: number | null;
 }
 
 export interface IncidentSummary {
@@ -329,6 +375,10 @@ export interface IssueRecord {
   created_at: number;
   updated_at: number;
   occurrences?: number;
+  /** when it last happened */
+  last_seen?: number;
+  /** the same for the same problem that happened again (spec 030) */
+  group?: string;
   notes: { at: number; text: string }[];
   history: { at: number; from: string | null; to: string; note: string | null }[];
   /** the failure triage's verdict (agentline.triage) */
@@ -358,6 +408,16 @@ export interface ImportResult {
 
 const enc = (name: string) => name.split("/").map(encodeURIComponent).join("/");
 
+/** A pipeline in Recently deleted (agentline.trash) */
+export interface DeletedPipeline {
+  id: string;
+  name: string;
+  pipeline: string;
+  title?: string | null;
+  deleted_at: number;
+  by?: string;
+}
+
 export const api = {
   pipelines: () => call<{ dir: string; pipelines: PipelineSummary[] }>("GET", "/pipelines"),
   pipeline: (name: string) =>
@@ -365,29 +425,48 @@ export const api = {
       "GET",
       `/pipelines/${enc(name)}`,
     ),
-  saveSource: (name: string, source: string) =>
+  saveSource: (name: string, source: string, base_source?: string) =>
     call<{ source: string; model: Model; issues: Issue[] }>(
       "PUT",
       `/pipelines/${enc(name)}/source`,
-      { source },
+      { source, base_source },
     ),
-  saveModel: (name: string, model: unknown, base_source: string) =>
+  saveModel: (name: string, model: unknown, base_source: string, files: Record<string, string> = {}, base_files: Record<string, string | null> = {}) =>
     call<{ source: string; model: Model; warnings: string[]; issues: Issue[] }>(
       "PUT",
       `/pipelines/${enc(name)}/model`,
-      { model, base_source },
+      { model, base_source, files, base_files },
     ),
+  /** A step's instructions kept in a file next to the pipeline; null: no such file yet. */
+  stepText: (pipeline: string, path: string) =>
+    call<{ path: string; text: string | null }>("GET", `/step-text?pipeline=${encodeURIComponent(pipeline)}&path=${encodeURIComponent(path)}`),
+  tryInputs: (body: StepSource & { run?: string }) => call<StepInputs>("POST", "/try-step/inputs", body),
+  /** Runs one AI step for real (a model call), outside any run. */
+  tryStep: (body: StepSource & { inputs: Record<string, unknown> }) => call<StepTrial>("POST", "/try-step", body),
   /** Validate `source`, or (with `model`) a dry-run apply of `model` onto `source`. */
-  validate: (source: string, name?: string, model?: unknown) =>
+  validate: (source: string, name?: string, model?: unknown, files: Record<string, string> = {}) =>
     call<{ model: Model; issues: Issue[]; source: string; warnings: string[] }>(
       "POST",
       "/validate",
-      { source, name, model },
+      { source, name, model, files },
     ),
   nodeTypes: () => call<NodeTypes>("GET", "/node-types"),
   runs: (status = "", limit = 50) =>
     call<{ runs: Run[] }>("GET", `/runs?status=${encodeURIComponent(status)}&limit=${limit}`),
+  /** A page of the run list; `query` from lib/runList.ts searchParams. */
+  searchRuns: (query: string) => call<RunPage>("GET", `/runs/search?${query}`),
+  /** The newest run of each pipeline. */
+  latestRuns: () => call<{ runs: RunRow[] }>("GET", "/runs/latest"),
+  editRun: (id: string, body: { title?: string; pinned?: boolean; archived?: boolean }) =>
+    call<{ run: RunRow }>("PATCH", `/runs/${encodeURIComponent(id)}`, body),
+  /** for good (spec 029) */
+  deleteRuns: (runs: string[]) => call<{ deleted: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/delete", { runs }),
+  archiveRuns: (runs: string[], archived: boolean) =>
+    call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
+  /** The run worth comparing this one with: what it was tried again from, else the one before. */
+  compareWith: (id: string) =>
+    call<{ suggested: (RunRow & { why: "tried-again" | "previous" }) | null }>("GET", `/runs/${encodeURIComponent(id)}/compare-with`),
   journal: (id: string, node?: string) =>
     call<{ journal: JournalEntry[] }>(
       "GET",
@@ -398,6 +477,9 @@ export const api = {
   issueFix: (n: number) => call<{ prompt: string; pipeline: string | null }>("GET", `/issues/${n}/fix`),
   retryRun: (id: string, node?: string) =>
     call<{ retried: number }>("POST", `/runs/${encodeURIComponent(id)}/retry`, { node }),
+  /** ask for changes: rejects a waiting approval, then starts the new run (agentline.tryagain) */
+  askChanges: (id: string, feedback: string, node?: string) =>
+    call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>("POST", `/runs/${encodeURIComponent(id)}/changes`, { feedback, node }),
   /** a rejected run as a NEW run with the same input plus `feedback` (agentline.tryagain) */
   tryAgain: (id: string, feedback?: string) =>
     call<{ run_id: string; previous_run: string; pipeline: string; feedback: string }>(
@@ -496,6 +578,9 @@ export const api = {
       "/skills",
     ),
   /** Delete a pipeline (its own folder goes with it; history keeps it). */
+  deletedPipelines: () => call<{ pipelines: DeletedPipeline[] }>("GET", "/deleted-pipelines"),
+  restorePipeline: (id: string) => call<DeletedPipeline>("POST", `/deleted-pipelines/${encodeURIComponent(id)}/restore`),
+  purgePipeline: (id: string) => call<DeletedPipeline>("DELETE", `/deleted-pipelines/${encodeURIComponent(id)}`),
   deletePipeline: (name: string) =>
     call<{ deleted: string; removed: string }>("DELETE", `/pipelines/${enc(name)}`),
   /** The pipeline and its files as a .zip (agentline/bundle.py). */
@@ -587,9 +672,15 @@ export const api = {
       `/history?name=${encodeURIComponent(name)}`,
     ),
   historyShow: (name: string, commit: string) =>
-    call<{ source: string }>(
+    call<{ source: string; files?: Record<string, { then: string; now: string | null }> }>(
       "GET",
       `/history/show?name=${encodeURIComponent(name)}&commit=${encodeURIComponent(commit)}`,
+    ),
+  /** The files that differ between two saved versions. */
+  historyCompare: (name: string, a: string, b: string) =>
+    call<{ files: { path: string; a: string | null; b: string | null }[] }>(
+      "GET",
+      `/history/compare?name=${encodeURIComponent(name)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
     ),
   historyRestore: (name: string, commit: string) =>
     call<{ source: string }>("POST", "/history/restore", { name, commit }),
@@ -601,8 +692,19 @@ export const api = {
   templates: () => call<TemplateInfo[]>("GET", "/templates"),
   createFromTemplate: (template: string, name: string) =>
     call<{ name: string; path: string }>("POST", `/templates/${encodeURIComponent(template)}/create`, { name }),
-  approve: (runId: string, node: string, comment: string) =>
-    call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment }),
+  /** Start from scratch (agentline/scratch.py): one AI step, its questions, approval, then what. */
+  createPipeline: (body: ScratchBody) => call<{ name: string; pipeline: string; title: string }>("POST", "/pipelines", body),
+  /** A copy with its own files, started by hand; `automatic`: the original starts by itself. */
+  duplicatePipeline: (name: string, title?: string) =>
+    call<{ name: string; pipeline: string; title: string; automatic: boolean }>("POST", `/pipelines/${enc(name)}/duplicate`, { title }),
+  /** Change the name people see; `name:` in the file stays, so runs and schedules hold. */
+  renamePipeline: async (name: string, title: string): Promise<void> => {
+    const p = await api.pipeline(name);
+    await api.saveModel(name, { ...forSave(p.model), title: title.trim() || null }, p.source);
+  },
+  /** `edits`: what the person corrected first, by step (spec 028) */
+  approve: (runId: string, node: string, comment: string, edits?: Record<string, { value: unknown; hash?: string }>) =>
+    call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/approve`, { node, comment, ...(edits ? { edits } : {}) }),
   reject: (runId: string, node: string, comment: string) =>
     call<unknown>("POST", `/runs/${encodeURIComponent(runId)}/reject`, { node, comment }),
   startRun: (pipeline: string, payload: unknown, text?: string) =>
@@ -611,6 +713,32 @@ export const api = {
       "/runs",
       text === undefined ? { pipeline, payload } : { pipeline, text },
     ),
+  /** the text of a dropped file (nothing is kept on the server); the name travels in a header */
+  fileText: async (file: File): Promise<FileText> => {
+    const res = await raw("POST", "/files/text", file, {
+      "Content-Type": "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name),
+    });
+    return (await res.json()) as FileText;
+  },
+  // lists: a pipeline run once per row (agentline/lists.py)
+  readRows: async (from: File | string, how?: string): Promise<RowsRead> => {
+    const file = typeof from !== "string";
+    const res = await raw("POST", `/lists/read${how ? `?how=${how}` : ""}`, from, {
+      "Content-Type": "application/octet-stream",
+      ...(file ? { "X-File-Name": encodeURIComponent(from.name) } : {}),
+    });
+    return (await res.json()) as RowsRead;
+  },
+  checkList: (body: ListBody) => call<ListCheck>("POST", "/lists/check", body),
+  startList: (body: ListBody & { title: string; at_once: number; leave_out: boolean; request_key: string }) =>
+    call<{ id: string; created: boolean }>("POST", "/lists", body),
+  lists: () => call<{ lists: ListSummary[] }>("GET", "/lists"),
+  list: (id: string) => call<ListPage>("GET", `/lists/${enc(id)}`),
+  listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
+  listCsv: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/csv`)).blob(),
+  docx: async (blocks: DocxBlock[]): Promise<Blob> =>
+    (await raw("POST", "/files/docx", JSON.stringify({ blocks }), { "Content-Type": "application/json" })).blob(),
   startInfo: (pipeline: string) =>
     call<StartInfo>("GET", `/runs/start-info?pipeline=${encodeURIComponent(pipeline)}`),
   runMessages: (id: string, after = 0) =>
@@ -633,6 +761,7 @@ export const api = {
       "/status",
     ),
   // What the Mac app's native bridge answers, for a browser (api/app.py)
+  storage: () => call<StorageApi>("GET", "/app/storage"),
   appInfo: () => call<AppInfoApi>("GET", "/app/info"),
   restartEngine: () => call<{ restarting: boolean }>("POST", "/engine/restart"),
   folders: (path = "") =>
@@ -679,7 +808,7 @@ export const api = {
   clearIncidents: () => call<unknown>("DELETE", "/incidents"),
   issues: () =>
     call<{ issues: IssueRecord[]; counts: Record<string, number> }>("GET", "/issues"),
-  updateIssue: (n: number, body: { status?: string; note?: string }) =>
+  updateIssue: (n: number, body: { status?: string; note?: string; same?: boolean }) =>
     call<IssueRecord>("PATCH", `/issues/${n}`, body),
   setup: () => call<SetupStatus>("GET", "/setup"),
   setupChoice: (harness: string, model?: string) =>
@@ -710,6 +839,15 @@ export const api = {
   updateSkills: (names?: string[]) =>
     call<{ result: { updated: string[]; missing: string[] } }>("POST", "/skills/update", { names }),
 };
+
+/** GET /app/storage: how much room the data takes, biggest first (`agentline.storage`). */
+export interface StorageApi {
+  total: number;
+  free: number | null;
+  /** false: the look ended early, so the sizes are at least these */
+  complete: boolean;
+  groups: { key: string; name: string; about: string | null; bytes: number }[];
+}
 
 export interface AppInfoApi {
   version: string;

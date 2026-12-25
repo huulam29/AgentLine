@@ -1,18 +1,22 @@
+import { rememberTitles } from "./lib/titles";
 import { useEffect, useMemo, useState } from "react";
 import { AUTH_NEEDED_EVENT, api, takeTokenFromUrl } from "./api";
 import { Assistant } from "./components/Assistant";
 import { CollapseButton, SidePanel, panels, usePanelBreakpoint, usePanelCollapsed } from "./components/Chrome";
 import { Icon } from "./components/Icon";
 import { Approvals } from "./components/Approvals";
+import { ComparePage } from "./components/ComparePage";
 import { Costs } from "./components/Costs";
 import { Insights } from "./components/Insights";
 import { Logs } from "./components/Logs";
 import { Problems } from "./components/Problems";
 import { Editor } from "./components/Editor";
 import { ImportButton } from "./components/ImportExport";
-import { RunList, RunView } from "./components/RunView";
+import { RunList } from "./components/RunList";
+import { RunView } from "./components/RunView";
 import { Settings } from "./components/Settings";
 import { SetupDialog } from "./components/SetupDialog";
+import { StartRunHost } from "./components/StartRun";
 import { SETTINGS_CHANGED_EVENT } from "./lib/ai";
 import { assistantInbox } from "./lib/assistant";
 import { isTogglePanelsShortcut, keyLike, type PanelName } from "./lib/ui";
@@ -23,46 +27,65 @@ import { CommandPalette } from "./components/CommandPalette";
 import { EngineBanner } from "./components/EngineBanner";
 import { RestoreBanner } from "./components/RestoreBackup";
 import { SignIn } from "./components/SignIn";
-import { setBadge } from "./lib/badge";
-import { PRIMARY_NAV, badgeCount } from "./lib/nav";
+import { setBadge, setPageTitle } from "./lib/badge";
+import { OWN_HEADING, PRIMARY_NAV, badgeCount, pageName } from "./lib/nav";
 import { MoreMenu } from "./components/MoreMenu";
 import { PipelinesHome } from "./components/Home";
+import { TodayPage } from "./components/TodayPage";
+import { ListsPage } from "./components/ListsPage";
+import { ScheduledPage } from "./components/ScheduledPage";
 import { RunsHome } from "./components/RunsHome";
 import { buildCommands, dialogOpen, isTypingTarget, SequenceKeys } from "./lib/commands";
 import { REFRESH_EVENT, refresh, restartEngine, useEngineHealth } from "./lib/engine";
 import { isMacApp } from "./lib/native";
 import { startNotifier } from "./lib/notify";
 import { onRunsChanged } from "./lib/live";
+import { Help } from "./components/Help";
+import { Shortcuts } from "./components/Shortcuts";
+import { pipelineTitle } from "./lib/approvals";
+import { grouped } from "./lib/lists";
+import { helpHref } from "./lib/help";
 import { Toasts } from "./components/Toasts";
+import { installWindowKeys } from "./lib/windowKeys";
 
-// Hash routes: #/pipelines/<name>, #/runs/<id>, #/lessons, #/settings
+// Hash routes: #/pipelines/<name>, #/runs/<id>, #/compare/<id>/<id>, #/lessons, #/settings
 type Route =
+  | { view: "today" }
   | { view: "pipelines"; name?: string }
   | { view: "runs"; id?: string }
+  | { view: "compare"; a: string; b: string }
   | { view: "settings" }
   | { view: "costs" }
   | { view: "insights" }
   | { view: "approvals" }
+  | { view: "lists"; id?: string; pipeline?: string }
   | { view: "problems"; issue?: number }
   | { view: "logs" }
   | { view: "lessons" }
+  | { view: "scheduled" }
   | { view: "app-reports" }
+  | { view: "help"; section?: string }
   | { view: "fix"; kind: string; id: string };
 
 function parse(hash: string): Route {
   const [, view, ...rest] = hash.replace(/^#/, "").split("?")[0].split("/");
   const arg = rest.length ? decodeURIComponent(rest.join("/")) : undefined;
   if (view === "runs") return { view: "runs", id: arg };
+  if (view === "compare" && rest.length === 2) return { view: "compare", a: decodeURIComponent(rest[0]), b: decodeURIComponent(rest[1]) };
   if (view === "settings") return { view: "settings" };
   if (view === "costs") return { view: "costs" };
   if (view === "insights") return { view: "insights" };
   if (view === "approvals") return { view: "approvals" };
   if (view === "problems") return { view: "problems", issue: arg && /^\d+$/.test(arg) ? Number(arg) : undefined };
   if (view === "logs") return { view: "logs" };
+  if (view === "lists") return { view: "lists", id: arg, pipeline: new URLSearchParams(hash.split("?")[1] ?? "").get("pipeline") ?? undefined };
+  if (view === "scheduled") return { view: "scheduled" };
   if (view === "lessons") return { view: "lessons" };
   if (view === "app-reports") return { view: "app-reports" };
+  if (view === "help") return { view: "help", section: arg };
   if (view === "fix") return { view: "fix", kind: rest[0] ?? "", id: decodeURIComponent(rest.slice(1).join("/")) };
-  return { view: "pipelines", name: arg };
+  if (view === "pipelines") return { view: "pipelines", name: arg };
+  return { view: "today" };
 }
 
 function useRoute(): Route {
@@ -77,15 +100,20 @@ function useRoute(): Route {
 
 const ROUTE_PANELS: Record<Route["view"], PanelName[]> = {
   fix: [],
+  today: [],
   costs: [],
   insights: [],
   approvals: [],
   problems: [],
   logs: [],
   lessons: [],
+  scheduled: [],
+  lists: [],
   "app-reports": [],
+  help: [],
   pipelines: ["pipelines", "inspector"],
-  runs: ["runs", "run-detail"],
+  runs: ["runs"],
+  compare: [],
   settings: [],
 };
 
@@ -140,6 +168,7 @@ function Studio() {
   const route = useRoute();
   const engine = useEngineHealth();
   const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
   const [pipelinesLoaded, setPipelinesLoaded] = useState(false);
   const [types, setTypes] = useState<NodeTypes | null>(null);
@@ -152,6 +181,7 @@ function Studio() {
     window.addEventListener(SETTINGS_CHANGED_EVENT, bump);
     return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, bump);
   }, []);
+  useEffect(() => installWindowKeys(), []);
   const [pipelinesVersion, setPipelinesVersion] = useState(0);
   useEffect(() => {
     api
@@ -174,11 +204,13 @@ function Studio() {
     return () => window.removeEventListener(REFRESH_EVENT, on);
   }, []);
   useEffect(() => {
-    if (route.view !== "pipelines") return;
+    if (route.view !== "pipelines" && route.view !== "today") return;
     api
       .pipelines()
       .then((r) => {
-        setPipelines(r.pipelines);
+        rememberTitles(r.pipelines);
+        const by = (p: PipelineSummary) => pipelineTitle(p.pipeline ?? p.name);
+        setPipelines([...r.pipelines].sort((a, b) => by(a).localeCompare(by(b))));
         setPipelinesLoaded(true);
       })
       .catch((e: Error) => setError(e.message));
@@ -208,8 +240,7 @@ function Studio() {
       Promise.all([api.approvals(), api.issues()])
         .then(([a, i]) => {
           if (!live) return;
-          const open = i.issues.filter((x) => x.status === "open" || x.status === "in_progress").length;
-          setCounts({ approvals: a.length, problems: open });
+          setCounts({ approvals: grouped(a).length, problems: i.counts.problems ?? 0 });
         })
         .catch(() => {});
     void tick();
@@ -222,6 +253,8 @@ function Studio() {
     };
   }, [route.view, refreshVersion]);
   useEffect(() => setBadge(counts.approvals), [counts.approvals]);
+  const page = route.view === "pipelines" && route.name ? pipelineTitle(pipelines.find((p) => p.name === route.name)?.pipeline ?? route.name) : pageName(route.view);
+  useEffect(() => setPageTitle(page), [page]);
 
   // the Mac app's menu actions: the command palette (Cmd/Ctrl+K) and g-sequences
   const commands = useMemo(
@@ -231,6 +264,7 @@ function Studio() {
         refresh,
         restartEngine: () => void restartEngine().catch((e: Error) => setError(e.message)),
         toggleChat: () => panels.set("assistant", !panels.collapsed("assistant")),
+        showShortcuts: () => setShortcuts(true),
         chatKey: isMac ? "⌘J" : "Ctrl+J",
       }),
     [],
@@ -283,6 +317,9 @@ function Studio() {
     return () => window.removeEventListener("keydown", on);
   }, [route.view]);
 
+  const home = (
+    <PipelinesHome pipelines={pipelines} loaded={pipelinesLoaded} onChanged={() => setPipelinesVersion((v) => v + 1)} />
+  );
   return (
     <div className="app">
       <header className="top">
@@ -291,7 +328,7 @@ function Studio() {
           {PRIMARY_NAV.map((i) => {
             const count = badgeCount(i, counts);
             return (
-              <a key={i.view} className={route.view === i.view ? "on" : ""} href={i.href}>
+              <a key={i.view} className={route.view === i.view || (route.view === "compare" && i.view === "runs") ? "on" : ""} href={i.href}>
                 {i.title}
                 {count > 0 && <span className="nav-badge">{count}</span>}
               </a>
@@ -309,6 +346,9 @@ function Studio() {
           <Icon name="search" />
           <kbd>{isMac ? "⌘K" : "Ctrl+K"}</kbd>
         </button>
+        <a className="button-link help-toggle" href={helpHref(route.view)} title="Help with this page" aria-label="Help with this page">
+          ?
+        </a>
         <button
           type="button"
           className={`chat-toggle ${chatOpen ? "on" : ""}`}
@@ -325,9 +365,18 @@ function Studio() {
       <RestoreBanner />
       {error && engine === "up" && <div className="banner banner-error">{error}</div>}
       {palette && <CommandPalette commands={commands} onClose={() => setPalette(false)} />}
-      <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
+      {shortcuts && <Shortcuts mod={isMac ? "⌘" : "Ctrl"} onClose={() => setShortcuts(false)} />}
       <main className="main">
-        {route.view === "settings" ? (
+        {!OWN_HEADING.has(route.view) && <h1 className="sr-only">{page}</h1>}
+        {route.view === "today" ? (
+          <section className="content">
+            <TodayPage pipelines={pipelines} loaded={pipelinesLoaded} problems={counts.problems} fallback={home} />
+          </section>
+        ) : route.view === "compare" ? (
+          <section className="content">
+            <ComparePage key={`${route.a}/${route.b}`} a={route.a} b={route.b} />
+          </section>
+        ) : route.view === "settings" ? (
           <section className="content">
             <Settings onChanged={() => setTypesVersion((v) => v + 1)} />
           </section>
@@ -343,6 +392,14 @@ function Studio() {
           <section className="content">
             <AppReports />
           </section>
+        ) : route.view === "lists" ? (
+          <section className="content">
+            <ListsPage id={route.id} pipeline={route.pipeline} />
+          </section>
+        ) : route.view === "scheduled" ? (
+          <section className="content">
+            <ScheduledPage />
+          </section>
         ) : route.view === "lessons" ? (
           <section className="content">
             <LessonsPage />
@@ -350,6 +407,10 @@ function Studio() {
         ) : route.view === "logs" ? (
           <section className="content">
             <Logs />
+          </section>
+        ) : route.view === "help" ? (
+          <section className="content">
+            <Help section={route.section} onShortcuts={() => setShortcuts(true)} />
           </section>
         ) : route.view === "insights" ? (
           <section className="content">
@@ -363,11 +424,7 @@ function Studio() {
           <p className="muted pad">Preparing the fix request…</p>
         ) : route.view === "pipelines" && !route.name ? (
           <section className="content">
-            <PipelinesHome
-              pipelines={pipelines}
-              loaded={pipelinesLoaded}
-              onChanged={() => setPipelinesVersion((v) => v + 1)}
-            />
+            {home}
           </section>
         ) : route.view === "pipelines" ? (
           <>
@@ -389,13 +446,12 @@ function Studio() {
                   onClick={() => go(`/pipelines/${p.name}`)}
                 >
                   <span className="grow">
-                    <span>{p.pipeline ?? p.name}</span>
-                    <span className="muted small">{p.path}</span>
+                    <span title={p.path}>{pipelineTitle(p.pipeline ?? p.name)}</span>
                   </span>
                   {p.issues > 0 ? (
                     <span className="badge badge-issue">{p.issues}</span>
                   ) : (
-                    <span className="small muted">{p.nodes} nodes</span>
+                    <span className="small muted">{p.nodes === 1 ? "1 step" : `${p.nodes} steps`}</span>
                   )}
                 </button>
               ))}
@@ -438,6 +494,9 @@ function Studio() {
           </aside>
         )}
       </main>
+      <StartRunHost onStarted={(id) => go(`/runs/${id}`)} />
+      {/* after everything else: it opens on top of Start a run */}
+      <SetupDialog onDone={() => setTypesVersion((v) => v + 1)} />
       <Toasts />
     </div>
   );

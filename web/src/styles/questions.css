@@ -1,0 +1,102 @@
+/* The questions a run asks (phase 92; components/QuestionsEditor.tsx, StartFromScratch.tsx) */
+.questions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-3);
+}
+.questions ol {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.questions > p {
+  margin: 0;
+}
+.question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  background: var(--surface-page);
+}
+.question-head,
+.question-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.question-kind {
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.question-head input {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.question-head .flip .icon {
+  transform: rotate(180deg);
+}
+.questions-split {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+.questions-preview {
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) dashed var(--border-strong);
+  border-radius: var(--radius-panel);
+}
+.questions-preview h3,
+.scratch h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+.scratch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.scratch .field {
+  margin: 0;
+}
+.scratch-then {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+}
+.scratch-then .field {
+  flex: 1 1 var(--size-search);
+}
+.scratch-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) dashed var(--border-strong);
+  border-radius: var(--radius-panel);
+}
+.scratch-card p {
+  flex: 1 1 var(--size-search);
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .questions-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.question-kind select {
+  width: auto;
+  max-width: 100%;
+}

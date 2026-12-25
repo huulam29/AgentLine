@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from agentline import tryagain
 from agentline.agents import choose, resolve
 from agentline.config import Config
 from agentline.context import StepContext
@@ -16,7 +17,14 @@ from agentline.errors import NeedsReview, PermanentError, RateLimited, Validatio
 from agentline.graph import DEFAULT_WHEN, EdgeDef, Graph, Handler, NodeDef
 from agentline.pipeline import schema as jsonschema
 from agentline.pipeline.spec import DefaultsSpec, NodeSpec, PipelineSpec
-from agentline.pipeline.template import MISSING, TemplateError, lookup, render, render_value
+from agentline.pipeline.template import (
+    MISSING,
+    TemplateError,
+    lookup,
+    render,
+    render_value,
+    whole_value,
+)
 from agentline.registry import (
     ActionCall,
     EffectPolicy,
@@ -137,6 +145,7 @@ async def fan_out(
     results: list[Any] = [None] * len(items)
     failed: list[tuple[int, str]] = []
     limited: list[float] = []  # reset times of tasks stopped by a usage limit
+    waits: list[float] = []  # what the failed tasks' causes need before another try
     sem = asyncio.Semaphore(max(1, n.max_parallel))
 
     def journal(tx: Any, idx: int, message: str, detail: dict[str, Any] | None = None) -> None:
@@ -193,6 +202,7 @@ async def fan_out(
                 failed.append((idx, rec.error))
                 if isinstance(e, RateLimited):
                     limited.append(e.resume_at)
+                waits.append(float(getattr(e, "retry_in", 0.0)))
                 return
             out = clean(out)  # successors see the redacted value anyway
             rec.status, rec.result, rec.finished_at = "done", out, time.time()
@@ -213,7 +223,9 @@ async def fan_out(
         )
     if failed:
         first = "; ".join(f"task {i}: {err[:200]}" for i, err in sorted(failed)[:3])
-        raise RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")
+        error = RuntimeError(f"{len(failed)} of {len(items)} tasks failed ({first})")
+        error.retry_in = max(waits)  # type: ignore[attr-defined]
+        raise error
     return results
 
 
@@ -311,9 +323,11 @@ def agent_handler(
     config: Config | None = None,
     defaults: DefaultsSpec | None = None,
     text_input: bool = False,
+    words_read: bool = True,
 ) -> Handler:
     """`text_input`: the start node of a text-input pipeline whose prompt doesn't read
-    `{{payload.text}}` gets the text as an `## Input` section."""
+    `{{payload.text}}` gets the text as an `## Input` section. `words_read`: some step of the
+    pipeline reads `payload.feedback` (agentline.tryagain.section)."""
     assert n.prompt is not None
     defaults = defaults or DefaultsSpec()
     try:
@@ -349,6 +363,9 @@ def agent_handler(
             from agentline.pipeline.start import TEXT_SECTION
 
             prompt += TEXT_SECTION.format(text=ctx.payload["text"])
+        prompt += tryagain.section(
+            n.id, n.prompt or "", ctx.payload, words_read=words_read, iteration=ctx.iteration
+        )
         params = {**base_params, **_render_value(n.params, context)}
         ctx.notes.update(choice_notes)
         if n.mcp:
@@ -359,6 +376,7 @@ def agent_handler(
         async with _workspace(ctx, n, registry) as ws:
             if n.skills:
                 prompt = _load_skills(ctx, n, runner_name, ws, prompt)
+            cut_at = 0
             for repair in (False, True):
                 await ctx.check_budget(0.0)
                 limits = Limits(
@@ -381,6 +399,10 @@ def agent_handler(
                             iteration=ctx.iteration,
                         )
                     )
+                except PermanentError as e:
+                    if cut_at and "max_" in str(e):  # the model itself can't write that much
+                        raise PermanentError(_CUT.format(cut_at)) from e
+                    raise
                 except RunnerError as e:  # a failed call can still have cost money
                     if e.transcript:
                         await ctx.attach(f"transcript.{label}", e.transcript)
@@ -411,6 +433,12 @@ def agent_handler(
                 if not errors:
                     return await finalize_output(ws, res.output)
                 ctx.notes[f"schema_errors.{label}"] = errors[:20]
+                if cut_at := res.meta.get("cut_at") or 0:
+                    if repair:
+                        raise PermanentError(_CUT.format(cut_at))
+                    # half an answer can't be repaired: ask again, with room for all of it
+                    params = {**params, "max_tokens": 2 * cut_at}
+                    continue
                 if repair:
                     raise RuntimeError(
                         f"output still fails its schema after a repair attempt: {errors[:5]}"
@@ -440,6 +468,9 @@ def action_handler(
     async def one(ctx: StepContext, inputs: dict[str, Any], context: dict[str, Any]) -> Any:
         action = registry.get_action(n.uses or "")
         params = _render_value(n.params, context)
+        for name in getattr(action, "value_params", ()):
+            if (value := whole_value(n.params.get(name), context)) is not MISSING:
+                params[name] = value
         key = _render(n.effect.key, context) if n.effect.key else None
         call = ActionCall(
             params=params,
@@ -452,6 +483,8 @@ def action_handler(
 
     return handler
 
+
+_CUT = "the AI's answer was cut off at its length limit ({} tokens, max_tokens)"
 
 LLM_ROUTER_PROMPT = """
 
@@ -597,12 +630,13 @@ def compile_pipeline(spec: PipelineSpec, registry: Registry, config: Config | No
     pipe = {"name": spec.name, "dir": str(Path(spec.base_dir).resolve())}
     from agentline.pipeline.start import input_kind, start_node
 
+    words_read = any("payload.feedback" in (n.prompt or "") for n in spec.nodes.values())
     text_start = start_node(spec) if input_kind(spec) == "text" else None
     for n in spec.nodes.values():
         if n.type == "agent":
             reads_text = "payload.text" in (n.prompt or "")
             text_input = n.id == text_start and not reads_text
-            handler = agent_handler(n, registry, config, spec.defaults, text_input)
+            handler = agent_handler(n, registry, config, spec.defaults, text_input, words_read)
             kind, timeout = "step", None  # the runner enforces the timeout
         elif n.type == "chat":
             handler, kind, timeout = chat_handler(n, spec, registry, config), "step", None

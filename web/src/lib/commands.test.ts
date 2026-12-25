@@ -7,6 +7,7 @@ const commands = buildCommands({
   refresh: () => calls.push("refresh"),
   restartEngine: () => calls.push("restart"),
   toggleChat: () => calls.push("chat"),
+  showShortcuts: () => calls.push("shortcuts"),
   chatKey: "Ctrl+J",
 });
 const titles = (q: string) => filterCommands(commands, q).map((c) => c.title);

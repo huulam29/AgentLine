@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> None:
         @server.on_event("startup")
         async def start_worker() -> None:
             from agentline import review, runchat
+            from agentline.runtitles import RunIndex
             from agentline.triage import auto_enabled, run_triage_loop
 
             runner = server.state.jobs  # the background AI runner (agentline.jobs)
@@ -72,6 +73,7 @@ def main(argv: list[str] | None = None) -> None:
             tasks.append(loop.create_task(app.worker().run()))
             tasks.append(loop.create_task(live.watch(stop)))
             tasks.append(loop.create_task(runner.run(stop)))
+            tasks.append(loop.create_task(RunIndex(app).run(stop)))
             if auto_enabled():
                 tasks.append(
                     loop.create_task(

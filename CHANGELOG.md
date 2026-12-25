@@ -8,9 +8,151 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **The same problem shows once** in Problems, with how often it happened and a link to each run. Setting it to
+  Fixed closes all of them.
+- **Setup help for Ollama**: where to get it, how to get a model, and what is missing when it doesn't work. Slow
+  models on your own computer get ten minutes to answer instead of one.
+- **A text too long for a model on your computer is noticed.** Ollama can drop part of a long text without
+  saying so; the step now stops and says how to fix it.
+- **A schedule that keeps failing says so** on its card and under Scheduled ("The last 12 runs failed").
+- **Signing in to Claude is easier**: copy the command with one click, and the app notices when you come back signed in.
+- **Search your pipelines** by name or description, once you have more than nine.
+- **Help with your first API key.** The setup window says where to make a key and what it costs, notices a
+  key from another provider, and goes straight on once it works, without choosing among hundreds of models.
+- **`agentline serve --open`** opens the page in your browser, already signed in.
+- **AI provider errors in plain words**: no credit left, a refused key, too many requests, a text too long for the
+  model. The run shows what to do, with a link to the right page.
+- **Space used.** Settings > General shows how much room your runs, files and backups take.
+- **Delete a run for good.** From a run's menu, or several at once: what you gave it, its results and
+  everything written about it are removed. Its cost still counts.
+- **Edit before approving.** Correct a word or a number in what the AI wrote, then choose "Approve with my
+  edits". The next steps use your version, and the AI's version is kept.
+- **Ask for changes.** On a finished result, or instead of approving, say what should be different
+  ("shorter, and mention Friday"). The AI changes its last result in a new run. It works with the
+  pipelines you already have.
+- **Recently deleted.** A deleted pipeline goes to a list at the end of **Pipelines**, where you can restore
+  it with its steps and instructions, or delete it for good.
+- **Start on new files.** Choose a folder for a pipeline (**More > Scheduled > Watch a folder**), and each
+  file you put in it starts a run with the file's text. Files already there are left alone, files that
+  can't be read are listed with the reason, and it stops by itself after five failed runs in a row.
+- **PDF files:** add a PDF in Start a run and its text appears in the box, like a Word file. **Read a web
+  page** opens links to PDFs too. Scanned pages have no text to read, and the app says so.
+- **Run a whole list:** one pipeline for every row of a spreadsheet or pasted text, up to 200 rows, a
+  few at a time. Bad rows are named before anything starts, answers that wait lead from one to the
+  next, and the results come back as a spreadsheet. A list pauses itself when many runs in a row fail
+  or the budget is used up. Also in the Chat and as `agentline lists`.
+- **Start from scratch:** say in your own words what the AI should do, what you'll give it and what
+  happens with the result, and get a pipeline that is ready to run.
+- **Edit questions:** change what a run asks for in a list, with the form beside it. The AI's
+  instructions learn about new answers.
+- **Rename** pipelines and steps in any language, **copy** a pipeline or a step, and **undo and redo**
+  in the editor.
+- **The result comes first.** A run's page now opens on what you need: the result of a finished run,
+  what to approve, what went wrong, or which step is working and for how long. The steps are a plain
+  list below, with the graph one click away. It reads the same on a phone.
+- **Compare two runs** side by side: one sentence on what differs, the changed words underlined, time,
+  cost, model and rating, and what changed in the pipeline between them.
+- **Print or save as PDF** for a result.
+- **Today, a first page that says what needs you**: approvals, stopped runs and problems on top, then
+  what is in progress, what finished lately, what is planned next, and your pipelines to run.
+- **Edit a pipeline as a list of steps.** The editor opens simple pipelines on a new **Steps** tab:
+  a numbered list in plain words, where you add a step between two others, move or remove one.
+  A new AI step already reads what the step before it made. The graph is one click away.
+- **Write a step's instructions in the app.** The editor shows the text itself, also when it's kept
+  in a file next to the pipeline. **Put in a value** lists what earlier steps made, so you pick
+  "Summarize: Key points" instead of typing `{{summary.key_points}}`.
+- **Try one step.** **Try this step** runs a single AI step on the values of an earlier run (or
+  your own) and shows the answer beside its instructions, before you save anything.
+- **Everyday steps: Read a web page, Save a file, Send an email.** Add them from **Add a step**.
+  Pages and news feeds become text for the next step; results are saved as documents or as a
+  table that opens in Excel; email goes out from your own account (Gmail, iCloud, Yahoo and
+  others need only your address and an app password).
+- **Actions as forms.** An action step asks for "To", "Subject" and "Message" instead of names and
+  values.
+- **Output fields as a list**: a name, a kind and what goes there. JSON is still one click away.
+- **History includes a step's instructions**, and restoring a version brings them back too.
+- **Run from the editor.** A **Run** button starts the pipeline you're looking at.
+- **Help inside the app.** The `?` in the top bar opens the guide at the part about the page you're
+  on. You can search it, and it works offline. Press `?` anywhere to see the keyboard shortcuts.
+- **Runs have names you recognize.** A run is called what it is about ("Q4 travel budget")
+  instead of a number and a code: the title of its result, or the first line of what you
+  gave it. You see the same name in Runs, Approvals and Pipelines, and you can rename any run.
+- **Search and filter runs.** Search by name, input or result text (press `/`), filter by status
+  or pipeline, and page back through all your runs, not only the latest 500. Runs are grouped by day.
+- **Tidy up runs.** Pin the ones you need to the top and archive the ones you're done with, one
+  or several at a time. Archiving deletes nothing: choose **Archived** to see them or bring
+  them back. The Chat can do all of this too, and so can `agentline runs list --search`,
+  `runs rename`, `runs archive` and `runs unarchive`.
+- **Run a pipeline on a schedule.** Open "Run on a schedule" on a pipeline's card, in the editor or
+  from the command palette, and pick every day, weekdays, certain days, monthly or every few
+  hours. You see the schedule as a sentence with the next three dates, and you fill in what each
+  run works on, just like Start a run. Agentline must be open for the runs to start.
+- **Scheduled page** (under More): what runs next, how the last scheduled run went, and which
+  pipelines still need setup. Pipeline cards show the next time too.
+- **Pause and resume a schedule.** Times that pass while it is paused don't run later.
+- The Chat can set, change, pause, resume and turn off a schedule.
+- **Everyday templates.** Six new pipelines that need only an AI provider: meeting notes, reply
+  drafter, weekly update, content review, compare options and feedback themes. Each stops for
+  your approval, and a rejected run can try again with your feedback.
+- **News digest template.** Name a few web pages or news feeds and what you care about, and get a
+  short digest with links, saved as a file. Put it on a schedule to have one every morning.
+- **Results show what was saved or sent.** A pipeline that ends by saving a file or sending an email
+  shows the text itself, with "Saved as ..." and a link to its folder.
+- The Chat can try one step of a pipeline and show the answer.
+- **An easier template gallery.** Templates are grouped into Everyday and For software teams,
+  with a search box and what you give and get on each card. **Try it with an example** opens
+  Start a run with a sample filled in. The Chat can create a pipeline from a template too.
+- **Files in Start a run.** Drop or choose Word, Excel, text, CSV, JSON, web page and email files
+  on a large text box; their text appears in the box to check and edit. Files aren't stored.
+- **Start forms in plain words.** A pipeline can describe its start form (`start.fields`): labels,
+  help, choices, required answers and an example.
+- **Tables in results.** Lists such as tasks with an owner and a date show as a table, and so do
+  Markdown tables. **Save** offers a Word document, plain text, Markdown, and each table for Excel
+  or Google Sheets; longer texts have their own **Copy**.
 - **Install with Homebrew.** `brew install --cask huulam29/agentline/agentline` installs the Mac
   app, and `brew upgrade --cask agentline` updates it. It's the same unsigned app, so macOS still
   asks you once to allow it.
+
+### Fixed
+
+- A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.
+- When an AI provider says "too many requests", has trouble or can't be reached, the tries of a step are spaced over
+  20 to 60 seconds or as long as the provider asks. They were used up within 3 seconds. Meanwhile the run says why and shows a neutral "Retrying", not a red cross. A list starts no new rows in that time.
+- When the computer went to sleep during a step, the step could run, and be paid for, a second time on waking.
+- `agentline serve` on a port that another program uses says so and names a free one; when Agentline is already
+  running it says where.
+- An AI answer that was cut off at its length limit is asked for again with twice the room, instead of failing with a
+  message about a schema. A plain text that was cut is marked as incomplete.
+- A pipeline open in two tabs: the YAML tab no longer overwrites a newer version without asking, and you can choose
+  to keep your own changes.
+- Setup said you were connected when Claude Code was installed but signed out, and the first run failed.
+- **Agentline stays quick with hundreds of failed runs.** The Problems list could take minutes and slow every page.
+- Escape no longer throws away what you typed in a window without asking, and works in every window. The Tab key
+  stays inside the open window.
+- The first message to the Chat no longer holds up every other page while it loads.
+- With no AI connected, the Chat says so and offers to connect one, instead of naming Claude Code and failing.
+- In long windows the Save and Cancel buttons stay in sight.
+- **Connecting an AI provider from Start a run** works: the key you pasted was thrown away and the window closed.
+- Background AI work that was just starting when Agentline is quit goes on at the next start.
+- A key copied with a space around it is no longer refused.
+- Reloading the page in Settings opens the same tab again, and on a phone the open tab is in view.
+- **Try again with this feedback** gives the AI the result it was about, not only your words.
+- **Today** and **Pipelines** refresh about nine times faster when you have many pipelines.
+- Problems and messages in Telegram, Slack and Discord use the names you gave pipelines and steps.
+- **Read a web page** gives up in time on a site that answers very slowly.
+- A long answer with many spaces, empty lines or unclosed marks no longer freezes the page.
+- An Excel file made to fill memory is now cut short, and a list that is too large says which rows were
+  read.
+- **Read web pages** no longer opens a few unusual addresses that point back to your own network.
+- Buttons and links are larger on phones, every page has a heading for screen readers, and the browser
+  tab says which page is open.
+- Insights, Lessons and Costs show pipelines and steps by the names you gave them.
+- A run that starts from a letter or message is no longer named after its greeting ("Hi Anna,").
+- The Pipelines page asks the engine once instead of once per pipeline.
+- Changing the time of a schedule no longer starts a run for a time earlier that day after a
+  restart, and a new schedule whose first time was missed now runs once Agentline opens again.
+- **Nested lists.** A list inside a numbered list no longer continues the outer numbers.
+- **Start a run on a phone.** Run on a pipeline card opened nothing on a narrow screen.
 
 ## [1.0.0] - 2026-12-17
 

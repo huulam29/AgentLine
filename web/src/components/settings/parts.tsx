@@ -2,6 +2,8 @@
 // dialog: the remove-a-source confirm, the Claude login panel, the model checklist, keys.
 import { useEffect, useState } from "react";
 import { api } from "../../api";
+import { copyText } from "../../lib/clipboard";
+import { toast } from "../../lib/live";
 import { filterTested, selectShown, submitSecret, toggled } from "../../lib/ai";
 import type { ClaudeLogin, KeyStatus, Settings as SettingsData, TestedModel } from "../../types";
 import { Status } from "../Icon";
@@ -119,6 +121,13 @@ export function ClaudeLoginPanel({
       .catch((e) => setErr(errText(e)));
   };
   useEffect(refresh, [provider]);
+  // back from Terminal: signed in by now?
+  const waiting = !!login?.cli && !login.logged_in;
+  useEffect(() => {
+    if (!waiting) return;
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [waiting, provider]);
   useEffect(() => {
     if (login && ready !== undefined && login.logged_in !== ready) onChanged();
   }, [login]); // only when a new status arrives
@@ -149,7 +158,7 @@ export function ClaudeLoginPanel({
         {login?.cli && !login.logged_in && (
           <p className="help">
             Not signed in{login.error ? `: ${login.error}` : "."} To sign in, run <code>claude auth login</code> in
-            Terminal, then refresh.
+            Terminal, finish in the browser, and come back here.
           </p>
         )}
         {err && <p className="issue">{err}</p>}
@@ -170,6 +179,11 @@ export function ClaudeLoginPanel({
             {login?.logged_in && (
               <button type="button" onClick={() => setAsking(true)}>
                 Sign out…
+              </button>
+            )}
+            {waiting && (
+              <button type="button" onClick={async () => toast((await copyText("claude auth login")) ? "Copied. Paste it in Terminal." : "Couldn't copy: type it as shown.")}>
+                Copy the command
               </button>
             )}
             <button type="button" onClick={refresh}>
@@ -354,7 +368,7 @@ export function KeysSection({
           setOther("");
         }}
       >
-        <input type="text" placeholder="a key name, e.g. JIRA_API_TOKEN" value={other} onChange={(e) => setOther(e.target.value)} />
+        <input type="text" aria-label="Name of the key" placeholder="a key name, e.g. JIRA_API_TOKEN" value={other} onChange={(e) => setOther(e.target.value)} />
         <button type="submit" disabled={!other.trim()}>
           Add
         </button>
