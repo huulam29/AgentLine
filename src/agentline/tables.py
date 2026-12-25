@@ -44,7 +44,7 @@ class Table:
 
 # -- reading ----------------------------------------------------------------------------------
 def read_rows(name: str, data: bytes) -> Table:
-    """The rows of a .csv, .tsv, .xlsx or text file; FileProblem says what to do instead."""
+    """The rows of a .csv, .tsv, .xlsx, .ods or text file; FileProblem says what to do instead."""
     if len(data) > textfiles.MAX_BYTES:
         raise FileProblem(
             f"This file is too big: the limit is {textfiles.MAX_BYTES // 1024 // 1024} MB."
@@ -53,6 +53,14 @@ def read_rows(name: str, data: bytes) -> Table:
     if kind == "xlsx":
         rows, notes = textfiles.sheet_rows(data, READ_ROWS + 1, MAX_CHARS)
         return _finish(rows, "table", notes)
+    if kind == "ods":
+        from agentline.officetext import ods_sheets
+
+        sheets, _ = ods_sheets(data, READ_ROWS + 1, MAX_CHARS, "\n")
+        if not sheets:
+            raise FileProblem("No rows were found.")
+        only = [f"Only the sheet {sheets[0].name} was read."] if len(sheets) > 1 else []
+        return _finish(sheets[0].rows, "table", only)
     if kind in ("csv", "tsv"):
         if not data.strip():
             raise FileProblem("This file is empty.")

@@ -240,7 +240,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
           ref={picker}
           type="file"
           hidden
-          accept=".xlsx,.csv,.tsv,.txt"
+          accept=".xlsx,.ods,.csv,.tsv,.txt"
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = ""; // the same file can be chosen again

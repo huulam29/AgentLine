@@ -396,6 +396,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 134 (spec 039): tables are saved as .xlsx (`xlsxwrite.py`, `/api/files/xlsx`, `file.save` name `.xlsx`); same tables, same bytes.
 - Phase 135 (spec 040): `email.send` attaches a step's result (`attach`, `file_name`); values only, never a path.
 - Phase 136 (spec 041): a backup every day (`autobackup.py`, `<home>/state/autobackup.json`, `/api/app/autobackup`), off until chosen.
+- Phase 137: .pptx, .odt, .odp, .ods and .rtf files (`officetext.py`, called by `textfiles.read_file`; .ods also in `tables.read_rows`).
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

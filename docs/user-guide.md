@@ -146,11 +146,12 @@ files on the box. Their text appears in the box, so you can check it and remove 
 shouldn't see. Below the box you see each file's name and how many words were read. Several
 files go in one after the other, each under its name.
 
-- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), PDF, text, Markdown, CSV, JSON, web pages
+- It reads Word (`.docx`), Excel (`.xlsx`, up to 5 sheets), PowerPoint (`.pptx`, with the speaker
+  notes), OpenDocument (`.odt`, `.ods`, `.odp`), RTF, PDF, text, Markdown, CSV, JSON, web pages
   (`.html`) and saved emails (`.eml`), up to 10 MB each.
 - **A photo or screenshot** works too, and you can paste one. Your AI provider reads it and its text goes into the box:
   check names and numbers. If no AI that sees pictures is found, choose one in **Settings > Chat apps**, under **Images**.
-- It can't read older Office files (`.doc`, `.xls`). A scanned PDF is made of pictures
+- It can't read older Office files (`.doc`, `.xls`, `.ppt`). A scanned PDF is made of pictures
   too: if you can't select its text, type or paste what you need. Check tables from a PDF, since
   their columns can run together.
 - The file is read on your own computer (or your server) and isn't stored. The text in the box

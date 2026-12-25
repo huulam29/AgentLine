@@ -29,7 +29,19 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-Phase notes: `docs/phase-81.md` to `docs/phase-124.md` (there is no 91); specs 013-030.
+## The overnight session (pull request 15, phases 125-137)
+
+1. A finished result: **Run again**, **Use in another pipeline**, **Ask for changes** (earlier steps keep their results),
+   then **Version 1, 2, 3** and Compare.
+2. Edit a draft at an approval, approve it, then **Teach this step**.
+3. **Settings > General**: About you and your work; Backup > **Back up every day** (off until you choose a folder).
+4. Start a run: drop a photo, a PowerPoint, an OpenDocument or an RTF file on a box; the usual time and cost.
+5. **Runs > Select > Save as table**; Save > Excel file, New email; the step Send an email with an attachment.
+
+Not tried for real: reading pictures and suggesting a rule with a real AI model, a real mail app or account, Excel itself, a
+cloud folder for backups. To read first: `autobackup.py` (it deletes old backups), `officetext.py`, `writes.py`.
+
+Phase notes: `docs/phase-125.md` to `docs/phase-137.md`; before that `docs/phase-81.md` to `docs/phase-124.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
