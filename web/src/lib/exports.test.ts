@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docxBlocks, plainText, saveChoices } from "./exports";
+import { docxBlocks, newEmail, plainText, saveChoices } from "./exports";
 
 const MD = "## Tasks\n\nAsk **Ana**\nabout `x`\n\n1. one\n2. two\n   - deep\n3. three\n\n| a | b |\n|---|---|\n| 1 | *2* |\n\n> said";
 
@@ -24,4 +24,14 @@ it("saveChoices offers a spreadsheet for each table", () => {
   expect(c.map((x) => x.filename)).toEqual(["Réunion-3.docx", "Réunion-3.txt", "Réunion-3.md", "Réunion-3-tasks.csv", "Réunion-3-tasks-2.csv"]);
   expect(c[3].label).toBe("Tasks for Excel or Sheets");
   expect(saveChoices("///", "x", ["y"]).map((x) => x.filename)).toEqual(["result.docx", "result.txt", "result.md"]);
+});
+
+it("newEmail fills in a short text, and has a long one pasted", () => {
+  const short = newEmail("Notes\n& more", "**Zoë**\n\nx");
+  expect(short.copy).toBeNull();
+  const q = new URLSearchParams(short.href.slice("mailto:?".length));
+  expect([q.get("subject"), q.get("body")]).toEqual(["Notes & more", "Zoë\r\n\r\nx"]);
+  const long = newEmail("Notes", "é".repeat(500));
+  expect(long.copy).toBe("é".repeat(500));
+  expect(long.href).toContain("Paste%20the%20text");
 });

@@ -568,6 +568,11 @@ def _cell(v: Any) -> str:
     return json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
 
 
+def column_words(name: str) -> str:
+    text = name.replace("_", " ").replace("-", " ").strip()
+    return text[:1].upper() + text[1:]
+
+
 def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
     """(title, CSV): the rows as given, what became of each, and every field of its result."""
     results: dict[int, dict[str, Any]] = {}
@@ -580,13 +585,9 @@ def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
                 continue
             for x in runtitles.result_steps(app, run, tx.list_executions(run.id))[:1]:
                 with contextlib.suppress(Exception):  # e.g. an artifact file someone deleted
-                    v = app.redactor.redact_value(runtitles._result(app, tx, x.result_ref or ""))
+                    v = runtitles.shown_result(app, tx, run, x)
                     results[r.idx] = v if isinstance(v, dict) else {"result": v}
                     fields |= dict.fromkeys(results[r.idx])
-
-    def words(name: str) -> str:
-        text = name.replace("_", " ").replace("-", " ").strip()
-        return text[:1].upper() + text[1:]
 
     def status(r: BatchRow) -> str:
         if r.state == "queued":
@@ -595,7 +596,7 @@ def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
             return f"Left out: {r.note}" if r.note else "Left out"
         return STATUS_WORDS.get(r.run_status or "", r.run_status or "")
 
-    head = [*b.columns, "Status", *(words(f) for f in fields)]
+    head = [*b.columns, "Status", *map(column_words, fields)]
     body = [
         [*r.cells, *[""] * (len(b.columns) - len(r.cells)), status(r),
          *(_cell(results.get(r.idx, {}).get(f)) for f in fields)]

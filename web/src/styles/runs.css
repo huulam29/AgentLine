@@ -39,6 +39,7 @@
 .run-filters,
 .run-picking {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -52,7 +53,7 @@
   flex: none;
 }
 .run-picking > :first-child {
-  flex: 1;
+  flex: 1 0 100%;
 }
 .run-day {
   display: flex;

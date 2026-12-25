@@ -236,6 +236,7 @@ of things, such as tasks with an owner and a date, show as a table.
 - **Save** offers a Word document, plain text, Markdown, and each table as a file for Excel or
   Google Sheets.
 
+- **Save > New email** opens your own mail app with the text filled in. Nothing is sent until you send it.
 - **Print or save as PDF** prints the result alone, on white. (In the Mac app, save a Word document
   instead.)
 
@@ -269,6 +270,9 @@ Nothing starts until you choose **Start**.
 To see whether a second try is any better, choose **Compare with the earlier try** on its page. For
 any two runs, open the **...** menu of a run and choose **Compare with...**, or choose **Select** in
 the Runs list, tick two runs and choose **Compare**.
+
+To put several results into one spreadsheet, choose **Select** in the Runs list, tick the runs, then **Save as
+table**. When every result has the same kind of table (receipts, for example), their rows are joined into one list.
 
 One sentence says what differs. Below it are both results and both inputs side by side, with the
 words only one of them has underlined, then time, cost, AI model and rating. If the pipeline was

@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { saveBlob } from "../lib/download";
-import { docxBlocks, saveChoices, type SaveChoice } from "../lib/exports";
+import { docxBlocks, newEmail, saveChoices, type SaveChoice } from "../lib/exports";
 import { toast } from "../lib/live";
+import { copyText } from "../lib/clipboard";
 import { Icon } from "./Icon";
 
 export function SaveMenu({ name, text, values }: { name: string; text: string; values: unknown[] }) {
@@ -38,6 +39,13 @@ export function SaveMenu({ name, text, values }: { name: string; text: string; v
       setBusy(false);
     }
   };
+  const email = async () => {
+    close();
+    const m = newEmail(name, text);
+    if (m.copy !== null && !(await copyText(m.copy))) return toast("The text is too long for a new email, and copying it didn't work. Save it as a Word document instead.", "error");
+    if (m.copy !== null) toast("The text is copied: paste it into the email.");
+    window.location.href = m.href;
+  };
   return (
     <div
       className="save-menu"
@@ -66,6 +74,10 @@ export function SaveMenu({ name, text, values }: { name: string; text: string; v
               <span className="small muted">.{c.filename.split(".").pop()}</span>
             </button>
           ))}
+          <button type="button" role="menuitem" tabIndex={-1} onClick={() => void email()} title="Opens your own mail app. Nothing is sent until you send it.">
+            <span>New email</span>
+            <span className="small muted">in your mail app</span>
+          </button>
         </div>
       )}
     </div>

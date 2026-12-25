@@ -91,7 +91,7 @@ export type SaveChoice =
   | { kind: "docx"; label: string; filename: string }
   | { kind: "text"; label: string; filename: string; type: string; text: string };
 
-const safeName = (s: string, or: string) =>
+export const safeName = (s: string, or: string) =>
   s
     .replace(/[^\p{L}\p{N}_.-]+/gu, "-")
     .replace(/^[-.]+|[-.]+$/g, "")
@@ -119,4 +119,14 @@ export function saveChoices(name: string, md: string, values: unknown[]): SaveCh
       };
     }),
   ];
+}
+
+const MAX_MAILTO = 1900; // Windows cuts longer ones
+
+/** A new email in the person's own mail app. `copy`: the text is too long for that, so the email says to paste it. */
+export function newEmail(subject: string, md: string): { href: string; copy: string | null } {
+  const text = plainText(md);
+  const link = (body: string) => `mailto:?subject=${encodeURIComponent(subject.replace(/\s+/g, " ").trim())}&body=${encodeURIComponent(body.replace(/\r?\n/g, "\r\n"))}`;
+  const href = link(text);
+  return href.length <= MAX_MAILTO ? { href, copy: null } : { href: link("(Paste the text here: it is on your clipboard.)"), copy: text };
 }

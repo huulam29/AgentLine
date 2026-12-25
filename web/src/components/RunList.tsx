@@ -5,6 +5,8 @@ import { api } from "../api";
 import { pipelineTitle } from "../lib/approvals";
 import { dialogOpen, isTypingTarget } from "../lib/commands";
 import { openCompare } from "../lib/compare";
+import { saveBlob } from "../lib/download";
+import { safeName } from "../lib/exports";
 import { shownLists } from "../lib/lists";
 import { onRunsChanged, runsChanged, toast } from "../lib/live";
 import {
@@ -190,6 +192,19 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
       setBusy(false);
     }
   };
+  const saveTable = async (ids: string[]) => {
+    setBusy(true);
+    try {
+      const r = await api.runsTable(ids);
+      await saveBlob(new Blob([r.csv], { type: "text/csv;charset=utf-8" }), `${safeName(r.name, "results")}.csv`);
+      if (r.left_out) toast(r.left_out === 1 ? "One run has no finished result, so it isn't in the file." : `${r.left_out} runs have no finished result, so they aren't in the file.`);
+      stopPicking();
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
   const pickedTitle = picked.size === 1 ? [...list.pinned, ...list.runs].filter((r) => picked.has(r.id)).map(runTitle)[0] ?? "this run" : "";
   const pin = async (r: RunRow) => {
     try {
@@ -293,7 +308,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
           {picking && (
             <div className="run-picking" role="group" aria-label="Selected runs">
               <span className="small" aria-live="polite">
-                {picked.size ? `${picked.size} selected` : "Tick two runs to compare, or any to archive or delete"}
+                {picked.size ? `${picked.size} selected` : "Tick the runs"}
               </span>
               <button
                 type="button"
@@ -306,6 +321,9 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
                 }}
               >
                 Compare
+              </button>
+              <button type="button" disabled={!picked.size || busy} title="One spreadsheet file with the results of these runs" onClick={() => void saveTable([...picked])}>
+                Save as table
               </button>
               <button
                 type="button"

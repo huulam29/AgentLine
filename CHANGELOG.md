@@ -9,6 +9,10 @@ All notable changes to agentline are listed here. The format follows
 ### Added
 
 - **Three new templates**: Explain a letter, Translate a text, and Receipts to a table. All three take photos.
+- **Several runs in one spreadsheet.** In Runs, choose **Select**, tick the runs, then **Save as table**. Receipts of ten
+  runs become one list.
+- **New email** in a result's **Save** menu opens your own mail app with the text filled in.
+- Spreadsheet columns are in the order the step gives them, not in alphabetical order.
 - **Teach a step from your correction.** After you edit a draft and approve it, **Teach this step** suggests one rule
   from your edit. Read it, change it, and add it to the step's instructions, so the next run gets it right.
 - **At an approval, the whole text is there to read**, without "Show all". Dates and amounts in tables stay on one line.

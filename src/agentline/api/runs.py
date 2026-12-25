@@ -11,6 +11,7 @@ Routes (under `/api`):
 - `PATCH /runs/{id}`          `{title?, pinned?, archived?}`: rename ("" = automatic title), pin,
                               archive; 409 for archiving a run that hasn't ended
 - `POST /runs/archive`        `{runs: [ids], archived}` -> `{changed, skipped: [{id, reason}]}`
+- `POST /runs/table`          `{runs: [ids]}` -> `{name, csv, left_out}` (agentline.runtable)
 - `POST /runs/delete`         `{runs: [ids]}` -> `{deleted, skipped: [{id, reason}]}`: for good
                               (agentline.runforget)
 - `GET /runs/{id}`            run (+ its list row's fields) + executions + lineage + effects +
@@ -50,7 +51,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from agentline import __version__, gateedits, restart, runforget, runtitles, tryagain
+from agentline import __version__, gateedits, restart, runforget, runtable, runtitles, tryagain
 from agentline.api.editor import PipelineFiles
 from agentline.api.identity import actor_of
 from agentline.app import App
@@ -235,7 +236,7 @@ class RetryBody(BaseModel):
     node: str | None = None
 
 
-class DeleteRunsBody(BaseModel):
+class RunsBody(BaseModel):
     runs: list[str]
 
 
@@ -388,8 +389,16 @@ def create_runs_router(
         except ValidationError as e:
             raise HTTPException(422, str(e)) from None
 
+    @router.post("/runs/table")
+    def runs_table(body: RunsBody) -> dict[str, Any]:
+        """One spreadsheet of these runs' results (agentline.runtable)."""
+        try:
+            return runtable.spreadsheet(app, body.runs)
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+
     @router.post("/runs/delete")
-    def delete_runs(body: DeleteRunsBody, request: Request) -> dict[str, Any]:
+    def delete_runs(body: RunsBody, request: Request) -> dict[str, Any]:
         try:
             return runforget.forget(app, body.runs, actor=actor_of(request))
         except ValidationError as e:

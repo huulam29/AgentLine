@@ -241,6 +241,29 @@ def _result(app: Any, tx: LedgerTx, digest: str) -> Any:
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
 
 
+def shown_result(app: Any, tx: LedgerTx, run: Run, x: Execution) -> Any:
+    """What a step wrote, redacted, its fields in the order the step's schema has them (the
+    store keeps them in alphabetical order)."""
+    value = app.redactor.redact_value(_result(app, tx, x.result_ref or ""))
+    schema = None
+    with contextlib.suppress(Exception):  # the pipeline was removed
+        schema = app.graph(run.flow, run).meta["spec"].nodes[x.node_id].output_schema
+    return _in_order(value, schema)
+
+
+def _in_order(value: Any, schema: Any) -> Any:
+    if not isinstance(schema, dict):
+        return value
+    if isinstance(value, list):
+        return [_in_order(v, schema.get("items")) for v in value]
+    if not isinstance(value, dict):
+        return value
+    props = schema.get("properties")
+    props = props if isinstance(props, dict) else {}
+    keys = [*(k for k in props if k in value), *(k for k in value if k not in props)]
+    return {k: _in_order(value[k], props.get(k)) for k in keys}
+
+
 def _asked_order(app: Any, flow: str, payload: Any) -> Any:
     """The input with the answers that the form requires first: they say what the run is about
     (the ledger keeps the names in alphabetical order)."""

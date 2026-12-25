@@ -462,6 +462,8 @@ export const api = {
     call<{ run: RunRow }>("PATCH", `/runs/${encodeURIComponent(id)}`, body),
   /** for good (spec 029) */
   deleteRuns: (runs: string[]) => call<{ deleted: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/delete", { runs }),
+  /** One spreadsheet of several runs' results (agentline.runtable). */
+  runsTable: (runs: string[]) => call<{ name: string; csv: string; left_out: number }>("POST", "/runs/table", { runs }),
   archiveRuns: (runs: string[], archived: boolean) =>
     call<{ changed: string[]; skipped: { id: string; reason: string }[] }>("POST", "/runs/archive", { runs, archived }),
   run: (id: string) => call<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`),
