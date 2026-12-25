@@ -137,6 +137,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- On a phone, the **Chat** fills the page (it was too small to see), and **Settings > General** and **Insights** fit its
+  width.
 - **Problems** opens the first problem at once, with **Find the cause** next to it. The word "triage" is gone from the
   app.
 - The Lessons page no longer says that runs are reviewed by themselves when that is turned off.

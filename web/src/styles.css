@@ -2296,6 +2296,22 @@ button.chat-history-section {
     border-right: none;
     border-bottom: 1px solid var(--border-hairline);
   }
+  /* the Chat needs the whole page: it covers what is below the top bar, and Chat closes it */
+  .side-assistant {
+    position: fixed;
+    inset: var(--size-topbar) 0 0;
+    z-index: 10;
+    border-bottom: none;
+  }
+  /* a long row of tabs scrolls by itself instead of making the page wider */
+  .tabs {
+    margin-left: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .tabs button {
+    flex: none;
+  }
   .list {
     max-height: 30vh;
   }
@@ -2345,6 +2361,14 @@ button.chat-history-section {
   .page-body,
   .costs-body {
     padding: var(--space-3);
+  }
+  .insights-table {
+    display: block;
+    overflow-x: auto;
+    flex: none;
+  }
+  .background-ai .row {
+    flex-wrap: wrap;
   }
 }
 

@@ -227,3 +227,29 @@ test("a pipeline changed in another tab: save mine, or open the newer one", asyn
   await expect(other.getByText("changed somewhere else")).toBeHidden();
   expect(await saved()).toContain("# mine");
 });
+
+test("on a phone every page fits its width, and the Chat has room", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("button", { name: "Chat" })).toBeVisible();
+  const settings = ["models", "agents", "mcp", "skills", "chat", "people", "general"].map((t) => `settings?tab=${t}`);
+  const pages = ["today", "pipelines", "runs", "approvals", "scheduled", "lists", "problems", "insights", "costs", "lessons", "logs", ...settings];
+  for (const p of pages) {
+    await page.goto(`${url()}/#/${p}`);
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    // nothing scrolls sideways but what is meant to: tabs, wide tables, the log
+    const wide = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll(".app *")]
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 && !/hidden|clip|visible/.test(getComputedStyle(e).overflowX) && !e.closest(".tabs, table, pre, .logs"))
+        .map((e) => `${e.tagName}.${e.className} ${e.scrollWidth}`),
+    );
+    expect(wide, p).toEqual([]);
+  }
+  await page.goto(`${url()}/#/today`);
+  await page.getByRole("button", { name: "Chat" }).click();
+  const chat = page.getByRole("complementary", { name: "Chat" });
+  await expect(chat.getByPlaceholder(/^Ask, or describe/)).toBeInViewport();
+  expect((await chat.boundingBox())!.height).toBeGreaterThan(700);
+  await page.getByRole("button", { name: "Chat", exact: true }).first().click();
+  await expect(chat).toBeHidden();
+});

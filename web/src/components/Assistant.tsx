@@ -70,7 +70,7 @@ const STARTERS = [
   "Make a pipeline that summarizes my notes each morning",
   "What needs my attention?",
   "Set up what I need to run pipelines",
-  "Build a dev cycle pipeline: plan, implement, review",
+  "Why did my last run fail?",
 ];
 
 /** The API calls the cards use (the same ones the GUI pages use; triage cards elsewhere too). */
