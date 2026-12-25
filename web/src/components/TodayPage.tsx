@@ -2,7 +2,7 @@
 // Until something has run or is planned, it's the Pipelines page, where a first run begins.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api, type Approval } from "../api";
-import { ago, pipelineTitle, promptSummary } from "../lib/approvals";
+import { ago, pipelineTitle, promptSummary, waitingFor } from "../lib/approvals";
 import { onRunsChanged } from "../lib/live";
 import { PAGE, runLabel, runTitle, searchParams, NO_FILTER } from "../lib/runList";
 import { formatTime, shownStatusOf } from "../lib/runs";
@@ -219,7 +219,7 @@ function Asked({ a }: { a: Approval }) {
       <span className="grow">
         <a href={`#/runs/${a.run_id}`}>{title}</a>
         <span className="muted small">
-          {promptSummary(a.prompt)} · waiting {ago(a.waiting_since)}
+          {promptSummary(a.prompt)} · {waitingFor(a.waiting_since)}
         </span>
       </span>
       <a className="button-link" href={`#/runs/${a.run_id}`} aria-label={`Read and decide: ${title}`}>

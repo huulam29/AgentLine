@@ -522,8 +522,8 @@ AI providers charge per use (a local server is free). Agentline records what eac
 - **More > Costs** shows the spend over the last 7, 30 or 90 days, and this month. Set a
   **Monthly budget (USD)** there to see how much of it you have used.
 
-Some AI work can happen in the background, without you starting it. **Automatic triage** looks
-at a failed run and says what went wrong. **Automatic reviews** look at finished runs for
+Some AI work can happen in the background, without you starting it. It can look
+into each failed run and say what went wrong, and it can review finished runs for
 lessons. Both are off unless you turn them on, so no AI money is spent that you didn't ask
 for. (A failure caused by a missing setting is still explained at once, for free, without AI.)
 You control both in **Settings > General > Background AI**:
@@ -533,10 +533,10 @@ You control both in **Settings > General > Background AI**:
   would appear. A job stopped before its AI answered (each gets 3 minutes) still counts, at an
   estimate marked as such, because the provider may charge for it.
   Set it to 0 to turn paid background AI off.
-- **Turn automatic triage on/off** and **Turn automatic reviews on/off** switch each one.
+- **Look into every failure** and **Review runs by itself** turn each one on.
 - **Recent jobs** lists what ran, with **Cancel** for a job that is waiting or running.
 
-Work you ask for yourself, such as a triage or review you click, or a Chat reply, never counts
+Work you ask for yourself, such as **Find the cause** or a review you click, or a Chat reply, never counts
 against the daily budget.
 
 ## 15. Get help and send a report

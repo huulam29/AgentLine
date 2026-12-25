@@ -322,7 +322,7 @@ export function actionTitle(a: AssistantAction): string {
     case "budget":
       return a.monthly_usd == null ? "Remove the monthly budget" : `Set the monthly budget to $${a.monthly_usd}`;
     case "triage":
-      return `Triage run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
+      return `Find the cause: run ${a.run}${a.node ? ` at ${a.node}` : ""}`;
     case "lesson":
       return "Add a lesson to the Chat instructions";
     case "report_issue":
@@ -504,7 +504,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "background":
       return [
         ...(a.daily_budget_usd === 0 ? ["paid background AI stops: automatic triage, reviews, probes and the advisor are skipped"] : []),
-        ...(a.triage !== undefined ? [`automatic failure triage ${a.triage ? "on" : "off"}`] : []),
+        ...(a.triage !== undefined ? [`look into every failure: ${a.triage ? "on" : "off"}`] : []),
         ...(a.reviews !== undefined ? [`automatic run reviews ${a.reviews ? "on" : "off"}`] : []),
       ];
     case "background_job":
@@ -1047,7 +1047,7 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       if (a.triage !== undefined) body.triage = a.triage;
       if (a.reviews !== undefined) body.reviews = a.reviews;
       const r = await (deps.setBackground ?? jobsApi.save)(body);
-      return { changed: "settings", result: `Background AI: $${r.daily_budget_usd} a day, triage ${r.triage ? "on" : "off"}, reviews ${r.reviews ? "on" : "off"}` };
+      return { changed: "settings", result: `Background AI: $${r.daily_budget_usd} a day, look into every failure: ${r.triage ? "on" : "off"}, review runs by itself: ${r.reviews ? "on" : "off"}` };
     }
     case "background_job": {
       const r = await (deps.cancelJob ?? jobsApi.cancel)(a.id);

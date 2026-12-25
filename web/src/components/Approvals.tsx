@@ -6,7 +6,7 @@ import { ApiError, api, type Approval, type ApprovalDecision } from "../api";
 import { grouped } from "../lib/lists";
 import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
-import { ago, decisionDetail, promptHasMore, promptSummary } from "../lib/approvals";
+import { ago, decisionDetail, promptHasMore, promptSummary, waitingFor } from "../lib/approvals";
 import { decisionToast, onRunsChanged, runsChanged, statusAfter, toast } from "../lib/live";
 import { againSentence } from "../lib/result";
 import { runLabel, runTitle } from "../lib/runList";
@@ -214,7 +214,7 @@ function ApprovalCard({
         {sub && <span className="muted small">{sub}</span>}
         <span className="spacer" />
         <span className="muted small" title={formatTime(a.waiting_since)}>
-          waiting {ago(a.waiting_since)}
+          {waitingFor(a.waiting_since)}
         </span>
       </div>
       <p className="approval-summary">{promptSummary(a.prompt)}</p>

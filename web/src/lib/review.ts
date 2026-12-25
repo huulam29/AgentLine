@@ -170,7 +170,7 @@ export function signalLines(sig: ReviewSignals | null): string[] {
     const f = k === "cost" ? (x: number) => `$${x.toFixed(2)}` : fmtS;
     out.push(`${k} spike: ${f(v.run)} vs a median of ${f(v.median)}`);
   }
-  for (const t of sig.triage) out.push(`triage of ${t.node || "the run"}: ${t.verdict || t.status}`);
+  for (const t of sig.triage) out.push(`cause of the failure of ${t.node || "the run"}: ${t.verdict || t.status}`);
   return out;
 }
 

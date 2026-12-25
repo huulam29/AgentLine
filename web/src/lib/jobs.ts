@@ -39,7 +39,7 @@ export const jobsApi = {
 };
 
 const KIND_LABEL: Record<string, string> = {
-  triage: "Failure triage",
+  triage: "Finding the cause of a failure",
   review: "Run review",
   probe: "Probe",
   advisor: "Effect advisor",

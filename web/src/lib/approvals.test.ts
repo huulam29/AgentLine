@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, decisionDetail, pipelineTitle, promptHasMore, promptSummary } from "./approvals";
+import { ago, waitingFor, decisionDetail, pipelineTitle, promptHasMore, promptSummary } from "./approvals";
 import { decisionToast } from "./live";
 
 describe("approval words", () => {
@@ -20,6 +20,8 @@ describe("approval words", () => {
     expect(ago(now / 1000 - 300, now)).toBe("5 min ago");
     expect(ago(now / 1000 - 7200, now)).toBe("2 h ago");
     expect(ago(null, now)).toBe("");
+    expect([30, 300, 7200, 90_000].map((s) => waitingFor(now / 1000 - s, now))).toEqual(["asked just now", "waiting for 5 min", "waiting for 2 h", "waiting since yesterday"]);
+    expect(waitingFor(null, now)).toBe("waiting");
   });
   it("says who decided and why", () => {
     expect(decisionDetail({ by: "ann", comment: "too long" })).toBe("by ann: too long");

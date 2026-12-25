@@ -2059,6 +2059,17 @@ button.chat-history-section {
 .problem-detail {
   overflow: auto;
 }
+.problem-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--size-form-wide);
+}
+.problem-page h3,
+.problem-page .problem-summary,
+.problem-page .problem-technical {
+  margin: 0;
+}
 .problem-summary {
   font-size: var(--fs-md);
   margin: var(--space-2) 0;
@@ -3877,7 +3888,7 @@ fieldset.group > .result-list + button {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: min(var(--size-toast), calc(100% - var(--space-8)));
+  width: min(var(--size-toast), calc(100% - var(--space-12)));
   pointer-events: none;
 }
 .toast {
@@ -3910,6 +3921,14 @@ fieldset.group > .result-list + button {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+@media (max-width: 640px) {
+  .approval-head {
+    flex-wrap: wrap;
+  }
+  .approval-head h3 {
+    flex: 1 0 calc(100% - var(--space-12));
+  }
 }
 .approval-head h3 {
   margin: 0;

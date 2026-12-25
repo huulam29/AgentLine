@@ -137,6 +137,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **Problems** opens the first problem at once, with **Find the cause** next to it. The word "triage" is gone from the
+  app.
+- The Lessons page no longer says that runs are reviewed by themselves when that is turned off.
 - An action that finished in the moment its step ran out of time is recorded, so it isn't done a second time. The same
   goes for background AI jobs that finish while the engine stops: their result is kept and not paid for again.
 - A failed run could show its background check as "queued" for good when the app was closed at the wrong moment.

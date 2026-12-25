@@ -18,7 +18,7 @@ type Measure = "runs" | "failed" | "cost_usd" | "median_s" | "down";
 const MEASURES: { id: Measure; label: string; fmt: (v: number) => string }[] = [
   { id: "runs", label: "Runs", fmt: (v) => String(v) },
   { id: "failed", label: "Failed", fmt: (v) => String(v) },
-  { id: "median_s", label: "Median time", fmt: formatDuration },
+  { id: "median_s", label: "Usual time", fmt: formatDuration },
   { id: "cost_usd", label: "Cost", fmt: formatCost },
   { id: "down", label: "Not good", fmt: (v) => String(v) },
 ];
@@ -76,14 +76,14 @@ export function Insights() {
                 <th>Pipeline</th>
                 <th className="num">Runs</th>
                 <th className="num">Succeeded</th>
-                <th className="num">Median</th>
-                <th className="num">Slowest 10%</th>
-                <th className="num">Cost / run</th>
-                <th className="num">Retries</th>
-                <th className="num">Loops</th>
-                <th className="num">Rejected</th>
-                <th className="num">Good</th>
-                <th className="num">Not good</th>
+                <th className="num" title="Half of the runs took less time, half more">Usual time</th>
+                <th className="num" title="One run in ten took longer than this">Slow ones</th>
+                <th className="num">Cost per run</th>
+                <th className="num" title="Steps that failed and were tried again">Tried again</th>
+                <th className="num" title="Times a review sent work back to an earlier step">Sent back</th>
+                <th className="num" title="Approvals you or someone else rejected">Rejected</th>
+                <th className="num" title="Rated Good on the run page">Rated good</th>
+                <th className="num" title="Rated Not good on the run page">Rated not good</th>
               </tr>
             </thead>
             <tbody>
@@ -151,11 +151,11 @@ export function Insights() {
                     <th>Step</th>
                     <th className="num">Runs</th>
                     <th className="num">Failed</th>
-                    <th className="num">Median</th>
+                    <th className="num">Usual time</th>
                     <th className="num">Cost</th>
-                    <th className="num">Retries</th>
-                    <th className="num">Good</th>
-                    <th className="num">Not good</th>
+                    <th className="num">Tried again</th>
+                    <th className="num">Rated good</th>
+                    <th className="num">Rated not good</th>
                   </tr>
                 </thead>
                 <tbody>
