@@ -71,10 +71,9 @@ def test_the_default_openrouter_model_reads_it_and_nothing_is_kept(world: Any) -
 
 
 def test_claude_code_gets_a_folder_that_is_gone_afterwards(
-    world: Any, monkeypatch: pytest.MonkeyPatch
+    world: Any, claude_signed_in: None
 ) -> None:
     c, calls, _, _, seen = world
-    monkeypatch.setattr("shutil.which", lambda _b: "/usr/local/bin/claude")
     assert send(c).json()["by"] == "Claude Code"
     assert seen == [PNG] and not Path(calls[0].workspace.path).exists()
     assert calls[0].limits.allowed_tools == ("read",)

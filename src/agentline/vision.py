@@ -4,9 +4,9 @@ into structured text once, and the Chat's agent gets the transcript instead of t
 Claude Code reads images itself (its Read tool), so it never needs this. For the other harnesses
 (codex, aider, llm on a text model) the transcriber is the "Images" choice under Chat uses:
 
-- `@auto` (the default): Claude Code when its CLI is installed, else the first `[models]` entry
-  on an Anthropic API-key source whose key is set, else the first ready model whose id names a
-  family that can see pictures (`can_see`: Claude, GPT, Gemini through OpenRouter, a `-vl` model);
+- `@auto` (the default): Claude Code when it is installed and signed in, else the first `[models]`
+  entry on an Anthropic API-key source whose key is set, else the first ready model whose id names
+  a family that can see pictures (`can_see`: Claude, GPT, Gemini through OpenRouter, a `-vl` model);
 - `@claude-code`: Claude Code reads the image (subscription or API key, as it is set up);
 - a `[models]` name: called directly through the `llm` runner with the image attached
   (Anthropic or an OpenAI-compatible vision model).
@@ -20,6 +20,7 @@ Transcripts are cached per image (its id is its content hash) in
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import os
@@ -134,7 +135,7 @@ def effective(cfg: Any) -> str | None:
         return c if _cli_found(cfg) else None
     if c != AUTO:
         return c if _model_ready(c, cfg)[0] else None
-    if _cli_found(cfg):
+    if _signed_in(cfg):
         return CLAUDE_CODE
     for name in sorted(ai.models(cfg)):
         m = ai.models(cfg)[name]
@@ -146,7 +147,13 @@ def effective(cfg: Any) -> str | None:
         local = prov is not None and not prov.api_key_env  # may not even be running
         if not local and can_see(ai.models(cfg)[name].model) and _model_ready(name, cfg)[0]:
             return name
-    return None
+    return CLAUDE_CODE if _cli_found(cfg) else None  # its own message says how to sign in
+
+
+def _signed_in(cfg: Any) -> bool:
+    from agentline import readiness
+
+    return _cli_found(cfg) and bool(readiness.claude_login(cfg)["logged_in"])
 
 
 def can_see(model_id: str) -> bool:
@@ -244,7 +251,7 @@ async def transcribe(files: Any, att_id: str, *, refresh: bool = False) -> dict[
     src = attachment_path(att_id)
     if src is None:
         raise ValidationError(f"no attached image {att_id!r}")
-    by = effective(files.config)
+    by = await asyncio.to_thread(effective, files.config)  # may ask the claude program
     if by is None:
         raise ValidationError(
             "the Chat's agent can't see images and no vision model is set up: pick one under"
@@ -298,7 +305,7 @@ async def read_picture(files: Any, data: bytes, media_type: str) -> dict[str, An
     from agentline.modeltimeout import model_timeout
     from agentline.registry import Limits, RunRequest
 
-    by = effective(files.config)
+    by = await asyncio.to_thread(effective, files.config)  # may ask the claude program
     if by is None:
         raise ValidationError(NOBODY)
     if by != CLAUDE_CODE:

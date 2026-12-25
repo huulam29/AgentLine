@@ -16,6 +16,7 @@ SUMMARY = {
     "key_points": ["Travel costs go down 20%", "Hiring stays on plan"],
     "actions": ["Send the new travel policy by Friday"],
 }
+RECEIPT = "Maple Bakery\nTOTAL | 12.40"
 MODELS = [{"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5"}]
 
 
@@ -50,6 +51,8 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length) or b"{}")
         if not self.path.rstrip("/").endswith("/chat/completions"):
             return self.send_error(404)
+        content = body["messages"][-1]["content"]
+        picture = isinstance(content, list) and any(p.get("type") == "image_url" for p in content)
         self._send(
             {
                 "id": "chatcmpl-e2e",
@@ -59,7 +62,10 @@ class Handler(BaseHTTPRequestHandler):
                 "choices": [
                     {
                         "index": 0,
-                        "message": {"role": "assistant", "content": json.dumps(SUMMARY)},
+                        "message": {
+                            "role": "assistant",
+                            "content": RECEIPT if picture else json.dumps(SUMMARY),
+                        },
                         "finish_reason": "stop",
                     }
                 ],

@@ -120,6 +120,28 @@ test("asking for changes on an approval starts a run that knows the last result"
   expect(old.run.status).toBe("rejected");
 });
 
+test("run again starts with the same answers, and a photo's text goes into the box", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  await expect(page.getByRole("group", { name: "Approval for approve" }).first()).toBeVisible();
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  const text = dialog.getByRole("textbox", { name: "Text to summarize" });
+  await expect(text).toHaveValue(TEXT);
+
+  await text.fill("");
+  const photo = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 40;
+    c.getContext("2d")!.fillRect(5, 5, 20, 20);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await dialog.locator("input[type=file]").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+  await expect(dialog).toContainText("Read by haiku-openrouter");
+  await expect(text).toHaveValue("Maple Bakery\nTOTAL | 12.40");
+});
+
 test("correcting the draft before approving makes my version the result", async ({ page }) => {
   await page.goto(`${url()}/#token=${token()}`);
   await startRun(page);
