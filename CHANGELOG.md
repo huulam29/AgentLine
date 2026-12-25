@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Pictures**: drop or paste a photo or screenshot on a text box of Start a run, and the AI writes its text into the
+  box for you to check.
 - **About you and your work** (Settings > General): write once who you are and how you like things written, and every
   AI step reads it. Ask for changes can add a line to it ("Remember this for every pipeline").
 - **Run again** starts a run with an earlier run's answers, ready to change.

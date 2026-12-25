@@ -68,6 +68,19 @@ class FileText:
     notes: list[str] = field(default_factory=list)  # what was left out, in plain sentences
 
 
+def picture_type(data: bytes) -> str | None:
+    """The media type of a picture an AI can read, from its first bytes; None for anything else."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def word_count(text: str) -> int:
     return len(re.findall(r"\w+(?:['\u2019.,-]\w+)*", text))
 
@@ -93,7 +106,9 @@ def read_file(name: str, data: bytes) -> FileText:
     if kind in _NOT_YET:
         raise FileProblem(_NOT_YET[kind])
     if kind in _PICTURES or data.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8")):
-        raise FileProblem("Pictures can't be read here. Type or paste the text you want to use.")
+        raise FileProblem(
+            "This kind of picture can't be read here. Save it as PNG or JPEG and add that one."
+        )
     notes: list[str] = []
     if kind == "docx":
         text = _docx(data, notes)

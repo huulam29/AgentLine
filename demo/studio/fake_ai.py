@@ -47,6 +47,14 @@ SUMMARIES = [
 ]
 
 
+RECEIPT = """\
+Maple Bakery, 14 Mill Lane
+Sourdough | 2 | 7.60
+Cinnamon buns | 6 | 15.00
+TOTAL | | 22.60
+Paid by card, [unreadable]"""
+
+
 def _skeleton(prompt: str) -> Any:
     """The JSON example at the end of a prompt, filled with its own hints."""
     m = re.findall(r"\{\n.*?\n\}", prompt, re.S)
@@ -103,7 +111,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404)
         time.sleep(random.uniform(*self.server.delay))
         prompt = "\n".join(str(m.get("content") or "") for m in body.get("messages") or [])
-        text = json.dumps(answer(prompt))
+        # a picture (vision.READ_PROMPT): always the same made-up receipt
+        text = RECEIPT if "'image_url'" in prompt else json.dumps(answer(prompt))
         tokens_in, tokens_out = len(prompt) // 4, len(text) // 4
         self._send(
             {

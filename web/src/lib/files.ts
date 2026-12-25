@@ -1,6 +1,7 @@
 // Files dropped on a text field of Start a run (api/files.py reads them): the text goes into the
 // box, so people see and can edit exactly what the AI gets. Pure functions; FileText.tsx is the UI.
 
+import { PICTURE_TYPES } from "./picture";
 import { listWords } from "./words";
 
 /** POST /api/files/text */
@@ -10,13 +11,15 @@ export interface FileText {
   words: number;
   /** what was left out, in sentences */
   notes: string[];
+  /** a picture: the model that read it */
+  by?: string;
 }
 
 export const FILE_LIMIT = 10 * 1024 * 1024;
 
 /** What the file picker offers; the server decides, so a dropped file of another kind still gets
  * a sentence that says what to do. */
-export const FILE_TYPES = ".txt,.md,.csv,.tsv,.json,.html,.htm,.docx,.xlsx,.pdf,.eml";
+export const FILE_TYPES = `.txt,.md,.csv,.tsv,.json,.html,.htm,.docx,.xlsx,.pdf,.eml,${PICTURE_TYPES}`;
 
 export const wordsText = (n: number): string => `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`;
 

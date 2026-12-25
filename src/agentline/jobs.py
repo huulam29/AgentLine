@@ -54,7 +54,7 @@ from agentline.ledger.base import Job
 
 log = logging.getLogger("agentline.jobs")
 
-KINDS = ("triage", "review", "probe", "advisor", "runchat", "trystep")
+KINDS = ("triage", "review", "probe", "advisor", "runchat", "trystep", "picture")
 STATUSES = ("queued", "running", "done", "failed", "cancelled", "skipped")
 FINAL = ("done", "failed", "cancelled", "skipped")
 DEFAULTS: dict[str, Any] = {
@@ -430,6 +430,7 @@ def default_handlers() -> dict[str, Handler]:
         "advisor": InlineOnly(),
         "runchat": InlineOnly(),
         "trystep": InlineOnly(),
+        "picture": InlineOnly(),
     }
 
 

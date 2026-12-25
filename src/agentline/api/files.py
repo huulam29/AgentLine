@@ -3,6 +3,8 @@ comes in a header, not the address, so it stays out of access logs.
 
 POST /files/text   the file's bytes, `X-File-Name` (percent-encoded) -> {name, text, words, notes};
                    422 with a plain sentence when it can't be read (agentline.textfiles)
+POST /files/picture  a PNG, JPEG, GIF or WebP picture -> the same plus `by`, the model that read it:
+                   a real model call (agentline.vision), counted as an interactive job
 POST /files/docx   {blocks} (agentline.docxwrite) -> a Word file
 """
 
@@ -16,10 +18,13 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from agentline import docxwrite, textfiles
+from agentline import docxwrite, textfiles, vision
+from agentline.errors import AgentlineError, ValidationError
+from agentline.runners.common import RunnerError
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 MAX_BLOCKS = 20_000
+MAX_PICTURE = 5 * 1024 * 1024  # what the providers take; the page makes them smaller first
 
 
 class DocxBody(BaseModel):
@@ -37,15 +42,19 @@ async def _body(request: Request, limit: int) -> bytes:
     return b"".join(chunks)
 
 
-def create_files_router() -> APIRouter:
+def _name(request: Request) -> str:
+    name = unquote(request.headers.get("x-file-name", ""))[:255]
+    return name.replace("\\", "/").rsplit("/", 1)[-1].strip() or "file"
+
+
+def create_files_router(app: Any, files: Any, runner: Any = None) -> APIRouter:
     router = APIRouter()
     # one at a time: a crafted file can cost a second or two of work
     reading = asyncio.Semaphore(1)
 
     @router.post("/files/text")
     async def text(request: Request) -> dict[str, Any]:
-        name = unquote(request.headers.get("x-file-name", ""))[:255]
-        name = name.replace("\\", "/").rsplit("/", 1)[-1].strip() or "file"
+        name = _name(request)
         data = await _body(request, textfiles.MAX_BYTES)
         try:
             async with reading:
@@ -53,6 +62,38 @@ def create_files_router() -> APIRouter:
         except textfiles.FileProblem as e:
             raise HTTPException(422, str(e)) from None
         return {"name": name, "text": r.text, "words": r.words, "notes": r.notes}
+
+    @router.post("/files/picture")
+    async def picture(request: Request) -> dict[str, Any]:
+        from agentline.api.triage import interactive
+        from agentline.words import plain_error
+
+        name = _name(request)
+        data = await _body(request, MAX_PICTURE)
+        kind = textfiles.picture_type(data)
+        if kind is None:
+            raise HTTPException(422, "This isn't a PNG, JPEG, GIF or WebP picture.")
+        if len(data) > MAX_PICTURE:
+            raise HTTPException(422, "This picture is too big: the limit is 5 MB.")
+
+        async def go(ctx: Any = None) -> dict[str, Any]:
+            got = await vision.read_picture(files, data, kind)
+            if ctx is not None:
+                ctx.cost = float(got["cost_usd"] or 0.0)
+            return got
+
+        try:
+            got = await (go() if runner is None else interactive(runner, "picture", "picture", go))
+        except ValidationError as e:  # nothing set up that can read it
+            raise HTTPException(422, str(e)) from None
+        except (AgentlineError, RunnerError) as e:
+            raise HTTPException(502, plain_error(app.redactor.redact(str(e)))) from None
+        text = got["text"][: textfiles.MAX_CHARS]
+        if not text:
+            raise HTTPException(422, "No text was found in this picture.")
+        notes = ["Some of it couldn't be read."] if "[unreadable]" in text.lower() else []
+        words = textfiles.word_count(text)
+        return {"name": name, "text": text, "words": words, "notes": notes, "by": got["by"]}
 
     @router.post("/files/docx")
     def docx(body: DocxBody) -> Response:

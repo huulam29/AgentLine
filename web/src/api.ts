@@ -1,6 +1,7 @@
 // Thin fetch wrapper. The bearer token (when the server has AGENTLINE_API_TOKEN set) is kept in
 // localStorage; a 401 forgets it and fires AUTH_NEEDED_EVENT, and App shows the sign-in screen.
 
+import { smaller } from "./lib/picture";
 import type { ScratchBody } from "./components/StartFromScratch";
 import { forSave } from "./lib/graph";
 import type { ChatMessage, ChatReply } from "./lib/assistant";
@@ -721,6 +722,14 @@ export const api = {
   fileText: async (file: File): Promise<FileText> => {
     const res = await raw("POST", "/files/text", file, {
       "Content-Type": "application/octet-stream",
+      "X-File-Name": encodeURIComponent(file.name),
+    });
+    return (await res.json()) as FileText;
+  },
+  /** the text in a picture, read by the AI that reads images; made smaller here first */
+  pictureText: async (file: File): Promise<FileText> => {
+    const res = await raw("POST", "/files/picture", await smaller(file), {
+      "Content-Type": "image/jpeg",
       "X-File-Name": encodeURIComponent(file.name),
     });
     return (await res.json()) as FileText;

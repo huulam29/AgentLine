@@ -45,6 +45,7 @@ const KIND_LABEL: Record<string, string> = {
   advisor: "Effect advisor",
   runchat: "Run chat reply",
   trystep: "Step tried in the editor",
+  picture: "Text read from a picture",
 };
 
 export function jobLabel(j: Pick<BackgroundJob, "kind">): string {

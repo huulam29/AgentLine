@@ -279,7 +279,7 @@ def create_server(
     server.include_router(create_deleted_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_makepipeline_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_templates_router(files), prefix="/api", dependencies=auth)
-    server.include_router(create_files_router(), prefix="/api", dependencies=auth)
+    server.include_router(create_files_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_lists_router(app), prefix="/api", dependencies=auth)
 
     async def internal_error(request: Request, exc: Exception) -> JSONResponse:

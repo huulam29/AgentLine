@@ -385,6 +385,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 125 (spec 031): Run again / Use in another pipeline (`lib/startWith.ts`, `RunNext.tsx`): both open Start a run, filled in.
 - Phase 126 (spec 032): `usual.py`, `usual` in start-info and in a going run: median time and cost of the last 12 runs.
 - Phase 127 (spec 033): About you and your work (`aboutyou.py`, `<home>/about-you.md`): added to every `type: agent` step and the Chat.
+- Phase 128 (spec 034): pictures as input (`vision.read_picture`, `POST /api/files/picture`, web `lib/picture.ts`): read by the Chat's Images model, never stored.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a
