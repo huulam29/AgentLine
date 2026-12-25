@@ -47,7 +47,7 @@ describe("runSteps and progress", () => {
       [2, "Write text", "Running", null, 15],
       [3, "Approve", "Not started", null, null],
     ]);
-    expect(progress(s)).toEqual({ title: "Step 2 of 3: Write text", line: "Does write_text", since: 15, waiting: false });
+    expect(progress(s)).toEqual({ title: "Step 2 of 3: Write text", line: "Does write_text", since: 15, waiting: false, step: "write_text" });
     expect(stepsWord(s)).toBe("1 of 3 done");
   });
   it("says that a step is tried again by itself", () => {

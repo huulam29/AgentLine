@@ -19,6 +19,7 @@ import {
   type FormField,
   type FormValues,
 } from "../lib/startForm";
+import { usualLine } from "../lib/usual";
 import type { StartInfo, StartInput } from "../types";
 import { LongText } from "./FileText";
 import { Icon } from "./Icon";
@@ -352,6 +353,11 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {error && (
           <p className="issue" role="alert" id="start-error">
             {error}
+          </p>
+        )}
+        {info?.usual && !setup && (
+          <p className="help start-usual" title={`Going by its last ${info.usual.runs} finished runs, without the time they waited for someone`}>
+            {usualLine(info.usual)}
           </p>
         )}
         <div className="modal-foot row">

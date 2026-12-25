@@ -90,6 +90,8 @@ export interface Progress {
   since: number | null;
   /** nothing works: the run waits for something outside */
   waiting: boolean;
+  /** the one step that works, by id */
+  step?: string;
 }
 
 /** Where a run that hasn't ended is. `why`: what went wrong in the last try, when it's plain. */
@@ -109,6 +111,7 @@ export function progress(steps: RunStep[], why?: string | null): Progress {
     line: [now.length === 1 ? now[0].line : "", tasks ? `${tasks.done} of ${tasks.total} parts done.` : ""].filter(Boolean).join(" "),
     since: since.length ? Math.min(...since) : null,
     waiting: !working.length && waiting.length > 0,
+    ...(working.length === 1 && now[0].rounds <= 1 ? { step: now[0].id } : {}),
   };
 }
 

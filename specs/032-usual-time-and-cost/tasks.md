@@ -1,0 +1,3 @@
+- [x] T001 medians and API fields, with tests
+- [x] T002 words and pages
+- [x] T003 docs

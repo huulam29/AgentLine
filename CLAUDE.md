@@ -383,6 +383,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 109: a model server of the user's own (`modeltimeout.is_own_server`): 600 s, and `runners/llm.was_cut` fails a step
   (and the Chat) when it read only a part of the prompt. Not tried with the real Ollama.
 - Phase 125 (spec 031): Run again / Use in another pipeline (`lib/startWith.ts`, `RunNext.tsx`): both open Start a run, filled in.
+- Phase 126 (spec 032): `usual.py`, `usual` in start-info and in a going run: median time and cost of the last 12 runs.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

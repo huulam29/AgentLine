@@ -11,6 +11,7 @@ import { isSecondTry, progress, runLead, runProblem, runSteps } from "../lib/run
 import { formatCost, formatTime, pollDelay } from "../lib/runs";
 import { lightWhilePrinting } from "../lib/print";
 import { latestTriage } from "../lib/triage";
+import { stepLine } from "../lib/usual";
 import type { AiSummary, RunDetail } from "../types";
 import { CompareDialog } from "./CompareDialog";
 import { CopyPath } from "./CopyPath";
@@ -232,6 +233,7 @@ function ProgressCard({ detail, limit }: { detail: RunDetail; limit: boolean }) 
             <p className="muted small">
               {p.waiting ? "Waiting for " : "Working for "}
               <Elapsed since={p.since} />
+              {stepLine(detail.usual, p.step) && <>. {stepLine(detail.usual, p.step)}</>}
             </p>
           )}
         </>

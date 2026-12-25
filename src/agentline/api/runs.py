@@ -21,7 +21,8 @@ Routes (under `/api`):
                               node_id, decision (approved|rejected), by, comment, at, via, title,
                               number}`; `GET /approvals` has `title` and `number` too
 - `GET /artifacts/{hash}`     metadata + value; text over 1 MiB is cut (`truncated: true`)
-- `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup}`
+- `GET /runs/start-info?pipeline=`  the start point: `{node, input, template, fields, setup,
+                              usual}`; `usual`: what its last runs took, or null
 - `POST /runs`                `{pipeline, payload | text}` starts a run; 409 `{detail: {message,
                               issues, setup}}` when this computer isn't set up for it (preflight)
 - `POST /runs/{id}/changes`    `{feedback, node?}`: ask for changes on a run that waits at an
@@ -58,6 +59,8 @@ from agentline.errors import ValidationError
 from agentline.ledger.base import Execution, Run
 from agentline.scheduler import is_limit_wait, limit_wait_until
 from agentline.states import TERMINAL_RUN
+from agentline.usual import Usual
+from agentline.usual import usual as typical
 from agentline.words import known_failure
 
 ARTIFACT_CAP = 1024 * 1024
@@ -288,6 +291,8 @@ def create_runs_router(
 ) -> APIRouter:
     router = APIRouter()
 
+    usuals = Usual(app)
+
     @router.get("/runs/start-info")
     def start_info(pipeline: str) -> dict[str, Any]:
         from agentline.pipeline.start import start_info as info
@@ -299,8 +304,9 @@ def create_runs_router(
         setup = preflight.status(preflight.for_flow(app, pipeline))  # what a start would refuse
         spec = app.graph(pipeline).meta.get("spec")
         if spec is None:  # a flow written in Python: JSON in, nothing known about it
-            return {"node": None, "input": "json", "template": {}, "fields": [], "setup": setup}
-        return {**info(spec), "setup": setup}
+            nothing = {"node": None, "input": "json", "template": {}, "fields": []}
+            return {**nothing, "setup": setup, "usual": typical(app, pipeline)}
+        return {**info(spec), "setup": setup, "usual": typical(app, pipeline)}
 
     @router.get("/runs/{run_id}/messages")
     def messages(run_id: str, after: int = 0) -> dict[str, Any]:
@@ -433,6 +439,8 @@ def create_runs_router(
             "failure": known_failure(run.error) if run.status == "dead" else None,
             "retry_reason": retry_reason(execs) if run.status == "failed" else None,
             "editable": editable,  # waiting gate -> {step: hash} (agentline.gateedits)
+            # what this pipeline usually takes, while the run can still use it (agentline.usual)
+            "usual": usuals.of(run.flow) if run.status not in TERMINAL_RUN else None,
             "changes": changes,  # Ask for changes: {again: [...]} or None (agentline.tryagain)
         }
 

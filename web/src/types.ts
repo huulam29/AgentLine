@@ -36,6 +36,16 @@ export interface StartInfo {
   form?: FormQuestion[];
   /** what this computer still needs before a run can start (agentline.preflight) */
   setup?: PreflightStatus;
+  usual?: Usual | null;
+}
+
+/** What a pipeline's last finished runs took (src/agentline/usual.py); null: too few to say. */
+export interface Usual {
+  runs: number;
+  /** working time, without waiting for people */
+  seconds: number;
+  usd: number;
+  steps: Record<string, number>;
 }
 
 /** One thing to set up on this computer before a pipeline can run (src/agentline/preflight.py). */
@@ -508,6 +518,8 @@ export interface RunDetail {
   editable?: Record<string, Record<string, string>>;
   /** why the last try of a step that is tried again failed, in plain words */
   retry_reason?: string | null;
+  /** while the run goes: what this pipeline usually takes */
+  usual?: Usual | null;
   /** a failure whose cause is plain (agentline.words.known_failure); `provider`: the AI provider
    * itself is the problem, so the Chat can't help */
   failure?: { summary: string; fix: string; link?: string; link_label?: string; provider?: string } | null;
