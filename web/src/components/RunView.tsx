@@ -20,6 +20,7 @@ import { ReviewChip, ReviewPanel, useReviews } from "./Review";
 import { RunChat } from "./RunChat";
 import { FeedbackBox, MetricsPanel } from "./RunFeedback";
 import { RunMenu } from "./RunList";
+import { RunNext, runAgain } from "./RunNext";
 import { RenameForm } from "./RunRename";
 import { ListStrip } from "./ListsPage";
 import { GateDecision, RunResult, useGateOutput } from "./RunResult";
@@ -134,6 +135,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
               title={name}
               problem={archiveProblem(r)}
               onRename={() => setRenaming(true)}
+              onAgain={() => void runAgain(r.id)}
               onCompare={() => setComparing(true)}
               onPin={() => void tidy({ pinned: !r.pinned })}
               onArchive={() => void tidy({ archived: !r.archived })}
@@ -167,6 +169,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
             <>
               <RunResult detail={detail} name={name} />
               <div className="run-after">
+                <RunNext detail={detail} />
                 {isSecondTry(detail) && <CompareWithEarlier id={r.id} />}
                 <FeedbackBox runId={r.id} />
               </div>

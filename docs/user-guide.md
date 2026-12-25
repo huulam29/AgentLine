@@ -241,6 +241,14 @@ The rest of the page, from the top:
 - **Details: time, cost and report** has the numbers. **Report** gives a summary of the whole run
   that you can download or share. Secrets are removed from it.
 
+### Go on from a run
+
+- **Run again** opens **Start a run** with the answers you gave last time. Change what you like, then start. It is also
+  in the **...** menu of every run.
+- **Use in another pipeline** opens it with this result filled in: pick the pipeline, and check the box it went into.
+
+Nothing starts until you choose **Start**.
+
 ## 7. Compare two runs
 
 To see whether a second try is any better, choose **Compare with the earlier try** on its page. For

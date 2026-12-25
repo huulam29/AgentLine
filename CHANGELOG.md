@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Run again** starts a run with an earlier run's answers, ready to change.
+- **Use in another pipeline** hands a finished result to the pipeline you pick, without copy and paste.
 - **The same problem shows once** in Problems, with how often it happened and a link to each run. Setting it to
   Fixed closes all of them.
 - **Setup help for Ollama**: where to get it, how to get a model, and what is missing when it doesn't work. Slow

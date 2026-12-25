@@ -37,6 +37,7 @@ import type { RunRow } from "../types";
 import { CompareDialog } from "./CompareDialog";
 import { CollapseButton, SidePanel, panels } from "./Chrome";
 import { Icon, StatusIcon } from "./Icon";
+import { runAgain } from "./RunNext";
 import { RowMenu } from "./RowMenu";
 import { RenameForm } from "./RunRename";
 import { ListLine, useLists } from "./ListsPage";
@@ -216,6 +217,7 @@ export function RunList({ selected, onSelect }: { selected?: string; onSelect: (
         })
       }
       onRename={(on) => setRenaming(on ? r.id : null)}
+      onAgain={() => void runAgain(r.id)}
       onCompare={() => setComparing(r)}
       onPin={() => void pin(r)}
       onArchive={() => void archive([r.id], !r.archived)}
@@ -391,6 +393,7 @@ function Row({
   onOpen,
   onPick,
   onRename,
+  onAgain,
   onCompare,
   onPin,
   onArchive,
@@ -405,6 +408,7 @@ function Row({
   onOpen: () => void;
   onPick: () => void;
   onRename: (on: boolean) => void;
+  onAgain: () => void;
   onCompare: () => void;
   onPin: () => void;
   onArchive: () => void;
@@ -442,7 +446,7 @@ function Row({
         <StatusIcon s={status} />
         {words}
       </button>
-      <RunMenu r={r} title={title} problem={problem} onRename={() => onRename(true)} onCompare={onCompare} onPin={onPin} onArchive={onArchive} onDelete={onDelete} />
+      <RunMenu r={r} title={title} problem={problem} onRename={() => onRename(true)} onAgain={onAgain} onCompare={onCompare} onPin={onPin} onArchive={onArchive} onDelete={onDelete} />
     </div>
   );
 }
@@ -453,6 +457,7 @@ export function RunMenu({
   title,
   problem,
   onRename,
+  onAgain,
   onCompare,
   onPin,
   onArchive,
@@ -462,6 +467,7 @@ export function RunMenu({
   title: string;
   problem: string | null;
   onRename: () => void;
+  onAgain: () => void;
   onCompare: () => void;
   onPin: () => void;
   onArchive: () => void;
@@ -470,9 +476,10 @@ export function RunMenu({
   return (
     <RowMenu
       title={title}
-      what="Rename, compare, pin, archive or delete"
+      what="Run again, rename, compare, pin, archive or delete"
       note={problem}
       items={[
+        { icon: "again", label: "Run again…", pick: onAgain },
         { icon: "edit", label: "Rename", pick: onRename },
         { icon: "compare", label: "Compare with…", pick: onCompare },
         ...(r.archived ? [] : [{ icon: "pin" as const, label: r.pinned ? "Unpin" : "Pin to the top", pick: onPin }]),
