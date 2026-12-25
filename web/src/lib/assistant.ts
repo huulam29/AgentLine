@@ -61,6 +61,7 @@ export type MoreAction = (
   | { type: "chat_uses"; harness: string; model?: string | null }
   | { type: "chat_vision"; choice: string }
   | { type: "chat_instructions"; text: string }
+  | { type: "teach_step"; pipeline: string; node: string; rule: string }
   | { type: "about_you"; text: string }
   | { type: "delete_skill"; name: string }
   | { type: "install_skills"; source: string; names?: string[] }
@@ -218,6 +219,8 @@ export function actionTitle(a: AssistantAction): string {
       return `Images are read by ${a.choice === "@auto" ? "the automatic pick" : a.choice === "@claude-code" ? "Claude Code" : a.choice}`;
     case "chat_instructions":
       return "Change the Chat instructions";
+    case "teach_step":
+      return `Teach step ${a.node} of ${a.pipeline}`;
     case "about_you":
       return "Change what every AI step knows about you";
     case "fetch_skills":
@@ -376,6 +379,8 @@ export function actionDetails(a: AssistantAction): string[] {
         ...(a.secret === false && a.value ? [`${a.label ?? a.name}: ${a.value}`] : []),
         "saved on this computer in the secrets file",
       ];
+    case "teach_step":
+      return [`new rule: ${a.rule}`, "it is added to the step's instructions and counts from the next run on"];
     case "chat_instructions":
     case "about_you":
       return a.text.trimEnd() ? a.text.trimEnd().split("\n") : ["(empty)"];
@@ -580,6 +585,7 @@ export interface ApplyDeps {
   setupChoice(harness: string, model?: string): Promise<unknown>;
   setVision(choice: string): Promise<unknown>;
   putAboutYou(text: string): Promise<unknown>;
+  teachStep(pipeline: string, node: string, rule: string): Promise<{ added: boolean }>;
   putChatInstructions(text: string): Promise<unknown>;
   fetchSkills(): Promise<unknown>;
   putSkill(name: string, description: string, body: string): Promise<unknown>;
@@ -733,6 +739,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
     case "chat_vision":
       await deps.setVision(a.choice);
       return { changed: "settings" };
+    case "teach_step": {
+      const r = await deps.teachStep(a.pipeline, a.node, a.rule);
+      return { changed: "pipelines", result: r.added ? "Added to the step's instructions" : "The step already has this rule" };
+    }
     case "about_you":
       await deps.putAboutYou(a.text);
       return { changed: "settings", result: "AI steps use it from now on" };

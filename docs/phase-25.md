@@ -118,6 +118,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | save a result as Word, Markdown, text or CSV (phase 83) | none: a download of what is on screen, like Copy |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |
 | | retry a run / a node | `retry` |
+| | Teach this step (under a result you edited; phase 131) | `teach_step` |
 | | About you and your work (Settings > General, Ask for changes; phase 127) | `about_you` |
 | | run again, or use a result in another pipeline (Run view; phase 125) | `start_run` with a `payload` |
 | | ask for changes on a finished or waiting run (Run view, Approvals; phase 98) | `ask_changes` |

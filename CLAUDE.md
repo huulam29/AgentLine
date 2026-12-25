@@ -388,6 +388,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 128 (spec 034): pictures as input (`vision.read_picture`, `POST /api/files/picture`, web `lib/picture.ts`): read by the Chat's Images model, never stored.
 - Phase 129 (spec 035): Ask for changes keeps earlier steps' results (`tryagain.kept_steps`, `Scheduler._keep`, `detail.kept_from`): only steps without side effects, in the transaction that creates the run.
 - Phase 130: templates `explain-letter`, `receipts-table`, `translate-text`; a run's name comes from the answers the form requires first.
+- Phase 131 (spec 036): Teach this step (`teach.py`, `/api/runs/{id}/teach`, `/api/teach`, `TeachStep.tsx`): one rule from a person's edit at an
+  approval, added to the step's instructions only after they read it.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

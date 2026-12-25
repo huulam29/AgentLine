@@ -57,6 +57,7 @@ ACTION_TYPES = (
     "delete_key",
     "chat_uses",  # the Chat's harness + model (Settings > AI tools > "Chat uses")
     "chat_vision",  # who reads images for harnesses that can't (Chat uses > Images)
+    "teach_step",  # add one lasting rule to an AI step's instructions
     "about_you",  # what every AI step should know about the user (Settings > General)
     "chat_instructions",  # the Chat's general instructions (Settings > Chat apps)
     "fetch_skills",
@@ -277,6 +278,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
     {"type": "chat_vision", "choice": "@auto" | "@claude-code" | "<[models] name>"},
     {"type": "chat_instructions", "text": "<the whole new CHAT INSTRUCTIONS text>"},
     {"type": "about_you", "text": "<the whole new ABOUT THE USER text, for every AI step>"},
+    {"type": "teach_step", "pipeline": "<name>", "node": "<an AI step>", "rule": "<one lasting rule
+     to add to its instructions, at most 500 characters>"},
     {"type": "delete_skill", "name": "<one of your own or installed skills>"},
     {"type": "install_skills", "source": "owner/repo | owner/repo@skill | github.com URL",
      "names": ["<skill>", ...] (optional: all of the source's skills when left out)},
@@ -1382,6 +1385,19 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not isinstance(text, str) or not text.strip():
             return ["the instructions are empty (to go back to the defaults, say so)"]
         return [] if len(text.encode()) <= MAX_BYTES else ["the instructions are longer than 20 KB"]
+    if kind == "teach_step":
+        from agentline.teach import clean
+
+        name = str(a.get("pipeline") or "")
+        if live.flows is not None and name not in live.flows:
+            return [f"no loaded pipeline {name!r} (loaded: {', '.join(live.flows) or 'none'})"]
+        if not str(a.get("node") or "").strip():
+            return ["which AI step? (node)"]
+        try:
+            clean(a["rule"] if isinstance(a.get("rule"), str) else "")
+        except ValidationError as e:
+            return [str(e)]
+        return []
     if kind == "about_you":
         from agentline.aboutyou import MAX_CHARS
 
@@ -1831,6 +1847,7 @@ def title(a: dict[str, Any]) -> str:
         "chat_uses": f"Chat uses {a.get('harness')}",
         "chat_vision": f"images read by {a.get('choice')}",
         "chat_instructions": "change the Chat instructions",
+        "teach_step": f"add a rule to step {a.get('node')} of {a.get('pipeline')}",
         "about_you": "change what every AI step knows about you",
         "fetch_skills": "download the skill library",
         "skill": f"add your skill {a.get('name')}",

@@ -9,6 +9,8 @@ All notable changes to agentline are listed here. The format follows
 ### Added
 
 - **Three new templates**: Explain a letter, Translate a text, and Receipts to a table. All three take photos.
+- **Teach a step from your correction.** After you edit a draft and approve it, **Teach this step** suggests one rule
+  from your edit. Read it, change it, and add it to the step's instructions, so the next run gets it right.
 - **At an approval, the whole text is there to read**, without "Show all". Dates and amounts in tables stay on one line.
 - **Ask for changes is faster and costs less**: the steps before the one that wrote the result keep what they had. Tick
   "Do the earlier steps again too" for newer facts.

@@ -65,3 +65,21 @@ def test_seeds_runs_in_every_state(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     oldest = con.execute("SELECT min(created_at) FROM runs").fetchone()[0]
     con.close()
     assert time.time() - oldest > 10 * 86400
+
+
+def test_the_demos_chat_says_that_it_is_a_demo() -> None:
+    import json
+    import urllib.request
+
+    server = fake_ai.start()
+    try:
+        body = {"messages": [], "tools": [{"function": {"name": "reply"}}]}
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{server.server_address[1]}/chat/completions",
+            data=json.dumps(body).encode(),
+        )
+        with urllib.request.urlopen(req, timeout=5) as r:
+            [call] = json.load(r)["choices"][0]["message"]["tool_calls"]
+    finally:
+        server.shutdown()
+    assert json.loads(call["function"]["arguments"])["message"].startswith("This is a demo")

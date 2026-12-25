@@ -64,6 +64,7 @@ from agentline.api.settings import create_settings_router
 from agentline.api.setup import create_setup_router
 from agentline.api.skills import create_skills_router
 from agentline.api.steps import create_steps_router
+from agentline.api.teach import create_teach_router
 from agentline.api.templates import create_templates_router
 from agentline.api.triage import create_triage_router
 from agentline.api.webhooks import create_app
@@ -250,6 +251,7 @@ def create_server(
     server.include_router(create_bundles_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_chat_router(), prefix="/api", dependencies=auth)
     server.include_router(create_about_router(), prefix="/api", dependencies=auth)
+    server.include_router(create_teach_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_costs_router(app), prefix="/api", dependencies=auth)
     server.include_router(create_dryrun_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_history_router(files), prefix="/api", dependencies=auth)

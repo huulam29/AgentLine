@@ -85,6 +85,7 @@ export const deps: ApplyDeps = {
   setupChoice: api.setupChoice,
   setVision: api.setVision,
   putAboutYou: api.putAboutYou,
+  teachStep: api.teachStep,
   putChatInstructions: api.putChatInstructions,
   fetchSkills: api.fetchSkills,
   installSkills: api.installSkills,

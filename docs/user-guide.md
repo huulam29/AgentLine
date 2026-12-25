@@ -183,6 +183,10 @@ When only a word or a number is wrong, open the run, choose **Edit** above the b
 choose **Approve with my edits**. The next steps use your version. The result says who edited it, and keeps
 what the AI had written. You can edit what AI steps wrote, not what was read from a page or a file.
 
+If you make the same kind of correction every time, choose **Teach this step** under the result. The AI compares
+the two versions and suggests one rule. Read it, change it if you like, then choose **Add to the
+instructions**. It counts from the next run on.
+
 ### Ask for changes
 
 When a result is nearly right, write what should be different ("shorter, and mention Friday") and

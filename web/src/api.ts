@@ -617,6 +617,9 @@ export const api = {
   /** What every AI step should know about the person (agentline.aboutyou). */
   aboutYou: () => call<{ text: string; max: number }>("GET", "/about-you"),
   putAboutYou: (text: string) => call<{ text: string; max: number }>("PUT", "/about-you", { text }),
+  /** The rule behind a person's edit (agentline.teach); null: a one-off. One AI call. */
+  teachSuggest: (run: string, node: string) => call<{ rule: string | null; cost_usd: number }>("POST", `/runs/${encodeURIComponent(run)}/teach`, { node }),
+  teachStep: (pipeline: string, node: string, rule: string) => call<{ added: boolean; rule: string }>("POST", "/teach", { pipeline, node, rule }),
   addAboutYou: (line: string) => call<{ text: string; max: number }>("POST", "/about-you/add", { line }),
   /** What every Chat turn is told (agentline.chat_instructions); DELETE = the defaults. */
   chatInstructions: () => call<ChatInstructions>("GET", "/chat-instructions"),

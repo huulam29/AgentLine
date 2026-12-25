@@ -631,6 +631,7 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 | 109 | One text about the person, for all pipelines, goes into every AI step's instructions after its own text and before what was asked to change. A file in the data folder, not a pipeline field | overnight session the user asked for (2026-12-24), for review | Phase 127 |
 | 110 | A picture becomes text in the box, read by the Chat's Images model and checked by the person; steps never get the picture, and it isn't stored | same | Phase 128 |
 | 111 | A run made by Ask for changes completes the earlier steps with their old results in the transaction that creates it, through the ordinary completion. Only AI steps, routers and `web.read` without a workspace or `for_each`, only when the pipeline's files are unchanged, and never past an approval | same | Phase 129 |
+| 112 | A rule learned from a person's correction goes into the step's instructions only after a person has read it: results can hold text from anywhere, and a rule counts for every later run | same | Phase 131 |
 
 ## 13. Open questions
 

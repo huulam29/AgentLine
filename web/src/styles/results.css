@@ -150,3 +150,13 @@
 .deliveries .icon {
   color: var(--status-done);
 }
+/* a person's edit under a result, and teaching the step from it */
+.edited-by {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.edited-by p {
+  margin: 0;
+}

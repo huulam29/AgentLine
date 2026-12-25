@@ -29,6 +29,7 @@ import { asTable, isFigure, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
 import { formatTime, latestByNode, lineageFor } from "../lib/runs";
 import type { ArtifactValue, Changes, Execution, RunDetail } from "../types";
+import { TeachStep } from "./TeachStep";
 import { AskChanges, askForChanges } from "./AskChanges";
 import { EditOutput } from "./EditOutput";
 import { Deliveries } from "./Deliveries";
@@ -249,6 +250,7 @@ export function EditedBy({ detail, node }: { detail: RunDetail; node: string }) 
         <summary>What the AI had written</summary>
         {value === null ? "Loading…" : <ValueView value={value} />}
       </details>
+      <TeachStep runId={detail.run.id} pipeline={detail.run.flow} node={node} />
     </div>
   );
 }

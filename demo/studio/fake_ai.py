@@ -55,6 +55,24 @@ TOTAL | | 22.60
 Paid by card, [unreadable]"""
 
 
+CHAT = {
+    "id": "call_demo",
+    "type": "function",
+    "function": {
+        "name": "reply",
+        "arguments": json.dumps(
+            {
+                "message": "This is a demo with a stand-in for the AI, so I can't really answer."
+                " In your own Agentline, I can build and change pipelines, start runs and"
+                " explain what went wrong.\n\nTry a template here: every one of them runs.",
+                "choices": [],
+                "actions": [],
+            }
+        ),
+    },
+}
+
+
 def _skeleton(prompt: str) -> Any:
     """The JSON example at the end of a prompt, filled with its own hints."""
     m = re.findall(r"\{\n.*?\n\}", prompt, re.S)
@@ -68,6 +86,8 @@ def _skeleton(prompt: str) -> Any:
 
 def answer(prompt: str) -> Any:
     pick = int(hashlib.sha256(prompt.encode()).hexdigest(), 16)
+    if "A person corrected a text that an AI step wrote" in prompt:  # agentline.teach
+        return {"rule": "Keep the title under six words and leave out filler words."}
     if (known := answer_for(prompt)) is not None:
         return known
     low = prompt.lower()
@@ -113,6 +133,9 @@ class Handler(BaseHTTPRequestHandler):
         prompt = "\n".join(str(m.get("content") or "") for m in body.get("messages") or [])
         # a picture (vision.READ_PROMPT): always the same made-up receipt
         text = RECEIPT if "'image_url'" in prompt else json.dumps(answer(prompt))
+        message: dict[str, Any] = {"role": "assistant", "content": text}
+        if any(t.get("function", {}).get("name") == "reply" for t in body.get("tools") or []):
+            message = {"role": "assistant", "content": None, "tool_calls": [CHAT]}  # the Chat
         tokens_in, tokens_out = len(prompt) // 4, len(text) // 4
         self._send(
             {
@@ -123,8 +146,8 @@ class Handler(BaseHTTPRequestHandler):
                 "choices": [
                     {
                         "index": 0,
-                        "message": {"role": "assistant", "content": text},
-                        "finish_reason": "stop",
+                        "message": message,
+                        "finish_reason": "tool_calls" if "tool_calls" in message else "stop",
                     }
                 ],
                 "usage": {
