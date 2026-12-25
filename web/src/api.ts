@@ -805,6 +805,9 @@ export const api = {
       notes: res.headers.get("x-agentline-notes") ?? "",
     };
   },
+  /** A backup every day (agentline.autobackup). */
+  dailyBackup: () => call<DailyBackup>("GET", "/app/autobackup"),
+  setDailyBackup: (on: boolean, folder?: string) => call<DailyBackup>("PUT", "/app/autobackup", { on, folder }),
   /** Stage a backup .zip; the engine restarts and restores it before it opens the data. */
   restoreBackup: async (file: Blob): Promise<RestoreStaged> => {
     const res = await raw("POST", "/app/restore", file);
@@ -933,3 +936,13 @@ export type SkillPreview = {
 
 // For feature modules that keep their client next to them (lib/feedback.ts).
 export { call as apiCall, raw as apiRaw };
+
+/** GET /app/autobackup. `late`: no good backup for two days. */
+export interface DailyBackup {
+  on: boolean;
+  folder: string | null;
+  keep: number;
+  last: { at: number; path: string; bytes: number } | null;
+  error: string | null;
+  late: boolean;
+}

@@ -10,6 +10,7 @@ POST /app/reveal            {path} or {target}: the system file manager; local r
 POST /app/backup            the data folder as a .zip download (`agentline.backup`; never
                             secrets.env); local requests only
 GET  /app/storage           how much room the data takes, by kind (`agentline.storage`)
+GET|PUT /app/autobackup     a backup every day {on, folder} (`agentline.autobackup`)
 POST /app/restore           body: a backup .zip. Checked, staged in <home>/restore-pending/ and
                             restored at the next engine start (this call restarts `serve`; in
                             the Mac app the web asks the app to). Local requests only
@@ -38,6 +39,7 @@ from agentline import paths
 from agentline import reveal as reveal_mod
 from agentline.api.identity import actor_of, resolve
 from agentline.api.settings import config_path
+from agentline.errors import ValidationError
 from agentline.people import PeopleStore
 from agentline.runmarker import in_mac_app
 
@@ -66,6 +68,11 @@ def _home() -> Path:
 
 class FolderBody(BaseModel):
     path: str
+
+
+class AutoBackupBody(BaseModel):
+    on: bool
+    folder: str | None = None
 
 
 class RevealBody(BaseModel):
@@ -275,6 +282,25 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         background.add_task(shutil.rmtree, work, True)
         headers = {"X-Agentline-Notes": " ".join(result["notes"])[:500]} if result["notes"] else {}
         return FileResponse(out, media_type="application/zip", filename=out.name, headers=headers)
+
+    @router.get("/app/autobackup")
+    def autobackup_status() -> dict[str, Any]:
+        from agentline import autobackup
+
+        return autobackup.status()
+
+    @router.put("/app/autobackup")
+    def autobackup_change(body: AutoBackupBody, request: Request) -> dict[str, Any]:
+        from agentline import autobackup
+
+        if not is_local_request(request):
+            raise HTTPException(403, "Backups are set up on the engine's own machine")
+        try:
+            got = autobackup.change(body.on, body.folder)
+        except ValidationError as e:
+            raise HTTPException(422, str(e)) from None
+        log.info("daily backup turned %s by %s", "on" if body.on else "off", actor_of(request))
+        return got
 
     @router.post("/app/restore")
     async def restore_upload(request: Request, background: BackgroundTasks) -> dict[str, Any]:

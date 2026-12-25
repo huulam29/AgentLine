@@ -587,6 +587,10 @@ ended, and it can't be undone.
 people, chat app links, Chat conversations, artifacts, pipelines and lessons. Your API keys are
 not in it, so you can keep the file anywhere. You can take a backup while runs are going.
 
+**Back up every day…**, below it, does this by itself once a day while Agentline is open, and keeps the last
+7. Choose a folder that also lives somewhere else, such as iCloud Drive, Dropbox or a second disk. If no
+backup could be saved for two days, **Today** says so.
+
 To put a backup back, go to **Settings > General > Restore from backup…** and choose the .zip.
 A window says what happens before anything changes; choose **Restore and restart** to go ahead.
 

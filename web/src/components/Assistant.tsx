@@ -103,6 +103,7 @@ export const deps: ApplyDeps = {
   reveal: api.reveal,
   exportReports,
   backup: backupNow,
+  setDailyBackup: api.setDailyBackup,
   restoreBackup: restoreFromBackup,
   startInfo: api.startInfo,
   incidentSeen: api.incidentSeen,

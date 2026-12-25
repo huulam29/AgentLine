@@ -14,6 +14,7 @@ All notable changes to agentline are listed here. The format follows
 - **Several runs in one spreadsheet.** In Runs, choose **Select**, tick the runs, then **Save as table**. Receipts of ten
   runs become one list.
 - **New email** in a result's **Save** menu opens your own mail app with the text filled in.
+- **A backup every day** (Settings > General > Backup), into a folder you choose. The last 7 are kept.
 - **Send an email** can attach a step's result as a file, for example a table as an Excel file.
 - **Real Excel files.** Tables are saved as .xlsx, with numbers and dates you can add up and sort. Before, Excel put
   every row into one cell in countries that use a decimal comma. The step **Save a file** writes .xlsx too.

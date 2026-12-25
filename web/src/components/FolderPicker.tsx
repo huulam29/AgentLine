@@ -29,6 +29,16 @@ export function FolderPicker({
       setError((e as Error).message);
     }
   };
+  // what was typed counts, also without Go: choosing the folder listed before it would be a surprise
+  const choose = async () => {
+    if (!listing) return;
+    if (typed.trim() === listing.path) return onChoose(listing.path);
+    try {
+      onChoose((await api.folders(typed.trim())).path);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   useEffect(() => {
     void open(start);
   }, [start]);
@@ -88,7 +98,7 @@ export function FolderPicker({
           <button type="button" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="primary" disabled={!listing} onClick={() => listing && onChoose(listing.path)}>
+          <button type="button" className="primary" disabled={!listing} onClick={() => void choose()}>
             Choose this folder
           </button>
         </div>

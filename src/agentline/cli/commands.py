@@ -17,6 +17,7 @@ from typing import Any
 
 from agentline import runforget, runtitles
 from agentline.app import App
+from agentline.autobackup import run_autobackup
 from agentline.cli import proposal as props
 from agentline.cli import view
 from agentline.cli.env import CliEnv
@@ -232,6 +233,7 @@ async def _work(
         run_folders(app, env.live, stop),
         run_jira_poll(app, env.live, stop),
         ListRunner(app).run(stop),  # the next rows of lists
+        run_autobackup(app, env.live, stop),
         *([_chat_loop(env, stop)] if chat else []),
         *background,
     )

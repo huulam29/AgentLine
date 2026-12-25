@@ -68,6 +68,7 @@ ACTION_TYPES = (
     "chat_app",  # pair | test | unlink a chat app (Settings > Chat apps)
     "chat_notify",
     "engine",  # restart | choose_folder | reveal | export_reports (Settings > General, App reports)
+    "auto_backup",  # a backup every day into a folder (Settings > General)
     "backup",  # the data folder as a .zip download, never secrets.env (Settings > General)
     "restore_backup",  # restore the data folder from a backup .zip (Settings > General)
     "setup_fix",  # fill one value a pipeline needs (the "Needs setup" Fix form)
@@ -293,6 +294,8 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "target": "data" | "pipelines" | "config" (reveal)},
     {"type": "backup"} (the data folder as one .zip download: runs, settings, conversations,
      artifacts, pipelines, lessons; never secrets.env; only on the engine's own machine),
+    {"type": "auto_backup", "on": true, "folder": "<full path, only one that the user named;
+     left out: the card asks for it>"} (a backup every day, the last 7 are kept),
     {"type": "restore_backup"} (the user picks a backup .zip on the card; the current data
      folder is replaced and kept as a safety copy; the engine restarts. Only when asked),
     {"type": "setup_fix", "pipeline": "<NEEDS SETUP pipeline>", "name": "<a fill: NAME listed
@@ -1456,6 +1459,12 @@ def _check_one(a: dict[str, Any], root: Path, cfg: Config | None, live: Live) ->
         if not prefs or not all(isinstance(v, bool) for v in prefs.values()):
             return [f"set one or more of {', '.join(NOTIFY_KEYS)} to true or false"]
         return []
+    if kind == "auto_backup":
+        if not isinstance(a.get("on"), bool):
+            return ["on must be true or false"]
+        if "folder" in a and not (isinstance(a["folder"], str) and a["folder"].strip()):
+            return ["folder must be a full folder path"]
+        return []
     if kind in ("backup", "restore_backup"):
         return []
     if kind == "setup_fix":
@@ -1859,6 +1868,7 @@ def title(a: dict[str, Any]) -> str:
         "chat_notify": "change chat notifications",
         "engine": f"engine: {a.get('op')}",
         "backup": "back up the data folder",
+        "auto_backup": "back up every day" if a.get("on") else "stop the daily backup",
         "restore_backup": "restore the data folder from a backup",
         "setup_fix": f"set {a.get('label') or a.get('name')} for {a.get('pipeline')}",
         "pipeline": f"{'update' if a.get('exists') else 'create'} pipeline {a.get('path')}",

@@ -69,6 +69,7 @@ export type MoreAction = (
   | { type: "chat_app"; platform: string; op: "pair" | "test" | "unlink" }
   | { type: "chat_notify"; gates?: boolean; failures?: boolean; done?: boolean; questions?: boolean; reviews?: boolean }
   | { type: "engine"; op: "restart" | "choose_folder" | "reveal" | "export_reports"; path?: string; target?: "data" | "pipelines" | "config" }
+  | { type: "auto_backup"; on: boolean; folder?: string }
   | { type: "backup" }
   | { type: "restore_backup" }
   | { type: "setup_fix"; pipeline: string; name: string; label?: string; secret?: boolean; value?: string; placeholder?: string; help?: string; link?: string }
@@ -247,6 +248,8 @@ export function actionTitle(a: AssistantAction): string {
             : a.path
               ? `Use ${a.path} as the pipelines folder`
               : "Choose the pipelines folder";
+    case "auto_backup":
+      return a.on ? "Back up every day" : "Stop the daily backup";
     case "backup":
       return "Back up the data folder";
     case "restore_backup":
@@ -368,6 +371,8 @@ export function actionDetails(a: AssistantAction): string[] {
       return settingLines(a.body);
     case "source_models":
       return a.models;
+    case "auto_backup":
+      return a.on ? [...(a.folder ? [`into ${a.folder}`] : []), "keeps the last 7; no API keys in them"] : [];
     case "restore_backup":
       return [
         "replaces everything in the data folder with the backup",
@@ -528,6 +533,7 @@ const OWN_CLICK = new Set([
   "import",
   "export",
   "engine",
+  "auto_backup",
   "backup",
   "restore_backup",
   "setup_fix",
@@ -568,6 +574,7 @@ export function needsOwnClick(a: AssistantAction): boolean {
 /** What applying needs from the user on the card: a key's value, or a .zip to import. */
 export function cardInput(a: AssistantAction): "secret" | "file" | "path" | "text" | null {
   if (a.type === "engine" && a.op === "choose_folder" && !a.path && !isMacApp()) return "path";
+  if (a.type === "auto_backup" && a.on && !a.folder) return "path";
   if (a.type === "restore_backup") return "file";
   if (a.type === "setup_fix") return a.secret === false ? (a.value ? null : "text") : "secret";
   return a.type === "key" ? "secret" : a.type === "import" ? "file" : null;
@@ -604,6 +611,7 @@ export interface ApplyDeps {
   reveal(where: { target: "data" | "pipelines" | "config" }): Promise<unknown>;
   exportReports(): Promise<unknown>;
   /** Settings > General > Back up now: the data folder as a .zip, saved like any download */
+  setDailyBackup(on: boolean, folder?: string): Promise<{ folder: string | null }>;
   backup(): Promise<{ filename: string; notes?: string }>;
   /** Restore from backup: stage the .zip, the engine restarts and restores it */
   restoreBackup?(file: Blob): Promise<{ result: string }>;
@@ -829,6 +837,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       }
       const tail = left === null ? "" : left === 0 ? ` ${a.pipeline} is ready to run.` : ` ${a.pipeline} still needs ${left} thing${left === 1 ? "" : "s"}.`;
       return { changed: "settings", result: `Saved the ${a.label ?? a.name}.${tail}` };
+    }
+    case "auto_backup": {
+      const r = await deps.setDailyBackup(a.on, a.on ? (a.folder ?? input.value ?? "").trim() || undefined : undefined);
+      return { changed: "settings", result: a.on ? `Backs up every day into ${r.folder}` : "No more daily backups. The ones that were made stay." };
     }
     case "backup": {
       const r = await deps.backup();
