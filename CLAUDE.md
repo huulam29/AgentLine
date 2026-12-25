@@ -387,6 +387,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 127 (spec 033): About you and your work (`aboutyou.py`, `<home>/about-you.md`): added to every `type: agent` step and the Chat.
 - Phase 128 (spec 034): pictures as input (`vision.read_picture`, `POST /api/files/picture`, web `lib/picture.ts`): read by the Chat's Images model, never stored.
 - Phase 129 (spec 035): Ask for changes keeps earlier steps' results (`tryagain.kept_steps`, `Scheduler._keep`, `detail.kept_from`): only steps without side effects, in the transaction that creates the run.
+- Phase 130: templates `explain-letter`, `receipts-table`, `translate-text`; a run's name comes from the answers the form requires first.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

@@ -96,7 +96,7 @@ EVERYDAY = [t.name for t in list_templates() if t.gallery().get("group") == "eve
 
 
 def test_every_template_has_a_gallery_card() -> None:
-    assert len(EVERYDAY) == 8 and STARTER_TEMPLATE in EVERYDAY
+    assert len(EVERYDAY) == 11 and STARTER_TEMPLATE in EVERYDAY
     for t in list_templates():
         card = t.gallery()
         assert card["group"] in GROUPS and card["give"] and card["get"], t.name

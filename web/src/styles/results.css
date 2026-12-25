@@ -27,7 +27,12 @@
   min-width: var(--size-input-sm);
   overflow-wrap: break-word;
 }
+.table-box td.figure {
+  white-space: nowrap;
+  min-width: 0;
+}
 .table-box th {
+  min-width: 0;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-secondary);

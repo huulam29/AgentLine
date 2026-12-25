@@ -40,6 +40,11 @@ export function cellText(v: unknown, join = "; "): string {
   return Array.isArray(v) ? v.map(String).join(join) : String(v);
 }
 
+/** A date, time, amount or number: it stays on one line. */
+export function isFigure(v: unknown): boolean {
+  return typeof v === "number" || (typeof v === "string" && v.length <= 16 && /\d/.test(v) && /^[\d\s.,:/%$€£¥+-]+$/.test(v));
+}
+
 /** A table as Markdown, for Copy and Save. */
 export function tableMarkdown(t: DataTable): string {
   const line = (cells: string[]) => `| ${cells.map((c) => c.trim().replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>")).join(" | ")} |`;

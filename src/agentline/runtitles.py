@@ -57,6 +57,7 @@ _SENTENCE = re.compile(r"^(.{12,}?[.!?])\s+\S")
 _GREETING = re.compile(
     r"^(hi|hello|hey|dear|good (morning|afternoon|evening))\b[^,.!?:]{0,40}[,.!:]?$", re.IGNORECASE
 )
+_FILE_NAME = re.compile(r"^[^/\\]{1,120}\.[a-z][a-z0-9]{1,4}$", re.IGNORECASE)
 _IDLIKE = re.compile(r"^[0-9a-f-]{16,}$|^https?://\S+$", re.IGNORECASE)
 
 
@@ -84,10 +85,11 @@ def _clean(line: str) -> str:
 
 
 def first_line(text: str) -> str:
-    """The first line that says something, not a greeting; only its first sentence when the line
-    is long."""
+    """The first line that says something, not a greeting or the name of a file the text came
+    from; only its first sentence when the line is long."""
     lines = [c for ln in text.splitlines() if (c := _clean(ln)) and any(map(str.isalnum, c))]
-    line = next((c for c in lines if not _GREETING.match(c)), lines[0] if lines else "")
+    says = (c for c in lines if not _GREETING.match(c) and not _FILE_NAME.match(c))
+    line = next(says, lines[0] if lines else "")
     if len(line) > TITLE_MAX and (m := _SENTENCE.match(line)) and len(m[1]) <= TITLE_MAX:
         line = m[1].rstrip(".")
     return shorten(line)
@@ -239,6 +241,18 @@ def _result(app: Any, tx: LedgerTx, digest: str) -> Any:
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
 
 
+def _asked_order(app: Any, flow: str, payload: Any) -> Any:
+    """The input with the answers that the form requires first: they say what the run is about
+    (the ledger keeps the names in alphabetical order)."""
+    if not isinstance(payload, dict):
+        return payload
+    with contextlib.suppress(Exception):  # the pipeline was removed, or has no form
+        fields = app.graph(flow).meta["spec"].start.fields.values()
+        names = [f.name for f in sorted(fields, key=lambda f: not f.required)]
+        return {**{n: payload[n] for n in names if n in payload}, **payload}
+    return payload
+
+
 def derive(app: Any, tx: LedgerTx, run: Run) -> tuple[str, str]:
     """A run's automatic title and its search text, both redacted."""
     red = app.redactor
@@ -247,7 +261,9 @@ def derive(app: Any, tx: LedgerTx, run: Run) -> tuple[str, str]:
     for x in result_steps(app, run, tx.list_executions(run.id))[:3]:
         with contextlib.suppress(Exception):  # e.g. an artifact file someone deleted
             results.append(red.redact_value(_result(app, tx, x.result_ref or "")))
-    title = next((t for v in results if (t := result_title(v))), "") or input_title(payload)
+    title = next((t for v in results if (t := result_title(v))), "") or input_title(
+        _asked_order(app, run.flow, payload)
+    )
     parts = [
         run.flow,
         re.sub(r"[-_]+", " ", run.flow),

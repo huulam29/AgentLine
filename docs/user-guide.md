@@ -327,10 +327,13 @@ stops for your approval. News digest only saves a file, so it can run on a sched
 | Summarize and approve | Any text | A short summary with key points and actions |
 | Meeting notes | Rough notes | Decisions, tasks with owners and dates, a follow-up email |
 | Reply drafter | A message and a few words on what to say | A reply, and what to check before sending |
+| Explain a letter | A letter, contract or form, also as a photo | What it says, what to do and by when |
+| Translate a text | A text and the language you need | A translation, and the words worth checking |
 | Weekly update | Loose notes from your week | A short update with a subject line |
 | News digest | Web pages or news feeds, and what you care about | A short digest with links, saved as a file |
 | Content review | A draft and who reads it | What to fix, worst first, and an improved version |
 | Compare options | Your options and what matters | A side-by-side table and a recommendation |
+| Receipts to a table | Receipts or invoices, as photos or files | One table for your spreadsheet, and what to check |
 | Feedback themes | Comments, one per line | The themes, how often each comes up, and quotes |
 
 These templates send nothing to anyone: a reply or an email is text to copy. AI can make mistakes, so check

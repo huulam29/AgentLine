@@ -8,6 +8,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Added
 
+- **Three new templates**: Explain a letter, Translate a text, and Receipts to a table. All three take photos.
+- **At an approval, the whole text is there to read**, without "Show all". Dates and amounts in tables stay on one line.
 - **Ask for changes is faster and costs less**: the steps before the one that wrote the result keep what they had. Tick
   "Do the earlier steps again too" for newer facts.
 - **Pictures**: drop or paste a photo or screenshot on a text box of Start a run, and the AI writes its text into the

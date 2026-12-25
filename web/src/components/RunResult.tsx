@@ -25,7 +25,7 @@ import {
   type WaitingGate,
 } from "../lib/result";
 import { decisionToast, runsChanged, statusAfter, toast } from "../lib/live";
-import { asTable, type DataTable } from "../lib/table";
+import { asTable, isFigure, type DataTable } from "../lib/table";
 import { fieldLabel } from "../lib/words";
 import { formatTime, latestByNode, lineageFor } from "../lib/runs";
 import type { ArtifactValue, Changes, Execution, RunDetail } from "../types";
@@ -62,7 +62,7 @@ function ValueTable({ table, label }: { table: DataTable; label: string }) {
         {table.rows.map((r, i) => (
           <tr key={i}>
             {r.map((v, n) => (
-              <td key={n} data-label={fieldLabel(table.keys[n])}>
+              <td key={n} data-label={fieldLabel(table.keys[n])} className={isFigure(v) ? "figure" : undefined}>
                 {cell(v)}
               </td>
             ))}
@@ -423,7 +423,7 @@ export function GateDecision({
           ))}
         </>
       ) : (
-        output && output.length > 0 && <GateOutputView parts={output} />
+        output && output.length > 0 && <GateOutputView parts={output} whole={lead} />
       )}
       {!drafts && parts.length > 0 && (
         <div className="row">
@@ -477,10 +477,11 @@ export interface GateOutput extends Partial<Pick<Loaded, "node" | "hash" | "trun
 }
 
 /** The output a gate asks about, every field in the order its step declared. Long output starts
- * folded to a few lines, with "Show all". */
-function GateOutputView({ parts }: { parts: GateOutput[] }) {
+ * folded to a few lines, with "Show all"; `whole` (the page is about this decision) folds only a
+ * very long one. */
+function GateOutputView({ parts, whole = false }: { parts: GateOutput[]; whole?: boolean }) {
   const text = parts.map((p) => valueToText(p.value)).join("\n\n");
-  const long = gateOutputIsLong(text);
+  const long = whole ? text.length > WHOLE_MAX : gateOutputIsLong(text);
   const id = useId();
   const [open, setOpen] = useState(!long);
   return (
@@ -501,6 +502,8 @@ function GateOutputView({ parts }: { parts: GateOutput[] }) {
     </div>
   );
 }
+
+const WHOLE_MAX = 12_000; // about four pages
 
 /** Output long enough to fold: more than 12 lines or 900 characters. */
 export function gateOutputIsLong(text: string): boolean {
