@@ -228,6 +228,36 @@ test("a pipeline changed in another tab: save mine, or open the newer one", asyn
   expect(await saved()).toContain("# mine");
 });
 
+test("correct a draft, teach the step, ask for a change and go back a version", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("link", { name: "Today" })).toBeVisible();
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await approval.getByRole("button", { name: "Edit", exact: true }).click();
+  await approval.getByRole("textbox", { name: "Title" }).fill("Budget: what we decided");
+  await approval.getByRole("button", { name: "Approve with my edits" }).click();
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result).toContainText("Budget: what we decided");
+
+  await page.getByRole("button", { name: "Teach this step" }).click();
+  await expect(page.getByRole("textbox", { name: /from now on/ })).toHaveValue("Write 'percent', never the sign.");
+  await page.getByRole("button", { name: "Add to the instructions" }).click();
+  await expect(page.getByText(/^Added/)).toBeVisible();
+
+  const first = page.url();
+  await page.getByRole("button", { name: "Ask for changes" }).click();
+  await page.getByLabel("What should change?").fill("Make it shorter");
+  await page.getByRole("button", { name: "Make the changes" }).click();
+  await page.waitForURL((u) => u.href !== first);
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(result).toContainText("Travel costs are cut.");
+  const versions = page.getByRole("navigation", { name: "Versions of this result" });
+  await expect(versions).toContainText("Version 1, with this change: Make it shorter");
+  await versions.getByRole("link", { name: "Version 1" }).click();
+  await expect(page).toHaveURL(first);
+  await expect(result).toContainText("Budget: what we decided");
+});
+
 test("on a phone every page fits its width, and the Chat has room", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${url()}/#token=${token()}`);

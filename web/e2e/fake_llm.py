@@ -20,6 +20,17 @@ RECEIPT = "Maple Bakery\nTOTAL | 12.40"
 MODELS = [{"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5"}]
 
 
+RULE = "Write 'percent', never the sign."
+
+
+def answer(said: str) -> dict[str, Any]:
+    if "A person corrected a text that an AI step wrote" in said:  # agentline.teach
+        return {"rule": RULE}
+    if "Make it shorter" in said:
+        return {**SUMMARY, "summary": "Travel costs are cut."}
+    return SUMMARY
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -52,6 +63,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.rstrip("/").endswith("/chat/completions"):
             return self.send_error(404)
         content = body["messages"][-1]["content"]
+        said = json.dumps(body["messages"])
         picture = isinstance(content, list) and any(p.get("type") == "image_url" for p in content)
         self._send(
             {
@@ -64,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
                         "index": 0,
                         "message": {
                             "role": "assistant",
-                            "content": RECEIPT if picture else json.dumps(SUMMARY),
+                            "content": RECEIPT if picture else json.dumps(answer(said)),
                         },
                         "finish_reason": "stop",
                     }
