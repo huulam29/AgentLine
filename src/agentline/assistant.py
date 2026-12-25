@@ -186,7 +186,8 @@ CHOOSING NODE TYPES (most steps should NOT be AI):
 - everyday actions, no script or MCP server needed: uses: web.read (`with: { url }`, one
   address or one per line, RSS too; out: {title, text, items}); uses: file.save (`with:
   { content: "{{step}}", name: "Report.md", folder?, if_exists?: new|replace|append }`, .md .txt
-  .xlsx .csv .json .html; out: {path, name}); uses: email.send (`with: { to, subject, text }`, from
+  .xlsx .csv .json .html; out: {path, name}); uses: email.send (`with: { to, subject, text,
+  attach?: "{{step}}", file_name?: Receipts.xlsx }`, from
   the user's mail account; put a gate before it unless they say otherwise).
 - wait: waiting for an outside event (a PR review).
 Skills belong to agent nodes only; a script step that does what a skill describes is a script.

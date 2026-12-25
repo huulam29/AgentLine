@@ -425,7 +425,8 @@ that list until you choose **Delete for good**.
   `.txt` for a document, `.xlsx` for a table in Excel, Numbers or Google Sheets. With no folder, files go
   to the `files` folder in Agentline's data folder. A file that's already there is kept: the new one
   gets `-2` in its name, unless you choose otherwise.
-- **Send an email** sends from your own account. The first time, **Needs setup** asks for your
+- **Send an email** sends from your own account. With **Attach as a file**, a step's result goes along as
+  a file, for example a table as an Excel file. The first time, **Needs setup** asks for your
   address and an *app password*, which your mail provider gives you in its security settings (it
   isn't the password you sign in with). Put a **Wait for approval** step before it to read every
   email before it goes out. If Agentline is stopped at the very moment it sends, it asks you

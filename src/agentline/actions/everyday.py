@@ -35,6 +35,7 @@ from agentline.registry import ActionCall
 
 MAX_PAGES = 20
 MAX_CHARS = 60_000
+MAX_ATTACHMENT = 10_000_000  # most mail servers refuse more than 20 to 25 MB, encoded
 MAX_RECIPIENTS = 50
 FILE_TYPES = (".md", ".txt", ".csv", ".xlsx", ".json", ".html")
 _NO_APPEND = "nothing can be added to an Excel file; use a .csv, or save under a new name"
@@ -158,7 +159,7 @@ def file_name(name: str) -> str:
     stem, dot, ext = name.rpartition(".")
     if not dot or f".{ext.lower()}" not in FILE_TYPES:
         if dot and re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,4}", ext):
-            raise PermanentError(f"file.save writes {', '.join(FILE_TYPES)} files, not .{ext}")
+            raise PermanentError(f"A file can end in {', '.join(FILE_TYPES)}, not in .{ext}")
         stem, ext = name, "md"
     stem = stem.strip(" .-")[:120] or "result"
     if re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", stem):
@@ -264,15 +265,33 @@ class FileSave:
         )
 
 
+def _attachment(value: Any, name: Any) -> tuple[str, bytes] | None:
+    if value is None or value == "":
+        return None
+    if not (name := str(name or "").strip()):
+        table = plainvalue.rows(plainvalue.as_value(value) if isinstance(value, str) else value)
+        name = "Result.xlsx" if table else "Result.txt"
+    name = file_name(name)
+    data = _content(value, Path(name).suffix)
+    if len(data) > MAX_ATTACHMENT:
+        raise PermanentError(
+            f"{name} is too big for an email: {len(data) / 1e6:.0f} MB, and the limit is"
+            f" {MAX_ATTACHMENT / 1e6:.0f} MB. Use Save a file instead."
+        )
+    return name, data
+
+
 @dataclass
 class EmailSend:
     """Send an email from the connected mail account. `to`: one or more addresses (a list, or
     separated by commas), `subject`, `text` (a whole output, `"{{step}}"`, becomes readable text).
+    `attach`: a step's output to send along as a file, `file_name`: its name, whose ending picks the
+    kind as in `file.save` (never a path: a pipeline can't send files of this computer).
     Returns `{sent, to, refused}`."""
 
     name: str = "email.send"
     deploy_class: bool = False
-    value_params: tuple[str, ...] = ("to", "text")
+    value_params: tuple[str, ...] = ("to", "text", "attach")
     account: Callable[[], MailAccount] = MailAccount.from_env
 
     async def __call__(self, ctx: StepContext, call: ActionCall) -> dict[str, Any]:
@@ -285,6 +304,7 @@ class EmailSend:
             raise PermanentError(f"email.send writes to at most {MAX_RECIPIENTS} people at a time")
         subject = " ".join(str(require(p, "subject", self.name)).split())[:300]
         text = plainvalue.to_text(require(p, "text", self.name))
+        file = _attachment(p.get("attach"), p.get("file_name"))
         ident = f"{ctx.run_id}/{ctx.node_id}/{ctx.iteration}/{ctx.effect_prefix}"
         mid = f"<{hashlib.sha256(ident.encode()).hexdigest()[:32]}@agentline>"
         account = self.account()
@@ -294,7 +314,7 @@ class EmailSend:
         server = await asyncio.to_thread(connection.__enter__)
 
         async def do() -> dict[str, Any]:
-            m = message(account, to, subject, text, mid)
+            m = message(account, to, subject, text, mid, file)
             return {"sent": True, "to": to, **await asyncio.to_thread(send, server, m)}
 
         try:

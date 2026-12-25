@@ -354,7 +354,7 @@ def test_file_names_from_templates_stay_in_the_folder(name: str, safe: str) -> N
 
 
 def test_what_file_save_refuses(tmp_path: Path) -> None:
-    with pytest.raises(PermanentError, match=r"not \.sh"):
+    with pytest.raises(PermanentError, match=r"not in \.sh"):
         file_name("run.sh")
     with pytest.raises(PermanentError, match="own data folder"):
         folder_for(str(paths.home() / "pipelines"))
@@ -442,6 +442,55 @@ def test_sends_one_email(h: Harness, mail: Any) -> None:
     head = sent.split("\r\n\r\n")[0]
     assert "Subject: News: a Bcc: evil@x.test" in head and "\nBcc:" not in head
     assert "From: me@bakery.test" in head and "app-password" not in sent
+
+
+ATTACH = """
+version: 1
+name: m
+nodes:
+  send:
+    type: action
+    uses: email.send
+    with: { to: ana@x.test, subject: News, text: Hi, attach: "{{payload.v}}", file_name: "NAME" }
+"""
+
+
+@pytest.mark.parametrize(
+    "name,value,sent_as",
+    [("Zoë.xlsx", {"rows": [{"a": "1"}]}, "Zoë.xlsx"), ("", {"rows": [{"a": "1"}]}, "Result.xlsx"),
+     ("", "Only text", "Result.txt"), ("../../n.csv", [{"a": "1"}], "n.csv"), ("x.md", "", None)],
+)  # fmt: skip
+def test_a_result_goes_along_as_a_file(
+    h: Harness, mail: Any, name: str, value: Any, sent_as: str | None
+) -> None:
+    from email import message_from_string
+    from email.policy import default
+
+    from agentline.tables import read_rows
+
+    h.pipeline(ATTACH.replace("NAME", name))
+    run = h.submit("m", {"v": value})
+    h.drain()
+    assert h.status(run) == "done", h.app.get_run(run)
+    (sent,) = mail.messages
+    m = message_from_string(sent, policy=default)
+    assert m.get_body().get_content().strip() == "Hi"  # type: ignore[union-attr]
+    files = list(m.iter_attachments())  # type: ignore[attr-defined]
+    assert [f.get_filename() for f in files] == ([sent_as] if sent_as else [])
+    if sent_as and sent_as.endswith(("xlsx", "csv")):
+        assert read_rows(sent_as, files[0].get_payload(decode=True)).rows == [["A"], ["1"]]
+
+
+def test_a_file_too_big_or_of_no_known_kind_sends_nothing(
+    h: Harness, mail: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("agentline.actions.everyday.MAX_ATTACHMENT", 10)
+    for name, said in (("a.txt", "too big for an email"), ("a.exe", "not in .exe")):
+        h.pipeline(ATTACH.replace("NAME", name))
+        run = h.submit("m", {"v": "word " * 20})
+        h.drain()
+        assert said in str(h.execution(run, "send#1").error)
+    assert mail.messages == []
 
 
 def test_a_crash_while_sending_asks_a_person(h: Harness, mail: Any) -> None:

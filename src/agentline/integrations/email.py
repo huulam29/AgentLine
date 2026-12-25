@@ -8,6 +8,7 @@ from the address. The connection is always encrypted, except to this computer.
 from __future__ import annotations
 
 import contextlib
+import mimetypes
 import os
 import smtplib
 import ssl
@@ -20,6 +21,10 @@ from typing import Any
 from agentline.errors import AgentlineError, PermanentError
 
 TIMEOUT = 30.0
+_TYPES = {  # not known on every computer
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "md": "text/markdown",
+}
 LOCAL = ("localhost", "127.0.0.1", "::1")
 HOSTS = {
     "gmail.com": "smtp.gmail.com",
@@ -113,7 +118,12 @@ class MailAccount:
 
 
 def message(
-    account: MailAccount, to: list[str], subject: str, text: str, message_id: str
+    account: MailAccount,
+    to: list[str],
+    subject: str,
+    text: str,
+    message_id: str,
+    file: tuple[str, bytes] | None = None,
 ) -> EmailMessage:
     m = EmailMessage()
     m["From"] = account.sender
@@ -122,6 +132,14 @@ def message(
     m["Date"] = formatdate(localtime=True)
     m["Message-ID"] = message_id
     m.set_content(text)
+    if file is not None:
+        name, data = file
+        kind, _ = mimetypes.guess_type(name)
+        main, _, sub = (_TYPES.get(name.rpartition(".")[2]) or kind or "").partition("/")
+        if main and sub:
+            m.add_attachment(data, maintype=main, subtype=sub, filename=name)
+        else:
+            m.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
     return m
 
 
