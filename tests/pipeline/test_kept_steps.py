@@ -27,10 +27,11 @@ class Count:
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.word = "no."
 
     async def run(self, req: RunRequest) -> RunResult:
         self.calls.append(req.node_id)
-        return RunResult(output=f"{req.node_id} no. {len(self.calls)}", cost_usd=0.5)
+        return RunResult(output=f"{req.node_id} {self.word} {len(self.calls)}", cost_usd=0.5)
 
 
 class World:
@@ -96,6 +97,29 @@ def test_the_step_before_keeps_its_result_and_costs_nothing(w: World) -> None:
     assert w.ai.calls == ["write"] and w.app.result(third, "facts") == w.app.result(first, "facts")
     w.ask(first, fresh=True)
     assert w.ai.calls == ["facts", "write"]
+
+
+@pytest.mark.parametrize("damage", ["missing", "broken"])
+def test_a_result_whose_file_is_gone_is_made_again(
+    w: World, damage: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w.load(FACTS + WRITE)
+    first = w.run()
+    lost = w.execs(first)["facts"].result_ref
+    store = w.app.scheduler.artifacts
+    real = store.read_bytes
+
+    def read(tx: Any, digest: str) -> bytes | None:
+        if digest != lost:
+            return real(tx, digest)
+        if damage == "broken":
+            raise FileNotFoundError(digest)
+        return None
+
+    monkeypatch.setattr(store, "read_bytes", read)
+    w.ai.word = "again no."  # another text: the same one would be the lost file again
+    new = w.ask(first)
+    assert w.ai.calls == ["facts", "write"] and w.app.get_run(new).status == "done"  # type: ignore[union-attr]
 
 
 def test_nothing_is_kept_after_a_change_to_the_pipeline(w: World) -> None:
@@ -183,7 +207,7 @@ def test_a_failure_while_keeping_creates_no_run(w: World, monkeypatch: pytest.Mo
         raise OSError("disk full")
 
     with monkeypatch.context() as mp:
-        mp.setattr(w.app.scheduler.artifacts, "load", broken)
+        mp.setattr(w.app.scheduler, "_store_result", broken)
         with w.app.ledger.read() as tx:
             keep = {n: x for n, x in w.execs(first).items() if n == "facts"}
             before = len(tx.list_runs(None, 100))

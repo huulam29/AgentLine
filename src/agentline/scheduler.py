@@ -158,7 +158,12 @@ class Scheduler:
                     continue
                 if source.result_ref != was.result_ref:
                     continue
-                result = self.artifacts.load(tx, source.result_ref)
+                try:
+                    result = self.artifacts.load(tx, source.result_ref)
+                except (OSError, ValueError):
+                    result = None
+                if result is None:  # its file is gone: the step does its work again
+                    continue
                 now = self.clock()
                 self._transition(tx, ex, E.RUNNING, Fence(E.READY), started_at=now)
                 self.complete(tx, ex, result, Fence(E.RUNNING), {"kept_from": source.run_id})
