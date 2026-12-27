@@ -350,8 +350,9 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      paste them or add an Excel or CSV file. "files": true instead of rows: one run for each file
      attached in this conversation. Never make rows up,
     {"type": "list", "list": "<list id>", "op": "pause" | "resume" | "stop" | "retry" |
-     "use"} (LISTS in LIVE STATE; stop can't be undone, retry repeats only the failed rows, use
-     opens Start a run with all finished results as one text, for the user to pick the pipeline),
+     "use" | "again"} (LISTS in LIVE STATE; stop can't be undone, retry repeats only the failed
+     rows, use opens Start a run with all finished results as one text, for the user to pick the
+     pipeline, again opens Run a list with the same rows and answers),
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
     {"type": "run_edit", "runs": ["<run id>", ...], "title": "<a new name, one run only; \"\" goes
      back to the automatic title>", "pinned": true, "archived": true} (only what changes),
@@ -1044,7 +1045,7 @@ def _schedules_live(files: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-LIST_OPS = ("pause", "resume", "stop", "retry", "use")
+LIST_OPS = ("pause", "resume", "stop", "retry", "use", "again")
 
 
 def _check_run_list(a: dict[str, Any], live: Live) -> list[str]:

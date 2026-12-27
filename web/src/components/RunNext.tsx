@@ -2,6 +2,7 @@
 // result to another pipeline. Both open Start a run, filled in; nothing starts by itself.
 import { useState } from "react";
 import { api } from "../api";
+import { handFiles } from "../lib/lists";
 import { toast } from "../lib/live";
 import { resultSources, valueToText } from "../lib/result";
 import { runTitle } from "../lib/runList";
@@ -23,6 +24,13 @@ export async function runAgain(id: string): Promise<void> {
 export async function handOnList(id: string): Promise<void> {
   const r = await api.listTogether(id);
   startWith({ from: r.title, text: r.text, results: r.results });
+}
+
+/** "Run again" of a list: Run a list, filled in. */
+export async function openListAgain(id: string): Promise<void> {
+  const again = await api.listAgain(id);
+  handFiles({ pipeline: again.pipeline, files: [], again });
+  window.location.hash = `#/lists/new?pipeline=${encodeURIComponent(again.pipeline)}`;
 }
 
 function openAgain(detail: RunDetail): void {

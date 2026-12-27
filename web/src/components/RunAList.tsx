@@ -7,7 +7,7 @@ import { droppedFiles } from "../lib/drop";
 import { FILE_TYPES, tooBig, wordsText, type FileText } from "../lib/files";
 import { HOWS, MAX_FILES, estimateText, fileRefusal, filesWord, holdsRows, previewRows, rowsOfFiles, rowsWord, startWords, takeFiles, withColumn, type How, type ListCheck, type RowsRead } from "../lib/lists";
 import { isPicture } from "../lib/picture";
-import { payloadFrom, startForm, type FormField, type FormValues } from "../lib/startForm";
+import { payloadFrom, startForm, valuesFrom, type FormField, type FormValues } from "../lib/startForm";
 import { pipelineTitle } from "../lib/titles";
 import { Icon } from "./Icon";
 import { PreflightIssues, needsSetup } from "./Preflight";
@@ -37,6 +37,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
   const [handed] = useState(() => takeFiles(wanted)); // from Start a run
   const [fit] = useState(() => usable(handed?.files ?? []));
   const [docs, setDocs] = useState<FileText[]>(fit.files); // one run per file
+  const [kept, setKept] = useState(handed?.again ?? null); // an earlier list's rows
   const [progress, setProgress] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<string[]>(fit.wrong);
   const adding = useRef(0); // which reading still counts
@@ -49,7 +50,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
   const [form, setForm] = useState<{ pipeline: string; fields: FormField[]; base: Record<string, unknown> } | null>(null);
   const [values, setValues] = useState<FormValues>({});
   const [check, setCheck] = useState<ListCheck | null>(null);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(handed?.again?.title ?? "");
   const [atOnce, setAtOnce] = useState(3);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +80,9 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
         const f = startForm(i);
         setForm({ pipeline, fields: f.fields, base: {} });
         const from = handed?.pipeline === pipeline ? handed : null;
-        setValues({ ...f.values, ...from?.values });
+        const before = from?.again;
+        setValues({ ...(before ? valuesFrom(f.fields, { ...f.base, ...before.shared }) : f.values), ...from?.values });
+        if (before) setMapping(before.mapping);
         if (from?.field) setMapping({ [from.field]: 1 }); // the column Text
       })
       .catch((e) => live && setError(errText(e)));
@@ -90,6 +93,11 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
 
   // what was pasted or chosen, as rows
   useEffect(() => {
+    if (kept) {
+      setRead({ rows: kept.rows, header: true, how: "table", notes: [] });
+      setHeader(true);
+      return;
+    }
     if (docs.length) {
       setRead(rowsOfFiles(docs));
       setHeader(true);
@@ -127,7 +135,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
       live = false;
       clearTimeout(t);
     };
-  }, [file, text, how, docs]);
+  }, [file, text, how, docs, kept]);
   useEffect(() => () => void adding.current++, []); // left the page: stop reading
 
   // what would run
@@ -170,6 +178,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
     setSkipped([]);
     setText("");
     setFile(null);
+    setKept(null);
     setHow(undefined);
     if (!docs.length) setMapping(null);
     for (const [i, f] of picked.entries()) {
@@ -203,6 +212,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
     setProgress(null);
     setFile(null);
     setDocs([]);
+    setKept(null);
     setSkipped([]);
     setMapping(null);
   };
@@ -214,6 +224,8 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
       return;
     }
     setSkipped([]);
+    setKept(null);
+    setMapping(null);
     setText("");
     setHow(undefined);
     setFile(f);
@@ -290,7 +302,14 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
         }}
       >
         <h2 id="list-rows">Your rows</h2>
-        {docs.length > 0 || progress ? (
+        {kept ? (
+          <p className="list-file">
+            <Icon name="again" /> The rows of <strong>{kept.title}</strong>
+            <button type="button" className="link" onClick={clear}>
+              Use something else
+            </button>
+          </p>
+        ) : docs.length > 0 || progress ? (
           <div className="list-docs">
             {docs.length > 0 && (
               <ul className="file-list" aria-label="Your files">
@@ -372,7 +391,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
         {read && (
           <div className="list-read">
             <span role="status">{reading ? "Reading…" : docs.length ? `One run for each of ${filesWord(docs.length)}` : `${rowsWord(read.rows.length - (header ? 1 : 0))} found`}</span>
-            {!file && !docs.length && (
+            {!file && !docs.length && !kept && (
               <label>
                 Split by{" "}
                 <select value={read.how} onChange={(e) => setHow(e.target.value as How)}>
@@ -384,7 +403,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
                 </select>
               </label>
             )}
-            {read.rows.length > 1 && !docs.length && (
+            {read.rows.length > 1 && !docs.length && !kept && (
               <label>
                 <input
                   type="checkbox"

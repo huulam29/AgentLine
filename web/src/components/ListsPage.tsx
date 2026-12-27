@@ -11,7 +11,7 @@ import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
 import { Icon, Status } from "./Icon";
 import { RunAList } from "./RunAList";
-import { handOnList } from "./RunNext";
+import { handOnList, openListAgain } from "./RunNext";
 import "../styles/lists.css";
 
 const POLL_MS = 4000;
@@ -218,6 +218,15 @@ function OneList({ id }: { id: string }) {
         >
           <Icon name="download" /> Save as an Excel file
         </button>
+        {(l.state === "done" || l.state === "stopped") && (
+          <button
+            type="button"
+            title="Opens Run a list with the same rows and answers"
+            onClick={() => void openListAgain(id).catch((e: Error) => toast(e.message, "error"))}
+          >
+            <Icon name="again" /> Run again
+          </button>
+        )}
         {c.done > 0 && (
           <button
             type="button"

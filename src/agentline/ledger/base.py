@@ -532,8 +532,8 @@ class LedgerTx(Protocol):
     def update_batch_row(
         self, batch_id: str, idx: int, *, expect_state: str | None = None, **fields: Any
     ) -> bool: ...
-    def list_batch_rows(self, batch_id: str) -> list[BatchRow]:
-        """In order, with their runs' fields and without payloads."""
+    def list_batch_rows(self, batch_id: str, *, payloads: bool = False) -> list[BatchRow]:
+        """In order, with their runs' fields; `payloads`: also what each row answered."""
         ...
 
     def batch_counts(

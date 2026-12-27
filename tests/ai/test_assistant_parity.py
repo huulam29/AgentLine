@@ -340,6 +340,7 @@ CASES: list[tuple[dict[str, Any], str]] = [
     ({"type": "run_list", "pipeline": "dev-cycle", "rows": [{"key": "A"}] * 201}, "at most 200"),
     ({"type": "list", "list": "l1", "op": "pause"}, ""),
     ({"type": "list", "list": "l1", "op": "use"}, ""),
+    ({"type": "list", "list": "l1", "op": "again"}, ""),
     ({"type": "list", "list": "l2", "op": "pause"}, "no list"),
     ({"type": "list", "list": "l1", "op": "delete"}, "op must be"),
     ({"type": "review", "run": "r1"}, ""),

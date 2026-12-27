@@ -110,7 +110,7 @@ export type MoreAction = (
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string; files?: boolean }
   | { type: "run_list"; pipeline: string; files?: boolean; title?: string; rows?: Record<string, unknown>[]; shared?: Record<string, unknown> }
   /** `title` is the list's, added by the server's check */
-  | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry" | "use"; title?: string }
+  | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry" | "use" | "again"; title?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
   | { type: "run_delete"; runs: string[] }
@@ -314,7 +314,7 @@ export function actionTitle(a: AssistantAction): string {
     case "run_list":
       return a.rows ? `Run ${a.pipeline} for ${a.rows.length} ${a.rows.length === 1 ? "row" : "rows"}` : `Run ${a.pipeline} for a whole list`;
     case "list":
-      return `${{ pause: "Pause", resume: "Go on with", stop: "Stop", retry: "Try the failed rows again:", use: "Use in another pipeline: the results of" }[a.op]} ${a.title ?? "the list"}`;
+      return `${{ pause: "Pause", resume: "Go on with", stop: "Stop", retry: "Try the failed rows again:", use: "Use in another pipeline: the results of", again: "Run again:" }[a.op]} ${a.title ?? "the list"}`;
     case "run_message":
       return `Message run ${a.run}`;
     case "retry":
@@ -471,6 +471,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "list":
       if (a.op === "stop") return ["rows that haven't started never will; this can't be undone"];
       if (a.op === "pause") return ["runs that have started finish"];
+      if (a.op === "again") return ["opens Run a list with the same rows and answers; nothing starts by itself"];
       if (a.op === "use") return ["opens Start a run with every finished result filled in; nothing starts by itself"];
       return [];
     case "schedule":
@@ -665,6 +666,7 @@ export interface ApplyDeps {
   chatFiles(): ChatFile[];
   openWithFiles(pipeline: string, files: ChatFile[], payload?: unknown): void;
   handOnList(id: string): Promise<unknown>;
+  openListAgain(id: string): Promise<unknown>;
   listDo(id: string, op: "pause" | "resume" | "stop" | "retry"): Promise<unknown>;
   /** opens Run a list with the pipeline picked */
   openNewList(pipeline: string, files?: ChatFile[]): void;
@@ -970,6 +972,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       return { result: "Started", list: r.id };
     }
     case "list":
+      if (a.op === "again") {
+        await deps.openListAgain(a.list);
+        return { result: "Run a list is open with the same rows", list: a.list };
+      }
       if (a.op === "use") {
         await deps.handOnList(a.list);
         return { result: "Start a run is open with the results", list: a.list };

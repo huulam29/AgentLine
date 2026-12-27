@@ -10,7 +10,7 @@ import type { DocxBlock } from "./lib/exports";
 import type { FileText } from "./lib/files";
 import type { GithubLogin, GithubSetup, GithubTest } from "./lib/github";
 import type { Identity, Person } from "./lib/people";
-import type { ListBody, ListCheck, ListPage, ListSummary, RowsRead } from "./lib/lists";
+import type { ListBody, ListCheck, ListPage, ListSummary, ListAgain, RowsRead } from "./lib/lists";
 import type { TemplateInfo } from "./lib/templates";
 import type { GithubStatus, TriageRecord } from "./lib/triage";
 import type { Adoption, Lesson, LessonStatus, Probe, ReviewConfig, ReviewRecord } from "./lib/review";
@@ -757,6 +757,7 @@ export const api = {
   lists: () => call<{ lists: ListSummary[] }>("GET", "/lists"),
   list: (id: string) => call<ListPage>("GET", `/lists/${enc(id)}`),
   listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
+  listAgain: (id: string) => call<ListAgain>("GET", `/lists/${enc(id)}/again`),
   listTogether: (id: string) => call<{ title: string; text: string; results: number; rows: number }>("GET", `/lists/${enc(id)}/together`),
   listExcel: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/xlsx`)).blob(),
   /** An Excel file, one sheet per table (agentline.xlsxwrite). */

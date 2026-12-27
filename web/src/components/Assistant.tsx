@@ -2,7 +2,7 @@
 // proposing cards the user applies; each applies through the same API as its GUI page
 // (lib/assistant.ts applyAction). Key values are typed into a password field here and go
 // straight to /api/secrets, never to the model.
-import { handOnList } from "./RunNext";
+import { handOnList, openListAgain } from "./RunNext";
 import { defaultChoice, openSetupAndReturn } from "../lib/setup";
 import { harnessTitle, listWords } from "../lib/words";
 import { Icon } from "./Icon";
@@ -155,6 +155,7 @@ export const deps: ApplyDeps = {
     return r;
   },
   handOnList,
+  openListAgain,
   listDo: async (id, op) => {
     await api.listDo(id, op);
     runsChanged();

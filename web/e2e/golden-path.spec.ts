@@ -290,6 +290,15 @@ test("several files at once: one run per file", async ({ page }) => {
   await expect(next.getByRole("textbox", { name: "Text to summarize" })).toHaveValue(/^# 2 files\n\n## march\.rtf\n\n/);
   await next.getByRole("button", { name: "Cancel" }).click();
 
+  // once it is done, the same rows again
+  await page.getByRole("link", { name: "Read and decide the one that waits" }).click();
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("navigation", { name: "This run's list" }).getByRole("link", { name: "2 files" }).click();
+  await page.getByRole("button", { name: "Run again" }).click();
+  await expect(page.getByText("The rows of 2 files")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Text to summarize" })).toHaveValue("1");
+  await expect(page.getByRole("button", { name: "Start 2 runs" })).toBeEnabled();
+
   // the same from Start a run: the files are already read
   await page.goto(`${url()}/#/runs/new`);
   const dialog = page.getByRole("dialog", { name: "Start a run" });

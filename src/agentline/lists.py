@@ -615,6 +615,41 @@ def together(app: Any, list_id: str) -> dict[str, Any]:
     return {"title": b.title, "text": text, "results": len(done), "rows": going}
 
 
+def again(app: Any, list_id: str) -> dict[str, Any]:
+    """The list as it was started, to fill in Run a list with: {pipeline, title, rows (the column
+    names first), mapping, shared}. Which column answered which question isn't stored: it is the
+    one whose cells give the answers the rows have."""
+    with app.ledger.read() as tx:
+        b = _get(tx, list_id)
+        stored = tx.list_batch_rows(list_id, payloads=True)
+        rows = [r for r in stored if any(r.cells)]  # not the deleted ones
+    if not rows:
+        raise ValidationError("The rows of this list were deleted.")
+    questions = questions_of(app, b.flow)
+    named = tables.match(questions, b.columns)
+    mapping: dict[str, int] = {}
+    for q in questions:
+        name = q["name"]
+        had = [r for r in rows if name in r.payload]
+        order = [named[name]] if name in named else []
+        for i in [*order, *range(len(b.columns))]:
+            if had and i not in mapping.values() and all(_gave(q, r, i) for r in had):
+                mapping[name] = i
+                break
+    return {
+        "pipeline": b.flow,
+        "title": b.title,
+        "rows": [b.columns, *(r.cells for r in rows)],
+        "mapping": mapping,
+        "shared": {k: v for k, v in b.shared.items() if k in {q["name"] for q in questions}},
+    }
+
+
+def _gave(q: dict[str, Any], r: BatchRow, column: int) -> bool:
+    cell = r.cells[column] if column < len(r.cells) else ""
+    return bool(tables.convert(q, cell)[0] == r.payload[q["name"]])
+
+
 def spreadsheet(app: Any, list_id: str) -> tuple[str, list[list[str]]]:
     """(title, table): the rows as given, what became of each, and every field of its result."""
     b, rows, results = _results(app, list_id)

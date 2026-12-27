@@ -118,7 +118,17 @@ export function rowsOfFiles(files: { name: string; text: string }[]): RowsRead {
   return { rows: [["File", "Text"], ...files.map((f) => [f.name, f.text])], header: true, how: "table", notes: [] };
 }
 
-/** Files dropped on a box of Start a run, on their way to Run a list with the other answers. In
+/** GET /api/lists/{id}/again: a list as it was started. */
+export interface ListAgain {
+  pipeline: string;
+  title: string;
+  /** the column names first */
+  rows: string[][];
+  mapping: Record<string, number>;
+  shared: Record<string, unknown>;
+}
+
+/** Files dropped on a box of Start a run, or an earlier list, on their way to Run a list. In
  * memory only, like a Seed (lib/startWith.ts). */
 export interface HandedFiles {
   pipeline: string;
@@ -126,6 +136,8 @@ export interface HandedFiles {
   field?: string;
   files: FileText[];
   values?: FormValues;
+  /** "Run again" of a list */
+  again?: ListAgain;
 }
 let handed: HandedFiles | null = null;
 export const handFiles = (h: HandedFiles): void => void (handed = h);

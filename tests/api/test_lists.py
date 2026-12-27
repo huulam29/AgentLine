@@ -189,6 +189,32 @@ def test_pause_resume_stop(c: tuple[TestClient, App, Path]) -> None:
     post(client, "/l_none/pause", code=404)
 
 
+def test_run_a_list_again(c: tuple[TestClient, App, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    client, app, _ = c
+    # columns with other names, matched by hand, a row left out, one answer for all of them
+    rows = [["What", "Who"], ["Friendly", "It broke"], ["", "Thanks"], ["loud", "Hi"]]
+    body = {
+        "pipeline": "replies", "title": "June", "rows": rows, "header": True, "leave_out": True,
+        "mapping": {"message": 1, "tone": 0},
+    }  # fmt: skip
+    list_id = post(client, "", body)["id"]
+    got = client.get(f"/api/lists/{list_id}/again").json()
+    assert got == {
+        "pipeline": "replies", "title": "June", "rows": rows, "shared": {},
+        "mapping": {"message": 1, "tone": 0},
+    }  # fmt: skip
+    one = {"pipeline": "replies", "rows": [["A"], ["B"]], "shared": {"tone": "Formal"}}
+    list_id = post(client, "", one)["id"]
+    got = client.get(f"/api/lists/{list_id}/again").json()
+    assert (got["mapping"], got["shared"]) == ({"message": 0}, {"tone": "Formal"})
+    assert got["rows"] == [["Column 1"], ["A"], ["B"]]
+    seen = post(client, "/check", {**got, "header": True})  # what the page does with it
+    assert seen["ready"] == 2 and not seen["stopped_by"]
+    monkeypatch.setattr(app, "flow_names", list)  # the pipeline was deleted
+    r = client.get(f"/api/lists/{list_id}/again")
+    assert r.status_code == 422 and "no pipeline" in r.json()["detail"]
+
+
 def test_failures_in_a_row_pause_it_and_retry_goes_on(c: tuple[TestClient, App, Path]) -> None:
     client, app, _ = c
     body = {"pipeline": "fails", "rows": [[str(i)] for i in range(8)], "at_once": 5}
