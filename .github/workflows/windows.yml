@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  group: windows-${{ github.sha }}
   cancel-in-progress: true
 
 env:
@@ -33,7 +33,18 @@ jobs:
           - { name: api, tests: tests/api }
           - { name: pipeline, tests: tests/pipeline }
           - { name: runners, tests: tests/runners tests/ledger }
-          - { name: core, tests: tests/core }
+          - { name: core advisor, tests: tests/core/test_advisor.py }
+          - { name: core effects, tests: tests/core/test_effects.py }
+          - { name: core engine, tests: tests/core/test_engine.py }
+          - { name: core graph, tests: tests/core/test_graph.py }
+          - { name: core pipeline_files, tests: tests/core/test_pipeline_files.py }
+          - { name: core retry_in, tests: tests/core/test_retry_in.py }
+          - { name: core runtitles, tests: tests/core/test_runtitles.py }
+          - { name: core sleep, tests: tests/core/test_sleep.py }
+          - { name: core states, tests: tests/core/test_states.py }
+          - { name: core tables, tests: tests/core/test_tables.py }
+          - { name: core writes, tests: tests/core/test_writes.py }
+          - { name: core xlsxwrite, tests: tests/core/test_xlsxwrite.py }
           - { name: cli, tests: tests/cli }
           - { name: rest, tests: "tests --ignore=tests/ai --ignore=tests/api --ignore=tests/pipeline --ignore=tests/runners --ignore=tests/ledger --ignore=tests/core --ignore=tests/cli" }
     defaults:
