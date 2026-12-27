@@ -183,9 +183,12 @@ def columns_of(rows: Sequence[Sequence[str]], header: bool) -> list[str]:
 
 def match(questions: Sequence[dict[str, Any]], columns: Sequence[str]) -> dict[str, int]:
     """{question name: column index}: the same words first, then one inside the other; a single
-    column answers the main question whatever it is called."""
+    column answers the main question whatever it is called, and so does the text of a list made
+    from files (columns File and Text, web `rowsOfFiles`)."""
     out: dict[str, int] = {}
     names = [fold(c) for c in columns]
+    if names == ["file", "text"] and (main := main_question(questions)) is not None:
+        out[main["name"]] = 1
 
     def words(q: dict[str, Any]) -> list[str]:
         key = str(q["name"])

@@ -397,6 +397,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 135 (spec 040): `email.send` attaches a step's result (`attach`, `file_name`); values only, never a path.
 - Phase 136 (spec 041): a backup every day (`autobackup.py`, `<home>/state/autobackup.json`, `/api/app/autobackup`), off until chosen.
 - Phase 137: .pptx, .odt, .odp, .ods and .rtf files (`officetext.py`, called by `textfiles.read_file`; .ods also in `tables.read_rows`).
+- Phase 138: Run a list takes several files, one run per file (`rowsOfFiles` in `lib/lists.ts`; columns File and Text, which
+  `tables.match` gives to the main question). Read one by one through `/files/text|picture`; nothing new on the server.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

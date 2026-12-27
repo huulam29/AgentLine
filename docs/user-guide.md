@@ -478,6 +478,9 @@ list** in **Start a run**, or **More**, then **Lists**, then **Run a list**.
 
 1. Choose the pipeline, and paste your rows or add an Excel or CSV file. Cells copied from a
    spreadsheet work, and so does one text per line. Leave an empty line between longer texts.
+   To do the same for many files, for example a summary of each letter, add them all at once: every
+   file becomes one run. Word, PowerPoint, PDF, text, email and photos work, and your AI provider
+   reads the photos. A file that is empty, or longer than 50,000 characters, is named and left out.
 2. Under **What each run gets**, check which column answers which question. A question without a
    column gets the same answer in every row.
 3. Rows that can't run are listed with the reason, for example an empty answer. Fix them, or start

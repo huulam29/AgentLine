@@ -84,6 +84,7 @@ def test_match() -> None:
     assert tables.match(QS, ["Customer message"]) == {"message": 0}
     assert tables.match(QS, ["Column 1"]) == {"message": 0}
     assert tables.match(QS, ["Column 1", "Column 2"]) == {}
+    assert tables.match(QS, ["File", "Text"])["message"] == 1  # a list made from files
 
 
 @pytest.mark.parametrize(

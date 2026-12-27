@@ -94,6 +94,29 @@ export const HOWS: { value: How; label: string }[] = [
   { value: "table", label: "A table" },
 ];
 
+// -- one run per file ---------------------------------------------------------------------------
+export const MAX_FILES = 200; // tables.MAX_ROWS
+const MAX_CELL = 50_000; // tables.MAX_CELL
+const MAX_CHARS = 2_000_000; // tables.MAX_CHARS
+
+/** One file that holds the rows itself; anything else (a letter, a photo, several files) is a row
+ * per file. */
+export const holdsRows = (files: { name: string }[]) => files.length === 1 && /\.(xlsx|ods|csv|tsv|txt|md)$/i.test(files[0].name);
+
+/** Why a file's text can't be one more row, or null. */
+export function fileRefusal(name: string, text: string, before: { text: string }[]): string | null {
+  if (!text.trim()) return `${name}: there is no text in this file.`;
+  if (text.length > MAX_CELL) return `${name}: this is too long for a list (over ${MAX_CELL.toLocaleString("en-US")} characters). Use it in Start a run instead.`;
+  if (before.reduce((n, f) => n + f.text.length, text.length) > MAX_CHARS) return `${name}: these files are too long together. Start a second list with the rest.`;
+  return null;
+}
+
+/** The files as rows. The server gives the column Text to the pipeline's main question. */
+export function rowsOfFiles(files: { name: string; text: string }[]): RowsRead {
+  return { rows: [["File", "Text"], ...files.map((f) => [f.name, f.text])], header: true, how: "table", notes: [] };
+}
+
+export const filesWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;
 export const rowsWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
 const runsWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "run" : "runs"}`;
 

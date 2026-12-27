@@ -258,6 +258,28 @@ test("correct a draft, teach the step, ask for a change and go back a version", 
   await expect(result).toContainText("Budget: what we decided");
 });
 
+test("several files at once: one run per file", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("agentline:setup-skipped", "1"));
+  await page.goto(`${url()}/#token=${token()}`);
+  await page.goto(`${url()}/#/lists/new`);
+  await page.getByRole("combobox", { name: "Pipeline" }).selectOption("summarize-and-approve");
+  await page.locator('.list-new input[type="file"]').setInputFiles([
+    { name: "march.rtf", mimeType: "application/rtf", buffer: Buffer.from("{\\rtf1\\ansi March notes: travel costs go down.}") },
+    { name: "april.txt", mimeType: "text/plain", buffer: Buffer.from("April notes: hiring stays on plan.") },
+    { name: "empty.txt", mimeType: "text/plain", buffer: Buffer.from("") },
+  ]);
+  const files = page.getByRole("list", { name: "Your files" });
+  await expect(files.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("alert").filter({ hasText: "empty.txt" })).toBeVisible();
+  // the text answers the pipeline's question without any matching by hand
+  await expect(page.getByRole("combobox", { name: "Text to summarize" })).toHaveValue("1");
+  await expect(page.getByRole("cell", { name: "March notes: travel costs go down." })).toBeVisible();
+  await page.getByRole("button", { name: "Start 2 runs" }).click();
+  await expect(page).toHaveURL(/#\/lists\/l[0-9a-f]{8}/);
+  await expect(page.getByRole("heading", { name: "2 files" })).toBeVisible();
+  await expect(page.getByText("0 of 2 done, 2 need you")).toBeVisible();
+});
+
 test("on a phone every page fits its width, and the Chat has room", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${url()}/#token=${token()}`);

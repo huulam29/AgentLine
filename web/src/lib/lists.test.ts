@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api";
-import { countsText, estimateText, grouped, listOfRun, listStatus, nextWaiting, shownLists, startWords, withColumn, type ListCounts, type ListSummary } from "./lists";
+import { countsText, estimateText, fileRefusal, grouped, holdsRows, listOfRun, listStatus, nextWaiting, rowsOfFiles, shownLists, startWords, withColumn, type ListCounts, type ListSummary } from "./lists";
 
 const none: ListCounts = { total: 30, done: 0, working: 0, needs_you: 0, failed: 0, rejected: 0, cancelled: 0, queued: 0, left_out: 0 };
 const summary = (o: Partial<ListSummary>): ListSummary => ({
@@ -35,6 +35,23 @@ describe("a list in words", () => {
     expect(startWords({ ready: 1, rows: 1 }, 0)).toBe("Start 1 run");
     expect(startWords({ ready: 28, rows: 30 }, 2)).toBe("Start 28 runs without the other 2");
     expect(estimateText(null)).toContain("isn't known yet");
+  });
+});
+
+describe("one run per file", () => {
+  it("knows a file that holds the rows from files that are rows", () => {
+    expect(holdsRows([{ name: "June.CSV" }])).toBe(true);
+    expect(holdsRows([{ name: "letter.pdf" }])).toBe(false);
+    expect(holdsRows([{ name: "a.csv" }, { name: "b.csv" }])).toBe(false);
+  });
+  it("makes a row of each file", () => {
+    expect(rowsOfFiles([{ name: "a.pdf", text: "Dear" }]).rows).toEqual([["File", "Text"], ["a.pdf", "Dear"]]);
+  });
+  it("says why a file can't be a row", () => {
+    expect(fileRefusal("a.txt", " ", [])).toContain("no text");
+    expect(fileRefusal("a.txt", "x".repeat(50_001), [])).toContain("too long for a list");
+    expect(fileRefusal("a.txt", "x".repeat(50_000), Array(40).fill({ text: "x".repeat(50_000) }))).toContain("second list");
+    expect(fileRefusal("a.txt", "x".repeat(50_000), [])).toBeNull();
   });
 });
 
