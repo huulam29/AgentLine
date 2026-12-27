@@ -35,6 +35,28 @@ jobs:
       - name: pytest (not slow)
         run: uv run pytest -m "not slow"
 
+  postgres:
+    name: Ledger on Postgres (contract tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: throwaway # this job's own container, gone with it
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - run: uv sync --extra server --extra postgres
+      - run: uv run pytest tests/ledger -rs
+        env:
+          AGENTLINE_PG_DSN: postgresql://postgres:throwaway@localhost:5432/postgres
+
   web:
     name: Web (vitest + tsc + build)
     runs-on: ubuntu-latest
