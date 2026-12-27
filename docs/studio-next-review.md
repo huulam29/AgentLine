@@ -64,6 +64,8 @@ Phase notes: `docs/phase-125.md` to `docs/phase-142.md`; before that `docs/phase
   reading a folder, and its notifications, are unseen.
 - Data made with the released 1.0.0 was upgraded and its waiting run finished here (`docs/phase-101.md`).
 - CI runs the ledger's tests and the crash tests on a real Postgres; the studio itself has not run on one.
+- CI runs the fast suite on native Windows (2,026 tests, `docs/phase-56.md`). Nobody has used the studio
+  there, and the slow, crash and browser tests don't run there.
 - Not run on a network drive.
 - New dependency: `pypdf` (pure Python, in the `server` extra).
 - Decisions made for you are in ARCHITECTURE.md §12, rows 95-108.

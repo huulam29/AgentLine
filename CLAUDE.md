@@ -545,6 +545,8 @@ uv run python -m agentline.api.dev --pipelines examples --db /tmp/x.db --port 87
   `~/.agentline` is never touched; `App()` loads `$AGENTLINE_HOME/secrets.env`.
 - The repo path may contain spaces: shell-quote paths in generated scripts and command strings.
 - Tests are sync and call `asyncio.run(...)` (no pytest-asyncio dependency).
+- CI runs the fast suite on Windows (`windows.yml`). Give `ids=` to parametrized cases with big data: the
+  data becomes the test's name, and `tests/conftest.py` refuses names over 10,000 characters.
 - On this Windows build machine pytest runs natively since phase 56; WSL (a Linux clone) is
   still the check for POSIX-only paths.
 - `ruff check --fix` can delete `except ... as e` bindings used only inside lambdas; bind to a
