@@ -36,9 +36,11 @@ jobs:
         run: uv run pytest -m "not slow"
 
   postgres:
-    name: Ledger on Postgres (contract tests)
+    name: Postgres (ledger contract + crash tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      AGENTLINE_PG_DSN: postgresql://postgres:throwaway@localhost:5432/postgres
     services:
       postgres:
         image: postgres:17
@@ -54,8 +56,9 @@ jobs:
           enable-cache: true
       - run: uv sync --extra server --extra postgres
       - run: uv run pytest tests/ledger -rs
-        env:
-          AGENTLINE_PG_DSN: postgresql://postgres:throwaway@localhost:5432/postgres
+      # workers killed at random: every job must still end once, with one pull request
+      - run: uv run python -m demo.chaos --target durable --jobs 20 --expect-clean --ledger-url "$AGENTLINE_PG_DSN"
+      - run: uv run python -m demo.chaos --target pipeline --jobs 20 --expect-clean --ledger-url "$AGENTLINE_PG_DSN"
 
   web:
     name: Web (vitest + tsc + build)
