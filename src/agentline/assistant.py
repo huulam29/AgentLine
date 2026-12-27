@@ -138,6 +138,8 @@ _REL = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*)
 MAX_FILES = 40
 MAX_FILE_BYTES = 200_000
 MAX_HISTORY = 30
+MAX_CONVERSATION = 150_000  # characters of all messages sent; older ones are shortened first
+MIN_OLD_MESSAGE = 1_000  # what an old message keeps at least
 MAX_MESSAGE = 60_000  # characters of one message, with the files in it (web `CHAT_FILE_ROOM`)
 
 GUIDE = """\
@@ -622,14 +624,26 @@ def stage_attachments(messages: list[dict[str, Any]], into: Path) -> dict[str, P
     return staged
 
 
-def message_text(m: dict[str, Any]) -> str:
+def message_text(m: dict[str, Any], limit: int = MAX_MESSAGE) -> str:
     """What one message says, attached files included; a cut is said, so nobody answers as if
     they had read all of it."""
     text = str(m.get("content") or "")
-    if len(text) <= MAX_MESSAGE:
+    if len(text) <= limit:
         return text
-    left = len(text) - MAX_MESSAGE
-    return f"{text[:MAX_MESSAGE]}\n[Cut here: {left:,} more characters are missing. Say so.]"
+    left = len(text) - limit
+    return f"{text[:limit]}\n[Cut here: {left:,} more characters are missing. Say so.]"
+
+
+def history(messages: list[dict[str, Any]]) -> list[tuple[dict[str, Any], str]]:
+    """The messages that are sent, oldest first, each with its text. The newest have the room: a
+    few long files early in a conversation must not make every later message too much to read."""
+    out = []
+    room = MAX_CONVERSATION
+    for m in reversed(messages[-MAX_HISTORY:]):
+        text = message_text(m, min(MAX_MESSAGE, max(MIN_OLD_MESSAGE, room)))
+        room -= len(text)
+        out.append((m, text))
+    return out[::-1]
 
 
 def build_prompt(
@@ -640,9 +654,9 @@ def build_prompt(
     transcripts: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     convo = []
-    for m in messages[-MAX_HISTORY:]:
+    for m, said in history(messages):
         role = "USER" if m.get("role") == "user" else "ASSISTANT"
-        text = f"{role}: {message_text(m)}"
+        text = f"{role}: {said}"
         if transcripts:  # an agent that can't see images gets what a vision model read
             for a in m.get("attachments") or []:
                 t = transcripts.get(str(a))

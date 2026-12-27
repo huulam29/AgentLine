@@ -402,7 +402,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 139: a list's finished results as one text for another pipeline (`lists.together`, `/api/lists/{id}/together`,
   `handOnList`, Chat `list` op `use`); too long is refused, never cut. Template `combine-texts`.
 - Phase 140: documents in the Chat (`ChatMessage.files`, read through `/files/text`, put into the message by `toHistory` /
-  `withFiles`); `assistant.message_text` is the one place that cuts a message, and it says so.
+  `withFiles`); `assistant.message_text` is the one place that cuts a message, and it says so; `assistant.history` keeps a whole conversation under 150,000 characters.
 - Phase 141: Run again for a list (`lists.again`, `/api/lists/{id}/again`, `HandedFiles.again`, Chat `list` op `again`).
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).

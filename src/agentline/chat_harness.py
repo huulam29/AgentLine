@@ -264,10 +264,10 @@ def _history(messages: list[dict[str, Any]], transcripts: dict[str, dict[str, An
     """(earlier turns as Pydantic AI messages, the last user message's text)."""
     from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-    from agentline.assistant import MAX_HISTORY, message_text
+    from agentline.assistant import history as sent
 
-    def text(m: dict[str, Any]) -> str:
-        out = message_text(m)
+    def text(m: dict[str, Any], said: str) -> str:
+        out = said
         for a in m.get("attachments") or []:
             t = transcripts.get(str(a))
             if t:
@@ -278,14 +278,14 @@ def _history(messages: list[dict[str, Any]], transcripts: dict[str, dict[str, An
                 )
         return out
 
-    msgs = messages[-MAX_HISTORY:]
+    msgs = sent(messages)
     history: list[Any] = []
-    for m in msgs[:-1]:
+    for m, said in msgs[:-1]:
         if m.get("role") == "user":
-            history.append(ModelRequest(parts=[UserPromptPart(content=text(m))]))
+            history.append(ModelRequest(parts=[UserPromptPart(content=text(m, said))]))
         else:
-            history.append(ModelResponse(parts=[TextPart(content=str(m.get("content") or ""))]))
-    return history, text(msgs[-1])
+            history.append(ModelResponse(parts=[TextPart(content=said)]))
+    return history, text(*msgs[-1])
 
 
 def _cost(usage: Any, res: Any, pricing: dict[str, Any]) -> float:
