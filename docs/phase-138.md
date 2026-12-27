@@ -19,5 +19,5 @@ several files, or one file that isn't a table, become rows: the columns **File**
   files as they were read (not edits made in the box) and the other answers along, in memory only.
 - Photos are a model call each, and the page says who read them.
 
-Not covered: the Chat can't start a list from files (its attachments are pictures only).
+The Chat does the same with files attached there (phase 140).
 Checked with a stand-in AI, not a real one.

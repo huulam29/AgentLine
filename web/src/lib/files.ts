@@ -13,6 +13,8 @@ export interface FileText {
   notes: string[];
   /** a picture: the model that read it */
   by?: string;
+  /** only its start is here (a Chat message has room for so much) */
+  cut?: boolean;
 }
 
 export const FILE_LIMIT = 10 * 1024 * 1024;
@@ -47,13 +49,19 @@ export function forChat(file: FileText, others: FileText[]): FileText | null {
   const cut = file.text.slice(0, room);
   const text = cut.slice(0, Math.max(cut.lastIndexOf(" "), room / 2));
   const words = text.split(/\s+/).filter(Boolean).length;
-  return { ...file, text: `${text}\n[The rest of this file didn't fit.]`, words, notes: [...file.notes, `Long: only the first ${wordsText(words)} go along.`] };
+  return { ...file, cut: true, text: `${text}\n[The rest of this file didn't fit.]`, words, notes: [...file.notes, `Long: only the first ${wordsText(words)} go along.`] };
 }
 
 /** What the Chat's model gets: the words, then each file between marks. */
 export function withFiles(content: string, files: Pick<FileText, "name" | "text">[] = []): string {
   const name = (n: string) => n.replace(/["\n\]]/g, " ");
   return [content, ...files.map((f) => `[File "${name(f.name)}"]\n${f.text}\n[End of "${name(f.name)}"]`)].join("\n\n");
+}
+
+/** Several files as one text, like dropping them on an empty box one after another. */
+export function joinedText(files: Pick<FileText, "name" | "text">[]): string {
+  const all = files.map((f) => ({ words: 0, notes: [], ...f }));
+  return all.reduce((box, f, i) => addFileText(box, f, i === 1 ? all[0] : null), "");
 }
 
 /** Why the browser shouldn't even send a file, or null. */

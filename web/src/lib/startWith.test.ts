@@ -62,3 +62,11 @@ describe("a result in another pipeline", () => {
     expect(boxFor([{ key: "a", label: "A", kind: "text" }])?.key).toBe("a");
   });
 });
+
+describe("the Chat's files", () => {
+  it("go into the box, next to the answers the Chat gave", () => {
+    const s = seeded(info(), { from: "a.pdf", files: true, text: "Dear", payload: { tone: "Formal", message: "made up" } });
+    expect(s.values).toMatchObject({ tone: "Formal", message: "Dear" });
+    expect(s.note).toBe('The text of a.pdf is in "The message you got".');
+  });
+});

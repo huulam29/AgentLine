@@ -4,7 +4,7 @@
 // straight to /api/secrets, never to the model.
 import { handOnList } from "./RunNext";
 import { defaultChoice, openSetupAndReturn } from "../lib/setup";
-import { harnessTitle } from "../lib/words";
+import { harnessTitle, listWords } from "../lib/words";
 import { Icon } from "./Icon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TokenDialog } from "./settings/PeoplePage";
@@ -13,7 +13,9 @@ import { ApiError, api } from "../api";
 import { ADD_HARNESS, BUILTIN_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
 import { AddHarnessDialog, AddHarnessOption } from "./AddHarness";
 import { droppedFiles } from "../lib/drop";
-import { FILE_TYPES, forChat, tooBig, wordsText, type FileText } from "../lib/files";
+import { handFiles } from "../lib/lists";
+import { answersOf, startWith } from "../lib/startWith";
+import { FILE_TYPES, forChat, joinedText, tooBig, wordsText, type FileText } from "../lib/files";
 import { saveBlob } from "../lib/download";
 import { isMacApp, nativeCall } from "../lib/native";
 import { useAppInfo } from "../lib/appinfo";
@@ -42,6 +44,7 @@ import {
   clearOldChat,
   forStorage,
   toHistory,
+  filesFor,
   transcriptByline,
   type ActionState,
   type AssistantAction,
@@ -156,7 +159,17 @@ export const deps: ApplyDeps = {
     await api.listDo(id, op);
     runsChanged();
   },
-  openNewList: (pipeline) => {
+  chatFiles: () => [], // the panel gives the conversation's (apply)
+  openWithFiles: (pipeline, files, payload) =>
+    startWith({
+      from: listWords(files.map((f) => f.name)),
+      pipeline,
+      files: true,
+      text: joinedText(files),
+      payload: answersOf(payload) ?? undefined,
+    }),
+  openNewList: (pipeline, files) => {
+    if (files) handFiles({ pipeline, files: files.map((f) => ({ ...f, notes: [] })) });
     window.location.hash = `#/lists/new?pipeline=${encodeURIComponent(pipeline)}`;
   },
   sendRunMessage: api.sendRunMessage,
@@ -414,7 +427,7 @@ export function Assistant({
     const content = text.trim();
     if ((!content && !pending.length && !docs.length) || busy || uploading) return;
     const attachments = pending;
-    const files = docs.map(({ name, text, words }) => ({ name, text, words }));
+    const files = docs.map(({ name, text, words, cut }) => ({ name, text, words, ...(cut ? { cut } : {}) }));
     const next: ChatMessage[] = [
       ...messages,
       {
@@ -476,7 +489,7 @@ export function Assistant({
     if (!a) return;
     setState(mi, ai, "applying");
     try {
-      const { issuedToken, ...r } = await applyAction(a, deps, input);
+      const { issuedToken, ...r } = await applyAction(a, { ...deps, chatFiles: () => filesFor(messages, mi) }, input);
       if (issuedToken) setIssued(issuedToken); // shown once in a popup; never on the card or in history
       if (r.changed === "settings") onSettingsChanged();
       if (r.changed === "pipelines" && r.pipeline) {

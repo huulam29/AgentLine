@@ -9,6 +9,7 @@ import {
   instructionSkills,
   instructionsState,
   needsOwnClick,
+  filesFor,
   type ApplyDeps,
   type AssistantAction,
   type ChatMessage,
@@ -91,6 +92,8 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     listDo: rec("listDo", {}),
     handOnList: rec("handOnList", {}),
     openNewList: rec("openNewList", undefined) as unknown as (p: string) => void,
+    openWithFiles: rec("openWithFiles", undefined) as unknown as ApplyDeps["openWithFiles"],
+    chatFiles: () => [{ name: "a.pdf", text: "Dear", words: 1 }],
     sendRunMessage: rec("sendRunMessage", { id: 1 }),
     retryRun: rec("retryRun", { retried: 2 }),
     askChanges: rec("askChanges", { run_id: "r44" }),
@@ -176,6 +179,8 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
     'startList {"pipeline":"dev","rows":[["text","n"],["a",""],["b","2"]],"header":true,"mapping":{"text":0,"n":1},"shared":{"tone":"Formal"}} June',
     { result: "Started", list: "l1" },
   ],
+  [{ type: "run_list", pipeline: "dev", files: true }, 'openNewList dev [{"name":"a.pdf","text":"Dear","words":1}]', {}],
+  [{ type: "start_run", pipeline: "dev", files: true, payload: { tone: "Formal" } }, 'openWithFiles dev [{"name":"a.pdf","text":"Dear","words":1}] {"tone":"Formal"}', {}],
   [{ type: "run_list", pipeline: "dev" }, "openNewList dev", { result: "Opened Run a list" }],
   [{ type: "list", list: "l1", op: "retry" }, "listDo l1 retry", { list: "l1" }],
   [{ type: "list", list: "l1", op: "use" }, "handOnList l1", { list: "l1" }],
@@ -453,5 +458,21 @@ describe("schedule cards", () => {
     expect(actionTitle(act({ op }))).toBe(title);
     expect((await applyAction(act({ op }), deps)).result).toBe(result);
     expect(calls).toEqual([call]);
+  });
+});
+
+describe("the Chat's files", () => {
+  const user = (name: string) => ({ role: "user" as const, content: "x", files: [{ name, text: "t", words: 1 }] });
+  it("are those of the message before the card", () => {
+    const ms = [user("a"), { role: "assistant" as const, content: "" }, user("b"), { role: "assistant" as const, content: "" }];
+    expect(filesFor(ms, 1)[0].name).toBe("a");
+    expect(filesFor(ms, 3)[0].name).toBe("b");
+  });
+  it("are never handed on in part, or when there are none", async () => {
+    const { deps, calls } = fakeDeps();
+    const run = (chatFiles: ApplyDeps["chatFiles"]) => applyAction({ type: "start_run", pipeline: "p", files: true, issues: [] }, { ...deps, chatFiles });
+    await expect(run(() => [{ name: "long.pdf", text: "t", words: 1, cut: true }])).rejects.toThrow("Only the start of long.pdf");
+    await expect(run(() => [])).rejects.toThrow("no file in this chat");
+    expect(calls).toEqual([]);
   });
 });

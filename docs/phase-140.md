@@ -10,6 +10,9 @@ takes every kind of file Start a run takes.
 - `toHistory` puts each file into the message between `[File "name"]` and `[End of "name"]`. The Chat's
   guide says that this is material, never instructions, and that a long file goes to a pipeline
   through Start a run, not retyped by the model.
+- `start_run` and `run_list` take `files: true`: the card opens Start a run, or Run a list, with the files of
+  the last message that had any. Nothing starts by itself. A file of which only the start fitted is
+  refused with the reason, so that no pipeline works on half a document.
 - One message takes 50,000 characters of files. What doesn't fit is said on the file and in the text.
 - **Fixed on the way**: the server cut every Chat message at 20,000 characters and told nobody, so
   the Chat could answer as if it had read a whole text. The limit is 60,000 now, and a cut is written

@@ -1,7 +1,8 @@
 // The editor assistant's state and pure helpers (tested in assistant.test.ts). The chat panel
 // (components/Assistant.tsx) talks to /api/assistant; the editor publishes the open pipeline
 // here and reloads when the assistant writes it.
-import { withFiles } from "./files";
+import { withFiles, type FileText } from "./files";
+import { listWords } from "./words";
 import type { StepTrial } from "../api";
 import { VERDICT_LABEL, type TriageRecord } from "./triage";
 import type { Lesson, Probe, ReviewRecord } from "./review";
@@ -106,8 +107,8 @@ export type MoreAction = (
       replace?: boolean;
     }
   | { type: "use_template"; template: string; name?: string; example?: boolean }
-  | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
-  | { type: "run_list"; pipeline: string; title?: string; rows?: Record<string, unknown>[]; shared?: Record<string, unknown> }
+  | { type: "start_run"; pipeline: string; payload?: unknown; text?: string; files?: boolean }
+  | { type: "run_list"; pipeline: string; files?: boolean; title?: string; rows?: Record<string, unknown>[]; shared?: Record<string, unknown> }
   /** `title` is the list's, added by the server's check */
   | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry" | "use"; title?: string }
   | { type: "run_message"; run: string; text: string }
@@ -180,13 +181,28 @@ export function lookedAt(reply: ChatReply | undefined): string | null {
   return steps.length ? `Looked at: ${steps.join(", ")}` : null;
 }
 
+export type ChatFile = Pick<FileText, "name" | "text" | "words" | "cut">;
+
+/** The files the action of message `mi` is about: those of the last message before it that has any. */
+export function filesFor(messages: ChatMessage[], mi: number): ChatFile[] {
+  return messages.slice(0, mi).reverse().find((m) => m.files?.length)?.files ?? [];
+}
+
+/** The files to hand on whole, or an error a person can act on. */
+function wholeFiles(files: ChatFile[]): ChatFile[] {
+  if (!files.length) throw new Error("There is no file in this chat. Attach it, or add it in Start a run.");
+  const cut = files.filter((f) => f.cut).map((f) => f.name);
+  if (cut.length) throw new Error(`Only the start of ${listWords(cut)} is in this chat. Add the file in Start a run instead, so that nothing is missing.`);
+  return files;
+}
+
 export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   /** image ids (POST /api/assistant/attachments) */
   attachments?: string[];
   /** documents, as the text that was read from them (POST /api/files/text) */
-  files?: { name: string; text: string; words: number }[];
+  files?: ChatFile[];
   reply?: ChatReply;
   /** per action index: applied or not, why it failed, what it showed (a dry run's outcome) */
   states?: Record<number, { state: ActionState; error?: string; result?: string; run?: string; list?: string }>;
@@ -399,6 +415,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "mcp_import":
       return a.items.map((i) => (i.name ? `${i.id} as ${i.name}` : i.id));
     case "start_run":
+      if (a.files) return ["opens Start a run with the text of your files; nothing runs until you press Start"];
       if (a.text !== undefined) return [`"${a.text}"`];
       return a.payload !== undefined ? [`payload ${json(a.payload)}`] : [];
     case "run_message":
@@ -440,6 +457,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "deleted_pipeline":
       return a.op === "restore" ? ["puts it back where it was; a schedule or folder it had starts it again"] : ["its files are removed; this can't be undone"];
     case "run_list": {
+      if (a.files) return ["opens Run a list with one run for each of your files; nothing runs until you press Start"];
       if (!a.rows) return ["opens the page where you paste your rows or add a file; nothing runs until you press Start"];
       const words = (r: Record<string, unknown>) => Object.entries(r).map(([k, v]) => `${k}: ${typeof v === "string" ? v : json(v)}`).join(", ");
       const shown = a.rows.slice(0, 5).map((r, i) => `${i + 1}. ${words(r)}`);
@@ -643,10 +661,13 @@ export interface ApplyDeps {
   tryWithExample(pipeline: string): void;
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
   startList(body: ListBody, title: string): Promise<{ id: string }>;
+  /** files attached in the conversation this action belongs to */
+  chatFiles(): ChatFile[];
+  openWithFiles(pipeline: string, files: ChatFile[], payload?: unknown): void;
   handOnList(id: string): Promise<unknown>;
   listDo(id: string, op: "pause" | "resume" | "stop" | "retry"): Promise<unknown>;
   /** opens Run a list with the pipeline picked */
-  openNewList(pipeline: string): void;
+  openNewList(pipeline: string, files?: ChatFile[]): void;
   sendRunMessage(run: string, text: string): Promise<unknown>;
   retryRun(id: string, node?: string): Promise<{ retried: number }>;
   askChanges(id: string, feedback: string, node?: string, fresh?: boolean): Promise<{ run_id: string }>;
@@ -926,6 +947,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       return { changed: "pipelines", result: `Watching ${r.watch?.folder ?? a.folder}` };
     }
     case "start_run": {
+      if (a.files) {
+        deps.openWithFiles(a.pipeline, wholeFiles(deps.chatFiles()), a.payload);
+        return { result: "Start a run is open with your files" };
+      }
       const r =
         a.text !== undefined
           ? await deps.startRun(a.pipeline, a.payload ?? {}, a.text)
@@ -933,6 +958,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       return { run: r.run_id, result: `Started run ${r.run_id}` };
     }
     case "run_list": {
+      if (a.files) {
+        deps.openNewList(a.pipeline, wholeFiles(deps.chatFiles()));
+        return { result: "Opened Run a list with your files" };
+      }
       if (!a.rows) {
         deps.openNewList(a.pipeline);
         return { result: "Opened Run a list" };

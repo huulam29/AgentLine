@@ -387,7 +387,7 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 into French". The Chat shows the change as a card for you to accept.
 
 You can also give the Chat a document: drop a Word file, PDF, spreadsheet or email on its box, or use the
-paper clip, and ask about it. What you attach goes to the AI provider the Chat uses.
+paper clip, and ask about it, or ask it to run a pipeline on it (several files: one run for each). What you attach goes to the AI provider the Chat uses.
 
 ### Start from scratch
 

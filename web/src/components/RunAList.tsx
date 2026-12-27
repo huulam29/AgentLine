@@ -80,7 +80,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
         setForm({ pipeline, fields: f.fields, base: {} });
         const from = handed?.pipeline === pipeline ? handed : null;
         setValues({ ...f.values, ...from?.values });
-        if (from) setMapping({ [from.field]: 1 }); // the column Text
+        if (from?.field) setMapping({ [from.field]: 1 }); // the column Text
       })
       .catch((e) => live && setError(errText(e)));
     return () => {

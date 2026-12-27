@@ -122,9 +122,10 @@ export function rowsOfFiles(files: { name: string; text: string }[]): RowsRead {
  * memory only, like a Seed (lib/startWith.ts). */
 export interface HandedFiles {
   pipeline: string;
-  field: string;
+  /** the question the files answer; left out: the pipeline's main one */
+  field?: string;
   files: FileText[];
-  values: FormValues;
+  values?: FormValues;
 }
 let handed: HandedFiles | null = null;
 export const handFiles = (h: HandedFiles): void => void (handed = h);

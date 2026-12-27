@@ -15,6 +15,8 @@ export interface Seed {
   text?: string;
   /** the text holds this many results (a whole list) */
   results?: number;
+  /** the text is these files' (`from` names them); `payload` has the other answers */
+  files?: boolean;
 }
 
 /** Set by "Ask for changes" and "Try again" (agentline.tryagain.OWN_FIELDS), never by a person. */
@@ -65,7 +67,7 @@ export interface Seeded {
 /** The form of `info` with the seed filled in. */
 export function seeded(info: StartInfo, seed: Seed): Seeded {
   const f = startForm(info);
-  if (seed.payload) {
+  if (seed.payload && !seed.files) {
     const base = { ...f.base, ...seed.payload };
     const text = seed.payload.text;
     return {
@@ -77,17 +79,19 @@ export function seeded(info: StartInfo, seed: Seed): Seeded {
     };
   }
   const text = seed.text ?? "";
-  const what = seed.results === undefined ? `The result of "${seed.from}" is` : `${seed.results} ${seed.results === 1 ? "result" : "results"} of "${seed.from}" ${seed.results === 1 ? "is" : "are"}`;
+  const base = { ...f.base, ...seed.payload };
+  const values = seed.payload ? valuesFrom(f.fields, base) : f.values;
+  const what = seed.files ? `The text of ${seed.from} is` : seed.results === undefined ? `The result of "${seed.from}" is` : `${seed.results} ${seed.results === 1 ? "result" : "results"} of "${seed.from}" ${seed.results === 1 ? "is" : "are"}`;
   if (info.input === "chat") {
-    return { values: f.values, base: f.base, message: text, note: `${what} your message.`, ok: true };
+    return { values, base, message: text, note: `${what} your message.`, ok: true };
   }
   const box = boxFor(f.fields);
   if (!box) {
-    return { values: f.values, base: f.base, message: "", note: "This pipeline has no box for a text. Pick another one.", ok: false };
+    return { values, base, message: "", note: "This pipeline has no box for a text. Pick another one.", ok: false };
   }
   return {
-    values: { ...f.values, [box.key]: text },
-    base: f.base,
+    values: { ...values, [box.key]: text },
+    base: info.input === "json" ? base : f.base,
     message: "",
     note: `${what} in "${box.label}".`,
     ok: true,
