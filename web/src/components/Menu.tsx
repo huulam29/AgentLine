@@ -1,6 +1,7 @@
 // A button that opens a small list of things to do: arrows move, Escape and a click elsewhere close.
 import { useEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon";
+import "../styles/results.css";
 
 export interface MenuItem {
   label: string;
@@ -12,6 +13,7 @@ export interface MenuItem {
 
 export function Menu({ icon, label, name, items, disabled }: { icon: IconName; label: string; name: string; items: () => MenuItem[]; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
+  const [side, setSide] = useState<"left" | "right">("right"); // the edge of the button it lines up with
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const buttons = () => [...(box.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
@@ -45,11 +47,16 @@ export function Menu({ icon, label, name, items, disabled }: { icon: IconName; l
         } else if (e.key === "Tab") setOpen(false);
       }}
     >
-      <button ref={toggle} type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)}>
+      <button ref={toggle} type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => {
+          const at = toggle.current?.getBoundingClientRect();
+          if (at) setSide(at.left + at.right < window.innerWidth ? "left" : "right");
+          setOpen((o) => !o);
+        }}
+      >
         <Icon name={icon} /> {label} <Icon name="chevronDown" />
       </button>
       {open && (
-        <div className="save-list" role="menu" aria-label={name}>
+        <div className={`save-list ${side}`} role="menu" aria-label={name}>
           {items().map((c) => (
             <button
               key={c.label}
