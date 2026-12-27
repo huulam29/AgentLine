@@ -820,16 +820,22 @@ class JobRunner:
             started_at=now,
             updated_at=now,
         )
-        await self._db(lambda tx: tx.insert_job(job))
-        if not interactive:
-            reason = await asyncio.to_thread(
-                skip_reason, self.app, self.deps.config, self.in_flight()
-            )
-            if reason is not None:
-                await written(self._end, job.id, "skipped", error=reason)
-                raise JobError("skipped", reason)
-        ctx = JobCtx(job, self.deps, self)
-        await self._acquire(priority=True)
+        self._sync()
+        self._waiting += 1  # in line from now on: a slow write must not let a queued job go first
+        try:
+            await self._db(lambda tx: tx.insert_job(job))
+            if not interactive:
+                reason = await asyncio.to_thread(
+                    skip_reason, self.app, self.deps.config, self.in_flight()
+                )
+                if reason is not None:
+                    await written(self._end, job.id, "skipped", error=reason)
+                    raise JobError("skipped", reason)
+            ctx = JobCtx(job, self.deps, self)
+            await self._acquire(priority=True)
+        finally:
+            self._waiting -= 1
+            self.wake()
         token = _METER.set(ctx.meter)  # copied into the task's context, then reset here
         try:
             task: asyncio.Task[T] = asyncio.ensure_future(fn(ctx))

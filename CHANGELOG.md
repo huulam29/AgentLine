@@ -150,6 +150,7 @@ All notable changes to agentline are listed here. The format follows
 
 - On Windows, settings, people and feedback with accented letters are read correctly.
 - Two quick saves of a pipeline, the settings or a key both take effect at once.
+- The Chat's answer in a run no longer waits behind background AI jobs that were only queued.
 - Notifications name the run and say what happened in plain words: "Finished: Travel budget", not "Run done: summarize-and-approve".
 - Run a list, already open, takes the files the Chat hands to it.
 - A long conversation with files in the Chat no longer becomes too much for the AI model.

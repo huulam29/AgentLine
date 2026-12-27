@@ -252,6 +252,41 @@ def test_inline_calls_go_first_and_are_recorded(tmp_path: Path) -> None:
     assert (inline.status, inline.interactive, inline.cost_usd) == ("done", True, 0.05)
 
 
+def test_a_slow_first_write_does_not_lose_an_inline_calls_place(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = World(tmp_path)
+    w.fake.delay = 0.1
+    ran: list[int] = []
+    real = w.runner._db
+
+    async def slow(fn: Any) -> Any:
+        if w.fake.running:  # the call's own row, written while the first job runs
+            await asyncio.sleep(0.3)
+        return await real(fn)
+
+    async def go() -> None:
+        stop = asyncio.Event()
+        for i in range(3):
+            w.runner.enqueue("triage", f"bg{i}", {}, None)
+        task = asyncio.create_task(w.runner.run(stop))
+        while w.fake.running == 0:
+            await asyncio.sleep(0.005)
+
+        async def reply(ctx: jobs.JobCtx) -> None:
+            ran.append(len(w.fake.ran))
+
+        monkeypatch.setattr(w.runner, "_db", slow)
+        await w.runner.call("runchat", "r1", reply)
+        while len(w.fake.ran) < 3:  # and the queued ones still get their turn
+            await asyncio.sleep(0.02)
+        stop.set()
+        await task
+
+    asyncio.run(asyncio.wait_for(go(), 10))
+    assert ran == [1]
+
+
 def test_inline_timeout_and_failure(tmp_path: Path) -> None:
     w = World(tmp_path, {"job_timeout_s": 0.05})
 
