@@ -65,6 +65,16 @@ On Windows 11 (Python 3.11, Git Bash) `import agentline` failed at once: `incide
 - Not tried on Windows: a real agent CLI (`claude.cmd`) running a node; the slow chaos and e2e
   tests; Docker Desktop.
 
+## In CI (added 2026-12-26)
+
+`.github/workflows/windows.yml` runs the fast suite on native Windows, in parts. Its first runs found:
+
+- Files without a named encoding (people, feedback, telemetry, the run marker, `shell.run` inputs).
+- Two saves within one tick of the Windows clock (about 15 ms) looked like one to live reload, which
+  compared times only. It compares sizes too now.
+- The dry run failed when Windows still held its scratch database open.
+- A test named after its 10 MB of data hung pytest; `tests/conftest.py` refuses such names now.
+
 ## Known limits
 
 - Fake CLIs are `.cmd` shims, so argv goes through `cmd.exe`. An argument containing a newline

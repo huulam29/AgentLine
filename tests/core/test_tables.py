@@ -57,6 +57,8 @@ def test_csv_file() -> None:
         ("a.pdf", b"%PDF-1.4"),
         ("a.csv", b",,,\n,,,"),
     ],
+    # without names the 10 MB of data is the test's name, which hangs pytest on Windows
+    ids=["empty", "open-quote", "long-cell", "binary", "too-big", "not-xlsx", "pdf", "no-values"],
 )
 def test_files_that_cant_be_read_say_so(name: str, data: bytes) -> None:
     with pytest.raises(FileProblem) as e:
