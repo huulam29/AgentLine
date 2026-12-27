@@ -24,14 +24,17 @@ jobs:
   python:
     name: pytest ${{ matrix.part.name }}
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         part:
           - { name: ai, tests: tests/ai }
           - { name: api, tests: tests/api }
-          - { name: pipeline, tests: tests/pipeline tests/runners tests/ledger tests/core tests/cli }
+          - { name: pipeline, tests: tests/pipeline }
+          - { name: runners, tests: tests/runners tests/ledger }
+          - { name: core, tests: tests/core }
+          - { name: cli, tests: tests/cli }
           - { name: rest, tests: "tests --ignore=tests/ai --ignore=tests/api --ignore=tests/pipeline --ignore=tests/runners --ignore=tests/ledger --ignore=tests/core --ignore=tests/cli" }
     defaults:
       run:
@@ -43,4 +46,4 @@ jobs:
           python-version: "3.11"
           enable-cache: true
       - run: uv sync --extra server
-      - run: uv run pytest -m "not slow" ${{ matrix.part.tests }}
+      - run: uv run pytest -m "not slow" -v -o faulthandler_timeout=90 ${{ matrix.part.tests }}
