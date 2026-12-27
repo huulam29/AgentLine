@@ -9,6 +9,9 @@ All notable changes to agentline are listed here. The format follows
 ### Added
 
 - **Many files at once.** In Run a list, drop several Word files, PDFs or photos, and the pipeline runs once for each.
+- **One answer from a whole list.** A list's page has **Use the results in another pipeline**, which hands on all finished
+  results as one text. The new template **One overview from many texts** says what they say together, where they differ
+  and which text each point comes from.
 - **Three new templates**: Explain a letter, Translate a text, and Receipts to a table. All three take photos.
 - **Versions.** When you ask for changes, the page lists Version 1, 2, 3 with what you asked for. Go back to an earlier
   one with a click, or compare two.

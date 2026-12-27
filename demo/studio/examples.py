@@ -31,6 +31,7 @@ _DIGEST = "You write a short news digest"
 _LETTER = "You explain an official letter"
 _RECEIPTS = "You put receipts and invoices"
 _TRANSLATE = "You translate a text"
+_COMBINE = "You make one overview of several texts"
 
 EXAMPLES = [
     Example(
@@ -439,6 +440,43 @@ EXAMPLES = [
                     "Print & Paper Ltd: the items add up to 68.00, but the total says 78.00",
                     "Harbour Kitchen: no currency is printed; EUR is taken from the others",
                 ],
+            }
+        },
+        seed=False,
+    ),
+    Example(
+        "combine-texts",
+        "Visit to the Harbour shop",
+        None,
+        {
+            _COMBINE: {
+                "title": "Visits to three shops",
+                "in_short": "There are three visit notes. Sales went up in one shop and down in"
+                " another. The card reader fails in two of the three, and that costs sales.",
+                "answer": "The card reader. It failed in two shops, and at Harbour people left"
+                " without buying.",
+                "main_points": [
+                    {
+                        "point": "The card reader fails now and then",
+                        "from": "Visit to the Harbour shop, Visit to the Station shop",
+                    },
+                    {
+                        "point": "Sales are up since the new window",
+                        "from": "Visit to the Harbour shop",
+                    },
+                    {
+                        "point": "Sales are down 10% since the building works began in May",
+                        "from": "Visit to the Station shop",
+                    },
+                ],
+                "where_they_differ": [
+                    "Harbour: two customers asked for opening on Sunday. Station: it was tried in"
+                    " April and brought in almost nobody."
+                ],
+                "only_in_one": [
+                    "Sam asks for a second person on Fridays at noon (Visit to the Mill Road shop)"
+                ],
+                "not_covered": ["How many sales were lost because of the card reader"],
             }
         },
         seed=False,

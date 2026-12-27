@@ -108,7 +108,7 @@ export type MoreAction = (
   | { type: "start_run"; pipeline: string; payload?: unknown; text?: string }
   | { type: "run_list"; pipeline: string; title?: string; rows?: Record<string, unknown>[]; shared?: Record<string, unknown> }
   /** `title` is the list's, added by the server's check */
-  | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry"; title?: string }
+  | { type: "list"; list: string; op: "pause" | "resume" | "stop" | "retry" | "use"; title?: string }
   | { type: "run_message"; run: string; text: string }
   | { type: "run_edit"; runs: string[]; title?: string; pinned?: boolean; archived?: boolean }
   | { type: "run_delete"; runs: string[] }
@@ -295,7 +295,7 @@ export function actionTitle(a: AssistantAction): string {
     case "run_list":
       return a.rows ? `Run ${a.pipeline} for ${a.rows.length} ${a.rows.length === 1 ? "row" : "rows"}` : `Run ${a.pipeline} for a whole list`;
     case "list":
-      return `${{ pause: "Pause", resume: "Go on with", stop: "Stop", retry: "Try the failed rows again:" }[a.op]} ${a.title ?? "the list"}`;
+      return `${{ pause: "Pause", resume: "Go on with", stop: "Stop", retry: "Try the failed rows again:", use: "Use in another pipeline: the results of" }[a.op]} ${a.title ?? "the list"}`;
     case "run_message":
       return `Message run ${a.run}`;
     case "retry":
@@ -450,6 +450,7 @@ export function actionDetails(a: AssistantAction): string[] {
     case "list":
       if (a.op === "stop") return ["rows that haven't started never will; this can't be undone"];
       if (a.op === "pause") return ["runs that have started finish"];
+      if (a.op === "use") return ["opens Start a run with every finished result filled in; nothing starts by itself"];
       return [];
     case "schedule":
       if (a.op === "clear") return ["its times and what its runs work on are removed; you start it by hand"];
@@ -639,6 +640,7 @@ export interface ApplyDeps {
   tryWithExample(pipeline: string): void;
   startRun(pipeline: string, payload: unknown, text?: string): Promise<{ run_id: string }>;
   startList(body: ListBody, title: string): Promise<{ id: string }>;
+  handOnList(id: string): Promise<unknown>;
   listDo(id: string, op: "pause" | "resume" | "stop" | "retry"): Promise<unknown>;
   /** opens Run a list with the pipeline picked */
   openNewList(pipeline: string): void;
@@ -936,6 +938,10 @@ export async function applyAction(a: AssistantAction, deps: ApplyDeps, input: { 
       return { result: "Started", list: r.id };
     }
     case "list":
+      if (a.op === "use") {
+        await deps.handOnList(a.list);
+        return { result: "Start a run is open with the results", list: a.list };
+      }
       await deps.listDo(a.list, a.op);
       return { result: { pause: "Paused", resume: "Going on", stop: "Stopped", retry: "Trying the failed rows again" }[a.op], list: a.list };
     case "run_message":

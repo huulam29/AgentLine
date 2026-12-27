@@ -109,12 +109,16 @@ def test_what_cant_run_is_a_sentence(c: tuple[TestClient, App, Path]) -> None:
     assert client.get("/api/lists").json()["lists"] == []
 
 
-def test_start_works_through_the_rows(c: tuple[TestClient, App, Path]) -> None:
+def test_start_works_through_the_rows(
+    c: tuple[TestClient, App, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
     client, app, _ = c
     body = {**BODY, "title": "June", "at_once": 2, "request_key": "k1"}
     first = post(client, "", body)
     assert post(client, "", body) == {"id": first["id"], "created": False}
     runner = lists.ListRunner(app)
+    r = client.get(f"/api/lists/{first['id']}/together")
+    assert r.status_code == 422 and "No row" in r.json()["detail"]
     assert runner.step() == 2 and runner.step() == 0  # two at a time
     work(app)  # both now wait for an approval, which takes no place
     assert runner.step() == 1
@@ -135,6 +139,12 @@ def test_start_works_through_the_rows(c: tuple[TestClient, App, Path]) -> None:
     assert table[0][:3] == ["Their message", "Tone", "Status"] and "Stdout tail" in table[0]
     assert table[1][2] == "Done" and "Formal" in table[1][table[0].index("Stdout tail")]
     assert table[2][2] == "Waiting for you"
+    got = client.get(f"/api/lists/{first['id']}/together").json()  # only what is finished
+    assert (got["title"], got["results"], got["rows"]) == ("June", 1, 3)
+    assert got["text"].startswith("## It broke\n\n### ") and "Formal" in got["text"]
+    monkeypatch.setattr(lists, "MAX_CHARS", 10)
+    r2 = client.get(f"/api/lists/{first['id']}/together")
+    assert r2.status_code == 422 and "too long together" in r2.json()["detail"]
 
 
 def test_a_new_loop_goes_on_and_no_row_has_two_runs(c: tuple[TestClient, App, Path]) -> None:

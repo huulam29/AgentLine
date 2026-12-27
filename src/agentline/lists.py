@@ -23,13 +23,14 @@ from datetime import UTC, datetime
 from statistics import mean
 from typing import Any
 
-from agentline import costs, preflight, runtitles, tables
+from agentline import costs, plainvalue, preflight, runtitles, tables
 from agentline.errors import ValidationError
 from agentline.ids import new_id
 from agentline.ledger.base import Batch, BatchRow, Execution, LedgerTx, Run
 from agentline.pipeline.start import form, input_kind, payload_fields
 from agentline.states import TERMINAL_RUN
 from agentline.tables import MAX_ROWS
+from agentline.textfiles import MAX_CHARS
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ MAX_PROBLEMS = 50  # shown
 WORKING = ("pending", "running", "failed")  # "failed" tries again by itself
 NEEDS_YOU = ("waiting", "needs-review")
 _CELL = 160  # of a cell on the list's page
+_NAME = 80  # a first cell this short names its row's result
 
 
 @dataclass
@@ -573,10 +575,9 @@ def column_words(name: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def spreadsheet(app: Any, list_id: str) -> tuple[str, list[list[str]]]:
-    """(title, table): the rows as given, what became of each, and every field of its result."""
+def _results(app: Any, list_id: str) -> tuple[Batch, list[BatchRow], dict[int, dict[str, Any]]]:
+    """The list, its rows, and what each row's run made so far (redacted), by row."""
     results: dict[int, dict[str, Any]] = {}
-    fields: dict[str, None] = {}
     with app.ledger.read() as tx:
         b = _get(tx, list_id)
         rows = tx.list_batch_rows(list_id)
@@ -587,7 +588,37 @@ def spreadsheet(app: Any, list_id: str) -> tuple[str, list[list[str]]]:
                 with contextlib.suppress(Exception):  # e.g. an artifact file someone deleted
                     v = runtitles.shown_result(app, tx, run, x)
                     results[r.idx] = v if isinstance(v, dict) else {"result": v}
-                    fields |= dict.fromkeys(results[r.idx])
+    return b, rows, results
+
+
+def together(app: Any, list_id: str) -> dict[str, Any]:
+    """The finished rows' results as one text, for another pipeline to go on with:
+    {title, text, results, rows}. A text that is too long is refused, never cut."""
+    b, rows, results = _results(app, list_id)
+    done = [r for r in rows if r.run_status == "done" and r.idx in results]
+    if not done:
+        raise ValidationError("No row of this list has finished with a result yet.")
+    parts = []
+    for r in done:
+        given = " ".join((r.cells[0] if r.cells else "").split())
+        name = given if 0 < len(given) <= _NAME else (r.run_title or f"Row {r.idx}")
+        v = results[r.idx]
+        text = plainvalue.to_text(v["result"] if list(v) == ["result"] else v, 1)
+        parts.append(f"## {name}\n\n{text.strip()}")
+    text = "\n\n".join(parts)
+    if len(text) > MAX_CHARS:
+        raise ValidationError(
+            f"These results are too long together (over {MAX_CHARS:,} characters)."
+            " Save them as an Excel file instead."
+        )
+    going = sum(r.state != "left-out" for r in rows)
+    return {"title": b.title, "text": text, "results": len(done), "rows": going}
+
+
+def spreadsheet(app: Any, list_id: str) -> tuple[str, list[list[str]]]:
+    """(title, table): the rows as given, what became of each, and every field of its result."""
+    b, rows, results = _results(app, list_id)
+    fields = {f: None for v in results.values() for f in v}
 
     def status(r: BatchRow) -> str:
         if r.state == "queued":

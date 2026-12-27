@@ -14,6 +14,7 @@ from agentline.templates import copy_template, list_templates, render_pipeline
 from tests.cli.helpers import Cli
 
 TEMPLATES = (
+    "combine-texts",
     "compare-options",
     "content-review",
     "explain-letter",

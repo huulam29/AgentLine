@@ -10,6 +10,7 @@ POST /lists                    the same + {title?, at_once?, leave_out?, request
 GET  /lists                    newest first, with counts
 GET  /lists/{id}               one list with its rows and what waits for a person
 POST /lists/{id}/pause | resume | stop | retry
+GET  /lists/{id}/together      the finished rows' results as one text, for another pipeline
 GET  /lists/{id}/xlsx          rows, status and results as an Excel file (`/csv`: for scripts)
 """
 
@@ -109,6 +110,10 @@ def create_lists_router(app: App) -> APIRouter:
     @router.get("/lists/{list_id}")
     def view(list_id: str) -> dict[str, Any]:
         return _try(lists.view, app, list_id)  # type: ignore[no-any-return]
+
+    @router.get("/lists/{list_id}/together")
+    def together(list_id: str) -> dict[str, Any]:
+        return _try(lists.together, app, list_id)  # type: ignore[no-any-return]
 
     @router.get("/lists/{list_id}/csv")
     def csv(list_id: str) -> Response:

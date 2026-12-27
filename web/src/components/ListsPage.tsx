@@ -11,6 +11,7 @@ import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
 import { Icon, Status } from "./Icon";
 import { RunAList } from "./RunAList";
+import { handOnList } from "./RunNext";
 import "../styles/lists.css";
 
 const POLL_MS = 4000;
@@ -216,6 +217,15 @@ function OneList({ id }: { id: string }) {
         >
           <Icon name="download" /> Save as an Excel file
         </button>
+        {c.done > 0 && (
+          <button
+            type="button"
+            title="Opens Start a run with all finished results filled in, for one answer from all of them"
+            onClick={() => void handOnList(id).catch((e: Error) => toast(e.message, "error"))}
+          >
+            <Icon name="send" /> Use the results in another pipeline
+          </button>
+        )}
       </div>
       <div className="list-filter">
         <label>

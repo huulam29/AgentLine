@@ -19,6 +19,12 @@ export async function runAgain(id: string): Promise<void> {
   }
 }
 
+/** Every finished result of a list, for one run of another pipeline. */
+export async function handOnList(id: string): Promise<void> {
+  const r = await api.listTogether(id);
+  startWith({ from: r.title, text: r.text, results: r.results });
+}
+
 function openAgain(detail: RunDetail): void {
   const payload = answersOf(detail.run.payload);
   if (payload) startWith({ from: runTitle(detail.run), pipeline: detail.run.flow, payload });

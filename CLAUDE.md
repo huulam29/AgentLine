@@ -399,6 +399,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phase 137: .pptx, .odt, .odp, .ods and .rtf files (`officetext.py`, called by `textfiles.read_file`; .ods also in `tables.read_rows`).
 - Phase 138: Run a list takes several files, one run per file (`rowsOfFiles` in `lib/lists.ts`; columns File and Text, which
   `tables.match` gives to the main question). Read one by one through `/files/text|picture`; nothing new on the server.
+- Phase 139: a list's finished results as one text for another pipeline (`lists.together`, `/api/lists/{id}/together`,
+  `handOnList`, Chat `list` op `use`); too long is refused, never cut. Template `combine-texts`.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

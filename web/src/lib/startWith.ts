@@ -13,6 +13,8 @@ export interface Seed {
   payload?: Record<string, unknown>;
   /** a result, for the box that takes the most text */
   text?: string;
+  /** the text holds this many results (a whole list) */
+  results?: number;
 }
 
 /** Set by "Ask for changes" and "Try again" (agentline.tryagain.OWN_FIELDS), never by a person. */
@@ -75,8 +77,9 @@ export function seeded(info: StartInfo, seed: Seed): Seeded {
     };
   }
   const text = seed.text ?? "";
+  const what = seed.results === undefined ? `The result of "${seed.from}" is` : `${seed.results} ${seed.results === 1 ? "result" : "results"} of "${seed.from}" ${seed.results === 1 ? "is" : "are"}`;
   if (info.input === "chat") {
-    return { values: f.values, base: f.base, message: text, note: `The result of "${seed.from}" is your message.`, ok: true };
+    return { values: f.values, base: f.base, message: text, note: `${what} your message.`, ok: true };
   }
   const box = boxFor(f.fields);
   if (!box) {
@@ -86,7 +89,7 @@ export function seeded(info: StartInfo, seed: Seed): Seeded {
     values: { ...f.values, [box.key]: text },
     base: f.base,
     message: "",
-    note: `The result of "${seed.from}" is in "${box.label}".`,
+    note: `${what} in "${box.label}".`,
     ok: true,
   };
 }

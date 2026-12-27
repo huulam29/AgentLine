@@ -279,6 +279,17 @@ test("several files at once: one run per file", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "2 files" })).toBeVisible();
   await expect(page.getByText("0 of 2 done, 2 need you")).toBeVisible();
 
+  // one answer from the list: what is approved goes on together
+  await page.getByRole("link", { name: "Go through the 2 that wait for you" }).click();
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("navigation", { name: "This run's list" }).getByRole("link", { name: "2 files" }).click();
+  await page.getByRole("button", { name: "Use the results in another pipeline" }).click();
+  const next = page.getByRole("dialog", { name: "Start a run" });
+  await next.getByRole("combobox").selectOption("summarize-and-approve");
+  await expect(next).toContainText('1 result of "2 files" is in "Text to summarize".');
+  await expect(next.getByRole("textbox", { name: "Text to summarize" })).toHaveValue(/## march\.rtf\n\n/);
+  await next.getByRole("button", { name: "Cancel" }).click();
+
   // the same from Start a run: the files are already read
   await page.goto(`${url()}/#/runs/new`);
   const dialog = page.getByRole("dialog", { name: "Start a run" });

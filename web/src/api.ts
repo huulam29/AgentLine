@@ -757,6 +757,7 @@ export const api = {
   lists: () => call<{ lists: ListSummary[] }>("GET", "/lists"),
   list: (id: string) => call<ListPage>("GET", `/lists/${enc(id)}`),
   listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
+  listTogether: (id: string) => call<{ title: string; text: string; results: number; rows: number }>("GET", `/lists/${enc(id)}/together`),
   listExcel: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/xlsx`)).blob(),
   /** An Excel file, one sheet per table (agentline.xlsxwrite). */
   xlsx: async (sheets: { title: string; rows: string[][] }[]): Promise<Blob> =>

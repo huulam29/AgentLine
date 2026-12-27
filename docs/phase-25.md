@@ -113,6 +113,7 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
 | Lists | run a pipeline for every row, or open the page to add the rows (phase 89; POST /lists) | `run_list` (`rows`, `shared`; without rows it opens Run a list) |
 | | pause, go on, stop, try the failed again (phase 89) | `list` op pause / resume / stop / retry |
+| | use all its results in another pipeline (phase 139; opens Start a run) | `list` op use |
 | | save a list as a spreadsheet (phase 89) | none: a download from the list's page |
 | | add a file to a text field, fill in the example (phase 83) | none: the file is on the person's computer and its text goes into a form they check; the Chat gives the values in `start_run` itself |
 | | save a result as Word, Markdown, text or CSV (phase 83) | none: a download of what is on screen, like Copy |

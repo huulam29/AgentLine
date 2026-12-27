@@ -340,8 +340,9 @@ Reply with ONE JSON object and nothing else (no prose around it, no code fence):
      "shared": {...}} to do the same for many things: one run per row, a few at a time. Leave rows
      out when they are in a file or the user has them elsewhere: it opens the page where they
      paste them or add an Excel or CSV file. Never make rows up,
-    {"type": "list", "list": "<list id>", "op": "pause" | "resume" | "stop" | "retry"} (LISTS in
-     LIVE STATE; stop can't be undone, retry repeats only the failed rows),
+    {"type": "list", "list": "<list id>", "op": "pause" | "resume" | "stop" | "retry" |
+     "use"} (LISTS in LIVE STATE; stop can't be undone, retry repeats only the failed rows, use
+     opens Start a run with all finished results as one text, for the user to pick the pipeline),
     {"type": "run_message", "run": "<run id>", "text": "<message to its gatekeeper>"},
     {"type": "run_edit", "runs": ["<run id>", ...], "title": "<a new name, one run only; \"\" goes
      back to the automatic title>", "pinned": true, "archived": true} (only what changes),
@@ -1024,7 +1025,7 @@ def _schedules_live(files: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-LIST_OPS = ("pause", "resume", "stop", "retry")
+LIST_OPS = ("pause", "resume", "stop", "retry", "use")
 
 
 def _check_run_list(a: dict[str, Any], live: Live) -> list[str]:

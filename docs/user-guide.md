@@ -498,6 +498,9 @@ decide on each one yourself.
 - A list pauses by itself when five runs in a row fail, the month's budget is used up, or the
   pipeline needs setup. Its page says why.
 - **Try the failed again** repeats only the rows that failed.
+- **Use the results in another pipeline** puts every finished result into one text and opens **Start a
+  run** with it. Use it to get one answer from all of them, for example an overview of 20
+  letters with the template **One overview from many texts**.
 - **Save as an Excel file** gives a file with your rows, what became of each, and the results.
 
 In Runs, Today, Approvals and notifications a list is one entry, however many rows it has. To see its
