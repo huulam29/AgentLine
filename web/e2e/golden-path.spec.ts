@@ -278,6 +278,19 @@ test("several files at once: one run per file", async ({ page }) => {
   await expect(page).toHaveURL(/#\/lists\/l[0-9a-f]{8}/);
   await expect(page.getByRole("heading", { name: "2 files" })).toBeVisible();
   await expect(page.getByText("0 of 2 done, 2 need you")).toBeVisible();
+
+  // the same from Start a run: the files are already read
+  await page.goto(`${url()}/#/runs/new`);
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  await dialog.getByRole("combobox").selectOption("summarize-and-approve");
+  await dialog.locator("input[type=file]").setInputFiles([
+    { name: "one.txt", mimeType: "text/plain", buffer: Buffer.from("First letter.") },
+    { name: "two.txt", mimeType: "text/plain", buffer: Buffer.from("Second letter.") },
+  ]);
+  await dialog.getByRole("button", { name: "Run it once for each file" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("list", { name: "Your files" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Start 2 runs" })).toBeEnabled();
 });
 
 test("on a phone every page fits its width, and the Chat has room", async ({ page }) => {

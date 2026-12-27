@@ -2,6 +2,8 @@
 // how many entries it takes elsewhere: one, whatever its size. The rows are read, matched and
 // checked by the server (agentline/lists.py). Pure functions.
 import type { Approval } from "../api";
+import type { FileText } from "./files";
+import type { FormValues } from "./startForm";
 import type { FormQuestion, ListRef, PreflightStatus } from "../types";
 import { formatCost } from "./runs";
 
@@ -114,6 +116,24 @@ export function fileRefusal(name: string, text: string, before: { text: string }
 /** The files as rows. The server gives the column Text to the pipeline's main question. */
 export function rowsOfFiles(files: { name: string; text: string }[]): RowsRead {
   return { rows: [["File", "Text"], ...files.map((f) => [f.name, f.text])], header: true, how: "table", notes: [] };
+}
+
+/** Files dropped on a box of Start a run, on their way to Run a list with the other answers. In
+ * memory only, like a Seed (lib/startWith.ts). */
+export interface HandedFiles {
+  pipeline: string;
+  field: string;
+  files: FileText[];
+  values: FormValues;
+}
+let handed: HandedFiles | null = null;
+export const handFiles = (h: HandedFiles): void => void (handed = h);
+
+/** What was handed over for this pipeline, once. */
+export function takeFiles(pipeline: string | undefined): HandedFiles | null {
+  const h = handed;
+  handed = null;
+  return h && h.pipeline === pipeline ? h : null;
 }
 
 export const filesWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;

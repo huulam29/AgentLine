@@ -13,6 +13,8 @@ several files, or one file that isn't a table, become rows: the columns **File**
   can be changed on the page, like every other.
 - Limits: 200 files, 50,000 characters each (a row's cell), 2,000,000 together. A file over a limit
   is named with the reason, never cut without saying so.
+- **Run it once for each file** appears in Start a run once a box holds several files. It takes the
+  files as they were read (not edits made in the box) and the other answers along, in memory only.
 - Photos are a model call each, and the page says who read them.
 
 Not covered: the Chat can't start a list from files (its attachments are pictures only).

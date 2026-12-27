@@ -16,6 +16,7 @@ export function LongText({
   describedBy,
   invalid,
   placeholder,
+  onEach,
 }: {
   id: string;
   value: string;
@@ -25,6 +26,8 @@ export function LongText({
   describedBy?: string;
   invalid?: boolean;
   placeholder?: string;
+  /** offered once several files are in the box: one run for each */
+  onEach?: (files: FileText[]) => void;
 }) {
   const [files, setFiles] = useState<FileText[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
@@ -134,6 +137,14 @@ export function LongText({
             </li>
           ))}
         </ul>
+      )}
+      {onEach && !reading && shown.length > 1 && (
+        <p className="help">
+          One run gets all {shown.length} files together.{" "}
+          <button type="button" className="link" onClick={() => onEach(shown)}>
+            Run it once for each file
+          </button>
+        </p>
       )}
       {problems.map((p) => (
         <p key={p} className="issue" role="alert">

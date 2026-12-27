@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api";
-import { countsText, estimateText, fileRefusal, grouped, holdsRows, listOfRun, listStatus, nextWaiting, rowsOfFiles, shownLists, startWords, withColumn, type ListCounts, type ListSummary } from "./lists";
+import { countsText, estimateText, fileRefusal, grouped, holdsRows, listOfRun, listStatus, nextWaiting, handFiles, rowsOfFiles, shownLists, startWords, takeFiles, withColumn, type ListCounts, type ListSummary } from "./lists";
 
 const none: ListCounts = { total: 30, done: 0, working: 0, needs_you: 0, failed: 0, rejected: 0, cancelled: 0, queued: 0, left_out: 0 };
 const summary = (o: Partial<ListSummary>): ListSummary => ({
@@ -52,6 +52,17 @@ describe("one run per file", () => {
     expect(fileRefusal("a.txt", "x".repeat(50_001), [])).toContain("too long for a list");
     expect(fileRefusal("a.txt", "x".repeat(50_000), Array(40).fill({ text: "x".repeat(50_000) }))).toContain("second list");
     expect(fileRefusal("a.txt", "x".repeat(50_000), [])).toBeNull();
+  });
+});
+
+describe("files from Start a run", () => {
+  const h = { pipeline: "p", field: "letter", files: [], values: {} };
+  it("arrive once, and only for their pipeline", () => {
+    handFiles(h);
+    expect(takeFiles("p")).toBe(h);
+    expect(takeFiles("p")).toBeNull();
+    handFiles(h);
+    expect(takeFiles("other")).toBeNull();
   });
 });
 

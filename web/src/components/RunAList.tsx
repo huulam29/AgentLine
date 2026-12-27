@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { runsChanged } from "../lib/live";
 import { FILE_TYPES, tooBig, wordsText, type FileText } from "../lib/files";
-import { HOWS, MAX_FILES, estimateText, fileRefusal, filesWord, holdsRows, previewRows, rowsOfFiles, rowsWord, startWords, withColumn, type How, type ListCheck, type RowsRead } from "../lib/lists";
+import { HOWS, MAX_FILES, estimateText, fileRefusal, filesWord, holdsRows, previewRows, rowsOfFiles, rowsWord, startWords, takeFiles, withColumn, type How, type ListCheck, type RowsRead } from "../lib/lists";
 import { isPicture } from "../lib/picture";
 import { payloadFrom, startForm, type FormField, type FormValues } from "../lib/startForm";
 import { pipelineTitle } from "../lib/titles";
@@ -16,14 +16,28 @@ const TYPING_MS = 400;
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String((e as Error).message ?? e));
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
 
+/** Files read elsewhere, without those that can't be a row. */
+function usable(all: FileText[]): { files: FileText[]; wrong: string[] } {
+  const files: FileText[] = [];
+  const wrong: string[] = [];
+  for (const f of all) {
+    const no = fileRefusal(f.name, f.text, files);
+    if (no) wrong.push(no);
+    else files.push(f);
+  }
+  return { files: files.slice(0, MAX_FILES), wrong };
+}
+
 export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
   const [pipelines, setPipelines] = useState<string[]>([]);
   const [pipeline, setPipeline] = useState(wanted ?? "");
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [docs, setDocs] = useState<FileText[]>([]); // one run per file
+  const [handed] = useState(() => takeFiles(wanted)); // from Start a run
+  const [fit] = useState(() => usable(handed?.files ?? []));
+  const [docs, setDocs] = useState<FileText[]>(fit.files); // one run per file
   const [progress, setProgress] = useState<string | null>(null);
-  const [skipped, setSkipped] = useState<string[]>([]);
+  const [skipped, setSkipped] = useState<string[]>(fit.wrong);
   const adding = useRef(0); // which reading still counts
   const [how, setHow] = useState<How | undefined>();
   const [read, setRead] = useState<RowsRead | null>(null);
@@ -63,7 +77,9 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
         if (!live) return;
         const f = startForm(i);
         setForm({ pipeline, fields: f.fields, base: {} });
-        setValues(f.values);
+        const from = handed?.pipeline === pipeline ? handed : null;
+        setValues({ ...f.values, ...from?.values });
+        if (from) setMapping({ [from.field]: 1 }); // the column Text
       })
       .catch((e) => live && setError(errText(e)));
     return () => {

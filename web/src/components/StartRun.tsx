@@ -19,6 +19,8 @@ import {
   type FormField,
   type FormValues,
 } from "../lib/startForm";
+import type { FileText } from "../lib/files";
+import { handFiles } from "../lib/lists";
 import { usualLine } from "../lib/usual";
 import type { StartInfo, StartInput } from "../types";
 import { LongText } from "./FileText";
@@ -345,6 +347,10 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
                   setMissing(still);
                 }}
                 onKeyDown={submitOnCmdEnter}
+                onEach={(field, files) => {
+                  handFiles({ pipeline, field, files, values });
+                  window.location.hash = `/lists/new?pipeline=${encodeURIComponent(pipeline)}`;
+                }}
               />
             )}
             {empty.length > 0 && <span className="help">Still empty: {empty.join(", ")}</span>}
@@ -394,12 +400,14 @@ export function StartForm({
   onChange,
   onKeyDown,
   missing = [],
+  onEach,
 }: {
   fields: FormField[];
   values: FormValues;
   onChange: (values: FormValues) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   missing?: string[];
+  onEach?: (field: string, files: FileText[]) => void;
 }) {
   return (
     <>
@@ -411,6 +419,7 @@ export function StartForm({
           invalid={missing.includes(f.key)}
           onChange={(v) => onChange({ ...values, [f.key]: v })}
           onKeyDown={onKeyDown}
+          onEach={onEach && ((files) => onEach(f.key, files))}
         />
       ))}
     </>
@@ -428,12 +437,14 @@ export function FieldInput({
   onChange,
   onKeyDown,
   invalid,
+  onEach,
 }: {
   field: FormField;
   value: string | boolean | undefined;
   onChange: (v: string | boolean) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   invalid?: boolean;
+  onEach?: (files: FileText[]) => void;
 }) {
   const id = useId();
   const help = field.help ?? KIND_HELP[field.kind];
@@ -479,7 +490,7 @@ export function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       ) : field.kind === "long" ? (
-        <LongText id={id} value={v} onChange={onChange} onKeyDown={onKeyDown} describedBy={helpId} invalid={invalid} />
+        <LongText id={id} value={v} onChange={onChange} onKeyDown={onKeyDown} describedBy={helpId} invalid={invalid} onEach={onEach} />
       ) : (
         <textarea
           {...shared}
