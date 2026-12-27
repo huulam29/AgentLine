@@ -9,6 +9,7 @@ All notable changes to agentline are listed here. The format follows
 ### Added
 
 - **Many files at once.** In Run a list, drop several Word files, PDFs or photos, or a folder, and the pipeline runs once for each.
+- **A list's results as Word files**: one document with a page for each, or a file for each.
 - **Run a list again**, with the same rows and answers, ready to change.
 - **Documents in the Chat.** Attach or drop a Word file, PDF, spreadsheet or email and ask about it.
 - **One answer from a whole list.** A list's page has **Use the results in another pipeline**, which hands on all finished

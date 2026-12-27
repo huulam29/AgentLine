@@ -759,12 +759,16 @@ export const api = {
   listDo: (id: string, what: "pause" | "resume" | "stop" | "retry") => call<ListPage>("POST", `/lists/${enc(id)}/${what}`),
   listAgain: (id: string) => call<ListAgain>("GET", `/lists/${enc(id)}/again`),
   listTogether: (id: string) => call<{ title: string; text: string; results: number; rows: number }>("GET", `/lists/${enc(id)}/together`),
+  listResults: (id: string) => call<{ title: string; results: { name: string; value: unknown }[] }>("GET", `/lists/${enc(id)}/results`),
   listExcel: async (id: string): Promise<Blob> => (await raw("GET", `/lists/${enc(id)}/xlsx`)).blob(),
   /** An Excel file, one sheet per table (agentline.xlsxwrite). */
   xlsx: async (sheets: { title: string; rows: string[][] }[]): Promise<Blob> =>
     (await raw("POST", "/files/xlsx", JSON.stringify({ sheets }), { "Content-Type": "application/json" })).blob(),
   docx: async (blocks: DocxBlock[]): Promise<Blob> =>
     (await raw("POST", "/files/docx", JSON.stringify({ blocks }), { "Content-Type": "application/json" })).blob(),
+  /** A zip with a Word file for each (agentline.docxwrite.write_zip). */
+  docxZip: async (documents: { name: string; blocks: DocxBlock[] }[]): Promise<Blob> =>
+    (await raw("POST", "/files/docx-zip", JSON.stringify({ documents }), { "Content-Type": "application/json" })).blob(),
   startInfo: (pipeline: string) =>
     call<StartInfo>("GET", `/runs/start-info?pipeline=${encodeURIComponent(pipeline)}`),
   runMessages: (id: string, after = 0) =>

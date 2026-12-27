@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { docxBlocks, newEmail, plainText, saveChoices } from "./exports";
+import { docxBlocks, newEmail, onePageEach, plainText, saveChoices } from "./exports";
 
 const MD = "## Tasks\n\nAsk **Ana**\nabout `x`\n\n1. one\n2. two\n   - deep\n3. three\n\n| a | b |\n|---|---|\n| 1 | *2* |\n\n> said";
+
+describe("several results in one document", () => {
+  it("puts each under its name on a page of its own", () => {
+    const got = onePageEach([{ name: "A", text: "x" }, { name: "B", text: "y" }]);
+    expect(got.map((b) => b.t)).toEqual(["h", "p", "page", "h", "p"]);
+    expect(got[3]).toEqual({ t: "h", level: 1, runs: [{ text: "B" }] });
+  });
+});
 
 describe("docxBlocks", () => {
   it("keeps headings, styles, list levels and tables", () => {

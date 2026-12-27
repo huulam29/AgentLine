@@ -142,6 +142,9 @@ def test_start_works_through_the_rows(
     got = client.get(f"/api/lists/{first['id']}/together").json()  # only what is finished
     assert (got["title"], got["results"], got["rows"]) == ("June", 1, 3)
     assert got["text"].startswith("# June\n\n## It broke\n\n### ") and "Formal" in got["text"]
+    one = client.get(f"/api/lists/{first['id']}/results").json()
+    assert (one["title"], [r["name"] for r in one["results"]]) == ("June", ["It broke"])
+    assert "Formal" in one["results"][0]["value"]["stdout_tail"]
     monkeypatch.setattr(lists, "MAX_CHARS", 10)
     r2 = client.get(f"/api/lists/{first['id']}/together")
     assert r2.status_code == 422 and "too long together" in r2.json()["detail"]

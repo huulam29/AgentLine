@@ -506,7 +506,8 @@ decide on each one yourself.
 - **Use the results in another pipeline** puts every finished result into one text and opens **Start a
   run** with it. Use it to get one answer from all of them, for example an overview of 20
   letters with the template **One overview from many texts**.
-- **Save as an Excel file** gives a file with your rows, what became of each, and the results.
+- **Save** gives an Excel file with your rows, what became of each, and the results. Or it makes Word files of
+  the finished results: one document with a page for each, to print or read, or a file for each, to send.
 
 In Runs, Today, Approvals and notifications a list is one entry, however many rows it has. To see its
 runs in Runs, search for them or use the filter.

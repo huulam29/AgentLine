@@ -294,6 +294,10 @@ test("several files at once: one run per file", async ({ page }) => {
   await page.getByRole("link", { name: "Read and decide the one that waits" }).click();
   await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
   await page.getByRole("navigation", { name: "This run's list" }).getByRole("link", { name: "2 files" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const zip = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: /A Word file for each/ }).click();
+  expect((await zip).suggestedFilename()).toBe("2 files.zip");
   await page.getByTitle("Opens Run a list with the same rows and answers").click();
   await expect(page.getByText("The rows of 2 files")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Text to summarize" })).toHaveValue("1");

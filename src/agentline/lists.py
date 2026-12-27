@@ -591,20 +591,33 @@ def _results(app: Any, list_id: str) -> tuple[Batch, list[BatchRow], dict[int, d
     return b, rows, results
 
 
+def _finished(rows: list[BatchRow], results: dict[int, dict[str, Any]]) -> list[tuple[str, Any]]:
+    """(name, result) of each row that is done: a short first cell names it, else its run does."""
+    out = []
+    for r in rows:
+        if r.run_status == "done" and (v := results.get(r.idx)) is not None:
+            given = " ".join((r.cells[0] if r.cells else "").split())
+            name = given if 0 < len(given) <= _NAME else (r.run_title or f"Row {r.idx}")
+            out.append((name, v["result"] if list(v) == ["result"] else v))
+    if not out:
+        raise ValidationError("No row of this list has finished with a result yet.")
+    return out
+
+
+def finished(app: Any, list_id: str) -> dict[str, Any]:
+    """The finished rows' results one by one, for a document of each: {title, results: [{name,
+    value}]}."""
+    b, rows, results = _results(app, list_id)
+    done = _finished(rows, results)
+    return {"title": b.title, "results": [{"name": n, "value": v} for n, v in done]}
+
+
 def together(app: Any, list_id: str) -> dict[str, Any]:
     """The finished rows' results as one text, for another pipeline to go on with:
     {title, text, results, rows}. A text that is too long is refused, never cut."""
     b, rows, results = _results(app, list_id)
-    done = [r for r in rows if r.run_status == "done" and r.idx in results]
-    if not done:
-        raise ValidationError("No row of this list has finished with a result yet.")
-    parts = []
-    for r in done:
-        given = " ".join((r.cells[0] if r.cells else "").split())
-        name = given if 0 < len(given) <= _NAME else (r.run_title or f"Row {r.idx}")
-        v = results[r.idx]
-        text = plainvalue.to_text(v["result"] if list(v) == ["result"] else v, 1)
-        parts.append(f"## {name}\n\n{text.strip()}")
+    done = _finished(rows, results)
+    parts = [f"## {name}\n\n{plainvalue.to_text(v, 1).strip()}" for name, v in done]
     text = "\n\n".join([f"# {b.title}", *parts])
     if len(text) > MAX_CHARS:
         raise ValidationError(

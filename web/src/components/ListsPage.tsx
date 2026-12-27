@@ -4,12 +4,15 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { ago } from "../lib/approvals";
 import { saveBlob } from "../lib/download";
+import { docxBlocks, onePageEach } from "../lib/exports";
 import { onRunsChanged, runsChanged, toast } from "../lib/live";
 import { SHOW_ROWS, countsText, filterRows, handedTimes, listStatus, nextWaiting, onHanded, type ListPage, type ListRow, type ListSummary } from "../lib/lists";
+import { valueToText } from "../lib/result";
 import { formatCost, formatTime } from "../lib/runs";
 import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
 import { Icon, Status } from "./Icon";
+import { Menu } from "./Menu";
 import { RunAList } from "./RunAList";
 import { handOnList, openListAgain } from "./RunNext";
 import "../styles/lists.css";
@@ -120,6 +123,7 @@ function OneList({ id }: { id: string }) {
   const [show, setShow] = useState("");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
   if (!l) return error ? <p className="issue">{error}</p> : <p className="muted">Loading…</p>;
   const act = async (what: "pause" | "resume" | "stop" | "retry", done: string) => {
     setBusy(true);
@@ -132,6 +136,22 @@ function OneList({ id }: { id: string }) {
     } finally {
       setBusy(false);
       setAsking(false);
+    }
+  };
+  const save = async (kind: "xlsx" | "docx" | "zip") => {
+    setSaving(true);
+    try {
+      let blob: Blob;
+      if (kind === "xlsx") blob = await api.listExcel(id);
+      else {
+        const docs = (await api.listResults(id)).results.map((r) => ({ name: r.name, text: valueToText(r.value) }));
+        blob = kind === "docx" ? await api.docx(onePageEach(docs)) : await api.docxZip(docs.map((d) => ({ name: d.name, blocks: docxBlocks(d.text) })));
+      }
+      await saveBlob(blob, `${l.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "list"}.${kind}`);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
     }
   };
   const c = l.counts;
@@ -207,18 +227,21 @@ function OneList({ id }: { id: string }) {
             </button>
           </span>
         )}
-        <button
-          type="button"
-          disabled={!ended && !c.needs_you}
-          onClick={() => {
-            api
-              .listExcel(id)
-              .then((b) => saveBlob(b, `${l.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "list"}.xlsx`))
-              .catch((e: Error) => toast(e.message, "error"));
-          }}
-        >
-          <Icon name="download" /> Save as an Excel file
-        </button>
+        <Menu
+          icon="download"
+          label={saving ? "Saving…" : "Save"}
+          name="Save the list as"
+          disabled={saving || (!ended && !c.needs_you)}
+          items={() => [
+            { label: "Excel file, all rows", note: ".xlsx", run: () => void save("xlsx") },
+            ...(c.done > 0
+              ? [
+                  { label: "Word document, a page each", note: ".docx", title: "The finished results, each on its own page: to print or read", run: () => void save("docx") },
+                  { label: "A Word file for each", note: ".zip", title: "The finished results, each in a file of its own: to send", run: () => void save("zip") },
+                ]
+              : []),
+          ]}
+        />
         {(l.state === "done" || l.state === "stopped") && (
           <button
             type="button"

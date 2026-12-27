@@ -16,7 +16,8 @@ export type DocxBlock =
   | { t: "p"; runs: Run[]; quote?: boolean }
   | { t: "li"; ordered: boolean; depth: number; list: number; start: number; runs: Run[] }
   | { t: "table"; rows: Run[][][] }
-  | { t: "code"; text: string };
+  | { t: "code"; text: string }
+  | { t: "page" };
 
 function runs(c: Inline[], style: Omit<Run, "text"> = {}): Run[] {
   return c.flatMap((x): Run[] => {
@@ -56,6 +57,11 @@ export function docxBlocks(md: string): DocxBlock[] {
     else if (b.t === "list") list(listTree(b), 0);
   }
   return out;
+}
+
+/** Several results as one document: each under its name, on a page of its own. */
+export function onePageEach(docs: { name: string; text: string }[]): DocxBlock[] {
+  return docs.flatMap((d, i): DocxBlock[] => [...(i ? [{ t: "page" as const }] : []), { t: "h", level: 1, runs: [{ text: d.name }] }, ...docxBlocks(d.text)]);
 }
 
 /** Markdown without its marks, for pasting into an email or a letter. */

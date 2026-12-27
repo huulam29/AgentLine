@@ -6,6 +6,7 @@ POST /files/text   the file's bytes, `X-File-Name` (percent-encoded) -> {name, t
 POST /files/picture  a PNG, JPEG, GIF or WebP picture -> the same plus `by`, the model that read it:
                    a real model call (agentline.vision), counted as an interactive job
 POST /files/docx   {blocks} (agentline.docxwrite) -> a Word file
+POST /files/docx-zip  {documents: [{name, blocks}]} -> a zip with a Word file for each
 POST /files/xlsx   {sheets: [{title, rows}]} (agentline.xlsxwrite) -> an Excel file
 """
 
@@ -19,7 +20,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from agentline import docxwrite, textfiles, vision, xlsxwrite
+from agentline import docxwrite, tables, textfiles, vision, xlsxwrite
 from agentline.errors import AgentlineError, ValidationError
 from agentline.runners.common import RunnerError
 
@@ -30,6 +31,14 @@ MAX_PICTURE = 5 * 1024 * 1024  # what the providers take; the page makes them sm
 
 class DocxBody(BaseModel):
     blocks: list[dict[str, Any]] = Field(max_length=MAX_BLOCKS)
+
+
+class Document(DocxBody):
+    name: str = Field("", max_length=500)
+
+
+class ZipBody(BaseModel):
+    documents: list[Document] = Field(min_length=1, max_length=tables.MAX_ROWS)
 
 
 class Sheet(BaseModel):
@@ -113,5 +122,10 @@ def create_files_router(app: Any, files: Any, runner: Any = None) -> APIRouter:
     @router.post("/files/docx")
     def docx(body: DocxBody) -> Response:
         return Response(docxwrite.write_docx(body.blocks), media_type=DOCX)
+
+    @router.post("/files/docx-zip")
+    def docx_zip(body: ZipBody) -> Response:
+        data = docxwrite.write_zip([(d.name, d.blocks) for d in body.documents])
+        return Response(data, media_type="application/zip")
 
     return router
