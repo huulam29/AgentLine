@@ -386,6 +386,9 @@ To change a pipeline, open the **Chat** (the Chat button at the far right of the
 ⌘J) and say what you want in plain words, for example "add a step that translates the summary
 into French". The Chat shows the change as a card for you to accept.
 
+You can also give the Chat a document: drop a Word file, PDF, spreadsheet or email on its box, or use the
+paper clip, and ask about it. What you attach goes to the AI provider the Chat uses.
+
 ### Start from scratch
 
 If no template fits, choose **New pipeline**, then **Start from scratch**. One screen asks for a name,

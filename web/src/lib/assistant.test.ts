@@ -76,6 +76,8 @@ describe("assistant helpers", () => {
     // attached images travel with the message (they used to be dropped here)
     const withImage = toHistory([{ role: "user", content: "build this", attachments: ["abc.png"] }]);
     expect(withImage[0]).toEqual({ role: "user", content: "build this", attachments: ["abc.png"] });
+    const withFile = toHistory([{ role: "user", content: "short?", files: [{ name: 'a "b".pdf', text: "Dear", words: 1 }] }]);
+    expect(withFile[0]).toEqual({ role: "user", content: 'short?\n\n[File "a  b .pdf"]\nDear\n[End of "a  b .pdf"]' });
     expect(h[1].content).toBe(
       "Here you go\n[proposals: Set model qwen: applied; Set key K: not applied yet; " +
         "Download the skill library: failed (offline)]",

@@ -12,6 +12,8 @@ import { schedulesChanged } from "../lib/schedules";
 import { ApiError, api } from "../api";
 import { ADD_HARNESS, BUILTIN_HARNESS, chatDefaultModelLabel, chatModelOptions, modelAfterHarnessChange } from "../lib/ai";
 import { AddHarnessDialog, AddHarnessOption } from "./AddHarness";
+import { droppedFiles } from "../lib/drop";
+import { FILE_TYPES, forChat, tooBig, wordsText, type FileText } from "../lib/files";
 import { saveBlob } from "../lib/download";
 import { isMacApp, nativeCall } from "../lib/native";
 import { useAppInfo } from "../lib/appinfo";
@@ -218,23 +220,33 @@ export function Assistant({
       .catch(() => setSaved({ harness: BUILTIN_HARNESS, model: null }));
   }, [types]);
   const [pending, setPending] = useState<string[]>([]); // attached image ids for the next message
+  const [docs, setDocs] = useState<FileText[]>([]); // documents for the next message
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const attach = async (files: Iterable<File>) => {
-    const images = [...files].filter((f) => f.type.startsWith("image/"));
-    if (!images.length) return;
+    const all = [...files];
+    if (!all.length || uploading) return;
     setUploading(true);
     setError(null);
-    try {
-      for (const f of images) {
-        const r = await api.assistantAttach(f);
-        setPending((p) => (p.includes(r.id) ? p : [...p, r.id]));
+    const wrong: string[] = [];
+    let have = docs;
+    for (const f of all) {
+      try {
+        if (f.type.startsWith("image/")) {
+          const r = await api.assistantAttach(f);
+          setPending((p) => (p.includes(r.id) ? p : [...p, r.id]));
+          continue;
+        }
+        const no = tooBig(f);
+        const t = no ? null : forChat(await api.fileText(f), have);
+        if (t) setDocs((have = [...have, t]));
+        else wrong.push(no ?? `${f.name}: there is no room for more files in this message. Send it with the next one.`);
+      } catch (e) {
+        wrong.push(`${f.name}: ${e instanceof ApiError ? e.message : "the file couldn't be read. Is the engine running?"}`);
       }
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setUploading(false);
     }
+    setUploading(false);
+    if (wrong.length) setError(wrong.join(" "));
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -328,6 +340,7 @@ export function Assistant({
     setArchived(false);
     setError(null);
     setPending([]);
+    setDocs([]);
     setView("chat");
   };
   const openConversation = async (id: string) => {
@@ -342,6 +355,7 @@ export function Assistant({
       setArchived(c.archived);
       setError(null);
       setPending([]);
+      setDocs([]);
       setView("chat");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e));
@@ -398,17 +412,20 @@ export function Assistant({
 
   const send = async (text: string) => {
     const content = text.trim();
-    if ((!content && !pending.length) || busy) return;
+    if ((!content && !pending.length && !docs.length) || busy || uploading) return;
     const attachments = pending;
+    const files = docs.map(({ name, text, words }) => ({ name, text, words }));
     const next: ChatMessage[] = [
       ...messages,
       {
         role: "user",
-        content: content || "Build the pipeline shown in this image.",
+        content: content || (files.length ? "Read this and tell me in short what it says." : "Build the pipeline shown in this image."),
         ...(attachments.length ? { attachments } : {}),
+        ...(files.length ? { files } : {}),
       },
     ];
     setPending([]);
+    setDocs([]);
     setMessages(next);
     setDraft("");
     setBusy(true);
@@ -619,6 +636,15 @@ export function Assistant({
                     ))}
                   </div>
                 )}
+                {m.files && m.files.length > 0 && (
+                  <ul className="msg-files" aria-label="attached files">
+                    {m.files.map((f, fi) => (
+                      <li key={fi}>
+                        <Icon name="paperclip" /> {f.name} <span className="muted">{wordsText(f.words)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {m.reply?.transcripts?.map((t) => (
                   <TranscriptCard
                     key={t.id}
@@ -719,6 +745,23 @@ export function Assistant({
               ))}
             </div>
           )}
+          {docs.length > 0 && (
+            <ul className="msg-files pending-files" aria-label="files to send">
+              {docs.map((f, i) => (
+                <li key={i}>
+                  <Icon name="paperclip" /> {f.name} <span className="muted">{wordsText(f.words)}</span>
+                  <button type="button" className="link" aria-label={`Remove ${f.name}`} onClick={() => setDocs((d) => d.filter((_, k) => k !== i))}>
+                    Remove
+                  </button>
+                  {f.notes.map((n) => (
+                    <span key={n} className="file-note">
+                      <Icon name="alert" /> {n}
+                    </span>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          )}
           <form
             className="assistant-input"
             onSubmit={(e) => {
@@ -728,14 +771,16 @@ export function Assistant({
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              void attach(e.dataTransfer.files);
+              droppedFiles(e.dataTransfer)
+                .then(attach)
+                .catch(() => setError("This folder can't be read. Choose the files in it instead."));
             }}
           >
             <button
               type="button"
               className="attach"
-              title="Attach an image (a pipeline diagram, a screenshot); or paste / drop one"
-              aria-label="attach an image"
+              title="Attach a file: a document, a picture, a diagram of the pipeline you want; or drop one here"
+              aria-label="attach a file"
               disabled={busy || uploading}
               onClick={() => fileInput.current?.click()}
             >
@@ -744,7 +789,7 @@ export function Assistant({
             <input
               ref={fileInput}
               type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
+              accept={FILE_TYPES}
               multiple
               hidden
               onChange={(e) => {
@@ -779,7 +824,7 @@ export function Assistant({
             <button
               type="submit"
               className="primary"
-              disabled={busy || uploading || (!draft.trim() && !pending.length)}
+              disabled={busy || uploading || (!draft.trim() && !pending.length && !docs.length)}
             >
               Send
             </button>

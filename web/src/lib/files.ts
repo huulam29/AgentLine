@@ -35,6 +35,27 @@ export function addFileText(box: string, file: FileText, first?: FileText | null
   return `${named}\n\n${heading(file.name)}\n\n${file.text}`;
 }
 
+/** Characters of files one Chat message takes; the server cuts a message at 60,000. */
+export const CHAT_FILE_ROOM = 50_000;
+
+/** A file for a Chat message, next to the ones already there: cut with a note when it doesn't fit,
+ * null when there is no room at all. */
+export function forChat(file: FileText, others: FileText[]): FileText | null {
+  const room = CHAT_FILE_ROOM - others.reduce((n, f) => n + f.text.length, 0);
+  if (file.text.length <= room) return file;
+  if (room < 1000) return null;
+  const cut = file.text.slice(0, room);
+  const text = cut.slice(0, Math.max(cut.lastIndexOf(" "), room / 2));
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return { ...file, text: `${text}\n[The rest of this file didn't fit.]`, words, notes: [...file.notes, `Long: only the first ${wordsText(words)} go along.`] };
+}
+
+/** What the Chat's model gets: the words, then each file between marks. */
+export function withFiles(content: string, files: Pick<FileText, "name" | "text">[] = []): string {
+  const name = (n: string) => n.replace(/["\n\]]/g, " ");
+  return [content, ...files.map((f) => `[File "${name(f.name)}"]\n${f.text}\n[End of "${name(f.name)}"]`)].join("\n\n");
+}
+
 /** Why the browser shouldn't even send a file, or null. */
 export function tooBig(file: { name: string; size: number }): string | null {
   return file.size > FILE_LIMIT ? `${file.name}: this file is too big, the limit is 10 MB. Copy the part you need and paste it in the box.` : null;

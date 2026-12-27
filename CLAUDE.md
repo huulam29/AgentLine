@@ -401,6 +401,8 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
   `tables.match` gives to the main question). Read one by one through `/files/text|picture`; nothing new on the server.
 - Phase 139: a list's finished results as one text for another pipeline (`lists.together`, `/api/lists/{id}/together`,
   `handOnList`, Chat `list` op `use`); too long is refused, never cut. Template `combine-texts`.
+- Phase 140: documents in the Chat (`ChatMessage.files`, read through `/files/text`, put into the message by `toHistory` /
+  `withFiles`); `assistant.message_text` is the one place that cuts a message, and it says so.
 - Review notes for the whole branch: `docs/studio-next-review.md`.
 - Deferred by the user: dependencies between `for_each` tasks (ARCHITECTURE.md §13, item 5).
 - Phase 26: Settings pages (Agents, Model sources, Models, MCP, Skills) have no side panel: a

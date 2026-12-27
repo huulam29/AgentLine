@@ -9,6 +9,7 @@ All notable changes to agentline are listed here. The format follows
 ### Added
 
 - **Many files at once.** In Run a list, drop several Word files, PDFs or photos, or a folder, and the pipeline runs once for each.
+- **Documents in the Chat.** Attach or drop a Word file, PDF, spreadsheet or email and ask about it.
 - **One answer from a whole list.** A list's page has **Use the results in another pipeline**, which hands on all finished
   results as one text. The new template **One overview from many texts** says what they say together, where they differ
   and which text each point comes from.
@@ -145,6 +146,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- **Long messages to the Chat** were cut after 20,000 characters without a word. The limit is 60,000 now, and the Chat is
+  told when something is missing.
 - On a phone, the **Chat** fills the page (it was too small to see), and **Settings > General** and **Insights** fit its
   width.
 - **Problems** opens the first problem at once, with **Find the cause** next to it. The word "triage" is gone from the

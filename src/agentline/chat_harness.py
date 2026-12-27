@@ -264,10 +264,10 @@ def _history(messages: list[dict[str, Any]], transcripts: dict[str, dict[str, An
     """(earlier turns as Pydantic AI messages, the last user message's text)."""
     from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-    from agentline.assistant import MAX_HISTORY
+    from agentline.assistant import MAX_HISTORY, message_text
 
     def text(m: dict[str, Any]) -> str:
-        out = str(m.get("content") or "")[:20_000]
+        out = message_text(m)
         for a in m.get("attachments") or []:
             t = transcripts.get(str(a))
             if t:

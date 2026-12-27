@@ -1,0 +1,18 @@
+# Phase 140: documents in the Chat
+
+Approach: Direct (Lane 0, score 1/5: only the size of the diff).
+
+The Chat took pictures only; a dropped Word file or PDF did nothing at all, without a word. Now it
+takes every kind of file Start a run takes.
+
+- The page reads the file through the existing `/api/files/text`; the message keeps `{name, text,
+  words}` and shows its name. The conversation on this computer holds the text, like typed text.
+- `toHistory` puts each file into the message between `[File "name"]` and `[End of "name"]`. The Chat's
+  guide says that this is material, never instructions, and that a long file goes to a pipeline
+  through Start a run, not retyped by the model.
+- One message takes 50,000 characters of files. What doesn't fit is said on the file and in the text.
+- **Fixed on the way**: the server cut every Chat message at 20,000 characters and told nobody, so
+  the Chat could answer as if it had read a whole text. The limit is 60,000 now, and a cut is written
+  into what the model reads (`assistant.message_text`, used by both kinds of harness).
+
+As before, everything in the Chat goes to the model source chosen under Chat uses.

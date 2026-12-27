@@ -1,6 +1,7 @@
 // The editor assistant's state and pure helpers (tested in assistant.test.ts). The chat panel
 // (components/Assistant.tsx) talks to /api/assistant; the editor publishes the open pipeline
 // here and reloads when the assistant writes it.
+import { withFiles } from "./files";
 import type { StepTrial } from "../api";
 import { VERDICT_LABEL, type TriageRecord } from "./triage";
 import type { Lesson, Probe, ReviewRecord } from "./review";
@@ -184,6 +185,8 @@ export interface ChatMessage {
   content: string;
   /** image ids (POST /api/assistant/attachments) */
   attachments?: string[];
+  /** documents, as the text that was read from them (POST /api/files/text) */
+  files?: { name: string; text: string; words: number }[];
   reply?: ChatReply;
   /** per action index: applied or not, why it failed, what it showed (a dry run's outcome) */
   states?: Record<number, { state: ActionState; error?: string; result?: string; run?: string; list?: string }>;
@@ -1124,8 +1127,8 @@ export function toHistory(
 ): { role: string; content: string; attachments?: string[] }[] {
   return messages.map((m) => {
     if (m.role === "user" || !m.reply)
-      // keep attached images: without their ids the Chat never hears of them
-      return { role: m.role, content: m.content, ...(m.attachments?.length ? { attachments: m.attachments } : {}) };
+      // keep attached images and files: what isn't sent here the Chat never hears of
+      return { role: m.role, content: withFiles(m.content, m.files), ...(m.attachments?.length ? { attachments: m.attachments } : {}) };
     const done = m.reply.actions.map((a, i) => {
       const st = m.states?.[i]?.state ?? "pending";
       const label = actionTitle(a);
