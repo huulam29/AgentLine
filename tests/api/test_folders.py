@@ -95,14 +95,14 @@ def test_what_is_refused(c: tuple[TestClient, Path, App, Path]) -> None:
 
 def test_a_pipeline_cant_feed_itself(c: tuple[TestClient, Path, App, Path]) -> None:
     client, root, _, inbox = c
-    into = f'with: {{ name: x.md, content: hi, folder: "{inbox}" }}'
+    into = f'with: {{ name: x.md, content: hi, folder: "{inbox.as_posix()}" }}'
     save = f"{{ type: action, uses: file.save, {into} }}"
     old = '{ type: action, uses: shell.run, with: { cmd: "true" } }'
     (root / "offers.yaml").write_text(FORM.replace(old, save))
     r = client.put("/api/watches/offers", json={"folder": f"{inbox}/"})
     assert r.status_code == 422 and "each result would start" in r.json()["detail"]
     text = FORM.replace(old, save).replace(
-        "nodes:", f'trigger: {{ type: folder, folder: "{inbox}" }}\nnodes:'
+        "nodes:", f'trigger: {{ type: folder, folder: "{inbox.as_posix()}" }}\nnodes:'
     )
     (root / "offers.yaml").write_text(text)
     issues = client.get("/api/pipelines/offers").json()["model"]["issues"]

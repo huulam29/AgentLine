@@ -32,7 +32,11 @@ FAILS = """\
 version: 1
 name: fails
 nodes:
-  a: { type: action, uses: shell.run, with: { cmd: "echo {{payload.x}}; exit 3" }, max_attempts: 1 }
+  a:
+    type: action
+    uses: shell.run
+    with: { cmd: "echo {{payload.x}} & exit 3" }
+    max_attempts: 1
 edges: []
 """
 CHAT = """\

@@ -75,7 +75,7 @@ class World:
         conn.close()
         for f in paths.home().rglob("*"):
             if f.is_file() and needle.encode() in f.read_bytes():
-                found.append(str(f.relative_to(paths.home())))
+                found.append(f.relative_to(paths.home()).as_posix())
         return found
 
 

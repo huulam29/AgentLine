@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -41,7 +42,9 @@ def test_web_package_matches() -> None:
     assert lock["version"] == want and lock["packages"][""]["version"] == want
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None, reason="needs a real bash"
+)
 def test_mac_app_version_comes_from_pyproject() -> None:
     script = ROOT / "macos" / "scripts" / "app_version.sh"
     out = subprocess.run(["bash", str(script)], capture_output=True, text=True, check=True)

@@ -225,7 +225,9 @@ async def dry_run(
     calls: list[dict[str, Any]] = []
     taken: list[dict[str, Any]] = []
     refs = referenced_paths(spec)
-    with dry_run_logging(), tempfile.TemporaryDirectory(prefix="agentline-dryrun-") as tmp:
+    # on Windows a file that is still open can't be deleted: that must not fail the dry run
+    folder = tempfile.TemporaryDirectory(prefix="agentline-dryrun-", ignore_cleanup_errors=True)
+    with dry_run_logging(), folder as tmp:
         scratch = Path(tmp)
         reg = stub_registry(real, spec, scratch, calls)
         check_spec(spec, reg, config, readiness=False)

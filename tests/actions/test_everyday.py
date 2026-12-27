@@ -240,7 +240,7 @@ def test_saves_a_whole_output_as_a_document(h: Harness) -> None:
 
 
 def test_a_table_and_modes(h: Harness, tmp_path: Path) -> None:
-    where = f'folder: "{tmp_path / "out"}"'
+    where = f'folder: "{(tmp_path / "out").as_posix()}"'
     rows = {"rows": [{"name": "Ana", "total_eur": 3}, {"name": "=HYPERLINK(1)", "note": "x"}]}
     got = save(h, f'name: "t.csv", {where}', rows)
     text = Path(got["path"]).read_text(encoding="utf-8-sig")
@@ -256,7 +256,7 @@ def test_a_table_and_modes(h: Harness, tmp_path: Path) -> None:
 def test_an_excel_file_with_a_sheet_for_each_table(h: Harness, tmp_path: Path) -> None:
     from agentline.tables import read_rows
 
-    where = f'folder: "{tmp_path / "out"}"'
+    where = f'folder: "{(tmp_path / "out").as_posix()}"'
     rows = [{"name": "Ana", "tags": ["a", "b"]}, {"name": "=A1()", "total_eur": 3}]
     got = save(h, f'name: "t.xlsx", {where}', {"title": "x", "people": rows})
     data = Path(got["path"]).read_bytes()
@@ -337,7 +337,7 @@ def test_a_crash_around_the_save_leaves_one_file(h: Harness) -> None:
     run = h.submit("s", {"report": "text"})
     h.leave_intent(run, "save", "save")
     paths.files_dir().mkdir(parents=True, exist_ok=True)
-    (paths.files_dir() / "a.txt").write_text("text\n")
+    (paths.files_dir() / "a.txt").write_bytes(b"text\n")
     h.drain()
     assert h.status(run) == "done"
     assert [p.name for p in paths.files_dir().iterdir()] == ["a.txt"]

@@ -39,7 +39,7 @@ def test_everything_counts_once_under_its_name(home: Path, tmp_path: Path) -> No
     (home / "loop").symlink_to(home, target_is_directory=True)
     got = storage.overview(None, home / "pipelines")
     found = sizes(got)
-    links = found.pop("other")
+    links = found.pop("other", 0)  # on Windows a link has no size
     assert found == {"code": 5000, "runs": 1110, "safety": 110, "pipelines": 3}
     assert links < 1000  # a link's own size, never what it points to
     assert next(iter(found)) == "code" and got["complete"] and got["free"] > 0
