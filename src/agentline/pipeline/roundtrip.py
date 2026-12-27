@@ -993,7 +993,9 @@ def _space_new_nodes(out: str, orig: str) -> str:
     for at in sorted((at for n, at in now.items() if n not in was and at != first), reverse=True):
         if new[at - 1].strip():
             new.insert(at, "\n")
-    return "".join(new)
+    text = "".join(new)
+    # after a text block that keeps its last lines (`|+`), an empty line is part of the text
+    return text if plain(load_document(text)) == plain(load_document(out)) else out
 
 
 def _blank_runs(text: str) -> int:

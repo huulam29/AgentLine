@@ -269,6 +269,12 @@ def test_a_new_node_is_spaced_like_the_others() -> None:
     out, _, _ = edit(SOURCE, add)
     assert "\n\n  notify:\n    type: action\n" in out and "\n\n  tell:\n" in out
     assert "\n\n\n" not in out
+    keeps = SOURCE.split("\nedges:")[0].rstrip("\n") + (
+        "\n\n  last:\n    type: action\n    uses: shell.run"
+        "\n    with:\n      cmd: |+\n        true\n"
+    )
+    out, _, m = edit(keeps + "edges: []\n", add)
+    assert node(to_model(out, validate=False), "last") == node(m, "last")
     tight = SOURCE.replace("\n\n  ", "\n  ")  # a file without blank lines gets none
     out, _, _ = edit(tight, add)
     assert "\n\n  notify" not in out and "\n\n  tell" not in out

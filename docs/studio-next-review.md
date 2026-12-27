@@ -29,7 +29,7 @@ refuses to open it, so try the demo before.
 10. A run's **...** menu: **Delete for good** removes what was pasted into it, everywhere.
 11. `?` in the top bar: the guide in the app.
 
-## The overnight session (pull request 15, phases 125-137)
+## The overnight session (pull request 15, phases 125-142)
 
 1. A finished result: **Run again**, **Use in another pipeline**, **Ask for changes** (earlier steps keep their results),
    then **Version 1, 2, 3** and Compare.
@@ -37,11 +37,14 @@ refuses to open it, so try the demo before.
 3. **Settings > General**: About you and your work; Backup > **Back up every day** (off until you choose a folder).
 4. Start a run: drop a photo, a PowerPoint, an OpenDocument or an RTF file on a box; the usual time and cost.
 5. **Runs > Select > Save as table**; Save > Excel file, New email; the step Send an email with an attachment.
+6. **Run a list**: drop several files or a folder, one run for each. On the finished list: **Save** (Excel or Word files),
+   **Run again**, **Use the results in another pipeline** (try the template One overview from many texts).
+7. **Chat**: attach a document and ask about it, or ask to run a pipeline on it.
 
 Not tried for real: reading pictures and suggesting a rule with a real AI model, a real mail app or account, Excel itself, a
 cloud folder for backups. To read first: `autobackup.py` (it deletes old backups), `officetext.py`, `writes.py`.
 
-Phase notes: `docs/phase-125.md` to `docs/phase-137.md`; before that `docs/phase-81.md` to `docs/phase-124.md` (there is no 91); specs 013-030.
+Phase notes: `docs/phase-125.md` to `docs/phase-142.md`; before that `docs/phase-81.md` to `docs/phase-124.md` (there is no 91); specs 013-030.
 
 ## Please decide or check
 
@@ -70,7 +73,7 @@ Phase notes: `docs/phase-125.md` to `docs/phase-137.md`; before that `docs/phase
 
 ## Known limits
 
-- A finished run's changes rerun the whole pipeline; the page names the steps that save or send.
 - A long list on a free model with a low limit per minute goes slowly, and a row can still fail after three tries over
   about a minute; the failed rows can be tried again from the list.
-- The editor writes a new step into the YAML without a blank line before it.
+- In Ask for changes, steps that repeat per item (`for_each`), work in a repository or change something outside run
+  again; the other earlier steps keep their results.
