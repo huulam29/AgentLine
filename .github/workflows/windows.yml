@@ -46,4 +46,4 @@ jobs:
           python-version: "3.11"
           enable-cache: true
       - run: uv sync --extra server
-      - run: uv run pytest -m "not slow" -v -o faulthandler_timeout=90 ${{ matrix.part.tests }}
+      - run: uv run pytest -m "not slow" -v -o faulthandler_timeout=90 -o faulthandler_exit_on_timeout=true ${{ matrix.part.tests }}
