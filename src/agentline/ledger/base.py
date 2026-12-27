@@ -330,6 +330,10 @@ class LedgerTx(Protocol):
         """The names of the pipelines that have runs, sorted."""
         ...
 
+    def run_titles(self, run_ids: Sequence[str]) -> dict[str, str]:
+        """What these runs are called, those that have a title by now."""
+        ...
+
     def run_row(self, run_id: str) -> RunRow | None: ...
     def latest_run_rows(self) -> list[RunRow]:
         """The newest run of each pipeline."""

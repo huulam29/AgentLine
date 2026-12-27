@@ -14,6 +14,7 @@ from agentline import App, SqliteLedger
 from agentline.api import create_server
 from agentline.api.runs import artifact_payload
 from agentline.pipeline import load_pipeline
+from agentline.runtitles import RunIndex
 
 from ..pipeline.fakes import World, make_registry
 from ..pipeline.test_spec import EXAMPLE
@@ -58,6 +59,12 @@ def test_run_waiting_at_the_gate(app: App, client: TestClient) -> None:
     assert [r["id"] for r in runs] == [run_id]
     assert runs[0]["status"] == "waiting" and runs[0]["terminal"] is False
     assert client.get("/api/runs?status=done").json()["runs"] == []
+    assert runs[0]["title"] == ""  # not worked out yet
+    RunIndex(app).step()
+    auto = client.get("/api/runs").json()["runs"][0]["title"]
+    assert auto and auto == client.get("/api/runs/search").json()["runs"][0]["title"]
+    client.patch(f"/api/runs/{run_id}", json={"title": "Login fix"})  # what a person calls it
+    assert client.get("/api/runs").json()["runs"][0]["title"] == "Login fix"
 
     body = client.get(f"/api/runs/{run_id}").json()
     assert body["run"]["flow"] == "ticket-to-eod"

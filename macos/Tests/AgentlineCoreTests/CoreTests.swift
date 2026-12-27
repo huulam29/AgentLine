@@ -182,7 +182,7 @@ final class NotificationPlannerTests: XCTestCase {
         var p = NotificationPlanner()
         let first = p.events(approvals: [approval("x1")], runs: [])
         XCTAssertEqual(first.count, 1)
-        XCTAssertEqual(first[0].title, "Approval needed: ticket-to-eod PROJ-1")
+        XCTAssertEqual(first[0].title, "Approval needed: Ticket to eod PROJ-1")
         XCTAssertEqual(first[0].body, "Ship it?")
         XCTAssertEqual(p.events(approvals: [approval("x1")], runs: []), [])
         // a new iteration of the same gate is a new execution: notify again
@@ -190,6 +190,19 @@ final class NotificationPlannerTests: XCTestCase {
         // a failed poll (nil) changes nothing
         XCTAssertEqual(p.events(approvals: nil, runs: nil), [])
         XCTAssertEqual(p.events(approvals: [approval("x2")], runs: nil), [])
+    }
+
+    func testNamesAndPlainText() {
+        var p = NotificationPlanner()
+        let a = Approval(runId: "r", pipeline: "weekly-update", nodeId: "gate", executionId: "x", prompt: "**Is it right?**\n\nPick two.",
+                         approvers: [], waitingSince: nil, payload: nil, title: "Travel budget")
+        let e = p.events(approvals: [a], runs: [])
+        XCTAssertEqual(e[0].title, "Approval needed: Travel budget")
+        XCTAssertEqual(e[0].body, "Is it right? Pick two.")
+        let r = try! JSONDecoder().decode(RunSummary.self, from: Data(#"{"id":"a","flow":"weekly-update","title":"Travel budget","status":"done","payload":{}}"#.utf8))
+        let done = p.events(approvals: [], runs: [r])
+        XCTAssertEqual(done.map(\.title), ["Finished: Travel budget"])
+        XCTAssertEqual(done.map(\.body), ["Weekly update"])
     }
 
     func testAListAsksOnceAndItsRunsEndQuietly() {
@@ -214,7 +227,7 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(p.events(approvals: [], runs: [run("a", "done"), run("b", "running")]), [])
         let e = p.events(approvals: [], runs: [run("a", "done"), run("b", "needs-review")])
         XCTAssertEqual(e.map(\.dedupeKey), ["run:b:needs-review"])
-        XCTAssertEqual(e[0].title, "Run needs review: p")
+        XCTAssertEqual(e[0].title, "Needs you: P")
         // resolved, then dead: a different status is a different event
         XCTAssertEqual(p.events(approvals: [], runs: [run("b", "running")]), [])
         XCTAssertEqual(p.events(approvals: [], runs: [run("b", "dead")]).map(\.dedupeKey), ["run:b:dead"])

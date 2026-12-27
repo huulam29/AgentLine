@@ -92,6 +92,16 @@ class RunInfoOps:
         rows = self._iq(f"{_ROW} WHERE r.id = ? AND r.deleted_at IS NULL", (run_id,)).fetchall()
         return next(iter(self._rows(rows)), None)
 
+    def run_titles(self, run_ids: Sequence[str]) -> dict[str, str]:
+        if not run_ids:
+            return {}
+        rows = self._iq(
+            "SELECT run_id, COALESCE(title, auto_title) AS title FROM run_info"
+            f" WHERE run_id IN ({','.join('?' * len(run_ids))})",
+            tuple(run_ids),
+        ).fetchall()
+        return {r["run_id"]: r["title"] for r in rows if r["title"]}
+
     def latest_run_rows(self) -> list[RunRow]:
         rows: list[Any] = []
         for flow in self.run_flows():

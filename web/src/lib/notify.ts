@@ -7,7 +7,10 @@
 import { api, ApiError, type Approval, type IncidentSummary } from "../api";
 import type { Run } from "../types";
 import { countsText, grouped, listOfRun, type ListSummary } from "./lists";
+import { plainText } from "./exports";
 import { isMacApp } from "./native";
+import { pipelineTitle } from "./titles";
+import { plainError, statusWord } from "./words";
 
 export const ANNOUNCED_RUN_STATUSES = new Set(["done", "dead", "needs-review"]);
 export const APPROVED_FROM_NOTIFICATION = "approved from a notification";
@@ -41,14 +44,19 @@ export function ticketKey(payload: unknown): string | null {
   return null;
 }
 
-const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" ");
+/** What the run is called; without a name yet, its pipeline and ticket. */
+const called = (title: string | undefined, pipeline: string, payload: unknown) =>
+  title || [pipelineTitle(pipeline), ticketKey(payload)].filter(Boolean).join(" ");
+/** A line of plain text: a notification shows Markdown marks as they are. */
+const line = (md: string) => plainText(md).replace(/\s+/g, " ").trim().slice(0, 200);
+const RUN_WORDS: Record<string, string> = { done: "Finished", dead: "Failed", "needs-review": "Needs you" };
 
 export function gateEvent(a: Approval): NotifyEvent {
   return {
     kind: "gate",
     key: `gate:${a.execution_id}`,
-    title: `Approval needed: ${joined(a.pipeline, ticketKey(a.payload))}`,
-    body: a.prompt ? a.prompt : `Gate ${a.node_id} is waiting.`,
+    title: `Approval needed: ${called(a.title, a.pipeline, a.payload)}`,
+    body: line(a.prompt) || `${pipelineTitle(a.pipeline)} waits for your decision.`,
     route: `/runs/${a.run_id}`,
     run: a.run_id,
     node: a.node_id,
@@ -57,12 +65,11 @@ export function gateEvent(a: Approval): NotifyEvent {
 }
 
 export function runEvent(r: Run): NotifyEvent {
-  const what = r.status === "needs-review" ? "needs review" : r.status;
   return {
     kind: "run",
     key: `run:${r.id}:${r.status}`,
-    title: `Run ${what}: ${joined(r.flow, ticketKey(r.payload))}`,
-    body: r.error ? r.error.slice(0, 200) : `Run ${r.id}`,
+    title: `${RUN_WORDS[r.status] ?? statusWord(r.status)}: ${called(r.title, r.flow, r.payload)}`,
+    body: r.error ? plainError(r.error).slice(0, 200) : pipelineTitle(r.flow),
     route: `/runs/${r.id}`,
     run: r.id,
   };
@@ -72,7 +79,7 @@ export function incidentEvent(i: IncidentSummary): NotifyEvent {
   return {
     kind: "incident",
     key: `incident:${i.id}:${i.count}`,
-    title: "agentline problem report",
+    title: "Agentline problem report",
     body: i.count > 1 ? `${i.title} (${i.count} times)` : i.title,
     route: "/app-reports",
   };
@@ -252,7 +259,7 @@ export async function handleNotificationAction(
       await deps.approve(data.run, data.node, APPROVED_FROM_NOTIFICATION);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 404 || e.status === 409)) {
-        deps.note("Already decided", `Gate ${data.node} of run ${data.run} was already decided.`);
+        deps.note("Already decided", "This approval was already decided.");
       }
       deps.go(route);
     }

@@ -353,7 +353,8 @@ def create_runs_router(
         limit = max(1, min(limit, 500))
         with app.ledger.read() as tx:
             runs = tx.list_runs(status or None, limit)
-        return {"runs": [run_dict(r) for r in runs]}
+            titles = tx.run_titles([r.id for r in runs])
+        return {"runs": [{**run_dict(r), "title": titles.get(r.id, "")} for r in runs]}
 
     @router.get("/runs/search")
     def search_runs(

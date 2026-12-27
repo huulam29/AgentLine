@@ -148,6 +148,9 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- Notifications name the run and say what happened in plain words: "Finished: Travel budget", not "Run done: summarize-and-approve".
+- Run a list, already open, takes the files the Chat hands to it.
+- A long conversation with files in the Chat no longer becomes too much for the AI model.
 - A step added in the editor gets a blank line before it in the YAML, in files that have one between steps.
 - A finished run's page shows its automatic name within a few seconds.
 - **Long messages to the Chat** were cut after 20,000 characters without a word. The limit is 60,000 now, and the Chat is

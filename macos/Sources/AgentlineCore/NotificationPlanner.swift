@@ -17,21 +17,40 @@ public enum EngineEvent: Sendable, Equatable {
         switch self {
         case .approvalNeeded(let a):
             if let list = a.list?.title { return "Approval needed: \(list)" }
-            return "Approval needed: \([a.pipeline, a.ticketKey].compactMap { $0 }.joined(separator: " "))"
+            return "Approval needed: \(Self.called(a.title, a.pipeline, a.ticketKey))"
         case .runFinished(let r):
-            let what = r.status == "needs-review" ? "needs review" : r.status
-            return "Run \(what): \([r.flow, r.ticketKey].compactMap { $0 }.joined(separator: " "))"
+            let what = ["done": "Finished", "dead": "Failed", "needs-review": "Needs you"][r.status] ?? r.status
+            return "\(what): \(Self.called(r.title, r.flow, r.ticketKey))"
         }
     }
 
     public var body: String {
         switch self {
         case .approvalNeeded(let a):
-            return a.prompt?.isEmpty == false ? a.prompt! : "Gate \(a.nodeId) is waiting."
+            let asks = Self.plain(a.prompt ?? "")
+            return asks.isEmpty ? "\(Self.words(a.pipeline)) waits for your decision." : asks
         case .runFinished(let r):
             if let e = r.error, !e.isEmpty { return String(e.prefix(200)) }
-            return "Run \(r.id)"
+            return Self.words(r.flow)
         }
+    }
+
+    /// What the run is called; without a name yet, its pipeline and ticket (web `lib/notify.ts`).
+    static func called(_ title: String?, _ pipeline: String, _ ticket: String?) -> String {
+        if let title, !title.isEmpty { return title }
+        return [words(pipeline), ticket].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// "weekly-update" -> "Weekly update".
+    static func words(_ name: String) -> String {
+        let s = name.replacingOccurrences(of: "[-_]+", with: " ", options: .regularExpression)
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    /// One line without Markdown's marks for bold and headings.
+    static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\*\*|(?m)^#+\s+"#, with: "", options: .regularExpression)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     public var runId: String {

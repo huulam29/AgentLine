@@ -56,6 +56,7 @@ public enum RunStatus: String, CaseIterable, Sendable {
 public struct RunSummary: Codable, Sendable, Identifiable, Hashable {
     public let id: String
     public let flow: String
+    public let title: String?  // what a person or the engine called it
     public let status: String
     public let payload: JSONValue?
     public let costUsd: Double?
@@ -67,7 +68,7 @@ public struct RunSummary: Codable, Sendable, Identifiable, Hashable {
     public let terminal: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case id, flow, status, payload, error, terminal
+        case id, flow, title, status, payload, error, terminal
         case costUsd = "cost_usd"
         case budgetUsd = "budget_usd"
         case dedupeKey = "dedupe_key"
@@ -193,6 +194,7 @@ public struct Approval: Codable, Sendable, Identifiable, Hashable {
     public let waitingSince: Timestamp?
     public let payload: JSONValue?
     public let list: RunListRef?
+    public let title: String?  // what the run is called
 
     public var id: String { executionId }
     public var ticketKey: String? { payload?.ticketKey }
@@ -200,9 +202,10 @@ public struct Approval: Codable, Sendable, Identifiable, Hashable {
     public init(
         runId: String, pipeline: String, nodeId: String, executionId: String, prompt: String?,
         approvers: [String]?, waitingSince: Timestamp?, payload: JSONValue?,
-        list: RunListRef? = nil
+        list: RunListRef? = nil, title: String? = nil
     ) {
         self.list = list
+        self.title = title
         self.runId = runId
         self.pipeline = pipeline
         self.nodeId = nodeId
@@ -214,7 +217,7 @@ public struct Approval: Codable, Sendable, Identifiable, Hashable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case pipeline, prompt, approvers, payload, list
+        case pipeline, prompt, approvers, payload, list, title
         case runId = "run_id"
         case nodeId = "node_id"
         case executionId = "execution_id"
