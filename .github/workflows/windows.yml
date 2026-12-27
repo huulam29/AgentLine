@@ -46,4 +46,18 @@ jobs:
           python-version: "3.11"
           enable-cache: true
       - run: uv sync --extra server
-      - run: uv run pytest -m "not slow" -v -o faulthandler_timeout=90 -o faulthandler_exit_on_timeout=true ${{ matrix.part.tests }}
+      # Into a file, with a limit: a program left behind would keep the step, and its log, open.
+      - run: |
+          uv run pytest -m "not slow" -v -o faulthandler_timeout=90 \
+            -o faulthandler_exit_on_timeout=true ${{ matrix.part.tests }} > out.txt 2>&1 < /dev/null &
+          pid=$!
+          for _ in $(seq 180); do kill -0 $pid 2>/dev/null || break; sleep 2; done
+          if kill -0 $pid 2>/dev/null; then
+            cat out.txt
+            echo "::error::still running after 6 minutes"
+            powershell -Command "Get-CimInstance Win32_Process | Where-Object Name -match 'python|uv|git|cmd|sh' | Select-Object ProcessId,ParentProcessId,CommandLine | Format-List"
+            taskkill //F //IM python.exe //T || true
+            exit 1
+          fi
+          cat out.txt
+          wait $pid
