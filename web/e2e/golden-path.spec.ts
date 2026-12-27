@@ -287,7 +287,7 @@ test("several files at once: one run per file", async ({ page }) => {
   const next = page.getByRole("dialog", { name: "Start a run" });
   await next.getByRole("combobox").selectOption("summarize-and-approve");
   await expect(next).toContainText('1 result of "2 files" is in "Text to summarize".');
-  await expect(next.getByRole("textbox", { name: "Text to summarize" })).toHaveValue(/## march\.rtf\n\n/);
+  await expect(next.getByRole("textbox", { name: "Text to summarize" })).toHaveValue(/^# 2 files\n\n## march\.rtf\n\n/);
   await next.getByRole("button", { name: "Cancel" }).click();
 
   // the same from Start a run: the files are already read

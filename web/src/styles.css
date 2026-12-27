@@ -3915,6 +3915,14 @@ fieldset.group > .result-list + button {
   width: min(var(--size-toast), calc(100% - var(--space-12)));
   pointer-events: none;
 }
+/* a window's buttons are at its bottom: don't lie on them */
+body:has(.modal-backdrop) .toasts {
+  top: var(--space-4);
+  bottom: auto;
+}
+body:has(.modal-backdrop) .toast:not(:last-child, .toast-error) {
+  display: none;
+}
 .toast {
   pointer-events: auto;
   display: flex;

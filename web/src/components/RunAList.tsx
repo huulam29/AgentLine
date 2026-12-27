@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { runsChanged } from "../lib/live";
+import { droppedFiles } from "../lib/drop";
 import { FILE_TYPES, tooBig, wordsText, type FileText } from "../lib/files";
 import { HOWS, MAX_FILES, estimateText, fileRefusal, filesWord, holdsRows, previewRows, rowsOfFiles, rowsWord, startWords, takeFiles, withColumn, type How, type ListCheck, type RowsRead } from "../lib/lists";
 import { isPicture } from "../lib/picture";
@@ -283,7 +284,9 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
           if (![...e.dataTransfer.types].includes("Files")) return;
           e.preventDefault();
           setOver(false);
-          choose([...e.dataTransfer.files]);
+          droppedFiles(e.dataTransfer)
+            .then((f) => (f.length ? choose(f) : setSkipped(["There are no files in this folder."])))
+            .catch(() => setSkipped(["This folder can't be read. Choose the files in it instead."]));
         }}
       >
         <h2 id="list-rows">Your rows</h2>
@@ -339,7 +342,7 @@ export function RunAList({ pipeline: wanted }: { pipeline?: string }) {
               <button type="button" className="link" onClick={() => picker.current?.click()}>
                 <Icon name="paperclip" /> Add files
               </button>
-              <span className="help">{over ? "Drop it here" : "One Excel or CSV file with your rows, or several files for one run each: Word, PDF, photos (your AI provider reads them). You can drop them here."}</span>
+              <span className="help">{over ? "Drop it here" : "One Excel or CSV file with your rows, or several files for one run each: Word, PDF, photos (your AI provider reads them). You can drop them here, a whole folder too."}</span>
             </div>
           </>
         )}

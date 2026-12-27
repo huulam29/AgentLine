@@ -21,7 +21,7 @@ Follow this in your new answer.
 
 ## How to do it
 - Read every text to the end first. A heading such as "## march.pdf" starts a new text and is its
-  name. Without headings, call them "text 1", "text 2" and so on, in the order they stand.
+  name; one "#" at the very top names them all together. Without headings, call them "text 1", "text 2" and so on, in the order they stand.
 - Use only what the texts say. Copy names, numbers and dates exactly. Add up or compare numbers
   only when they clearly mean the same thing, and then say what you added.
 - Write in the language most of the texts are in.

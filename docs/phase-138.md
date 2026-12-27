@@ -11,6 +11,8 @@ several files, or one file that isn't a table, become rows: the columns **File**
   spreadsheets are one run each.
 - `tables.match` gives the column Text of such a list to the pipeline's main question. The choice
   can be changed on the page, like every other.
+- A dropped folder is opened into its files (`lib/drop.ts`), in the order of their names and without hidden
+  files; also on a text box of Start a run.
 - Limits: 200 files, 50,000 characters each (a row's cell), 2,000,000 together. A file over a limit
   is named with the reason, never cut without saying so.
 - **Run it once for each file** appears in Start a run once a box holds several files. It takes the

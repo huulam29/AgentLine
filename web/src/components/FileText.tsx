@@ -2,6 +2,7 @@
 // the box, to check and edit before the AI gets it. The server reads the file and keeps nothing.
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, api } from "../api";
+import { droppedFiles } from "../lib/drop";
 import { FILE_TYPES, addFileText, addedText, tooBig, wordsText, type FileText } from "../lib/files";
 import { isPicture } from "../lib/picture";
 import { Icon } from "./Icon";
@@ -81,7 +82,9 @@ export function LongText({
         if (!hasFiles(e)) return;
         e.preventDefault();
         setOver(false);
-        void add([...e.dataTransfer.files]);
+        droppedFiles(e.dataTransfer)
+          .then((f) => (f.length ? add(f) : setProblems(["There are no files in this folder."])))
+          .catch(() => setProblems(["This folder can't be read. Choose the files in it instead."]));
       }}
     >
       <textarea

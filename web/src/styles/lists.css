@@ -124,6 +124,10 @@
   margin: 0;
   font-size: var(--fs-base);
 }
+.list-docs .file-list {
+  max-height: var(--size-folder-list);
+  overflow-y: auto;
+}
 .list-file {
   display: flex;
   align-items: center;

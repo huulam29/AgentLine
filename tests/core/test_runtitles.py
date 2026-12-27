@@ -50,6 +50,8 @@ def test_result_title(value: Any, title: str) -> None:
         ({"issue_key": "PROJ-7"}, "PROJ-7"),
         ({"issue": {"key": "PROJ-7", "fields": {"summary": "Fix login"}}}, "PROJ-7 Fix login"),
         ({"file": "orders.csv"}, "orders.csv"),
+        ({"text": "## Title\n\nOffice move\n\n## Summary\n\nIn March."}, "Office move"),
+        ({"text": "Title"}, "Title"),
         ({"text": "## station.jpg\n\nCITY RAIL\n18.40"}, "CITY RAIL"),
         ({"feedback": "too long", "text": "Hi there"}, "Hi there"),
         ({"url": "https://example.com/a"}, ""),

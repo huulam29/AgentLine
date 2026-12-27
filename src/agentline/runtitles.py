@@ -59,6 +59,7 @@ _GREETING = re.compile(
     r"^(hi|hello|hey|dear|good (morning|afternoon|evening))\b[^,.!?:]{0,40}[,.!:]?$", re.IGNORECASE
 )
 _FILE_NAME = re.compile(r"^[^/\\]{1,120}\.[a-z][a-z0-9]{1,4}$", re.IGNORECASE)
+_LABEL = re.compile(r"^(title|headline|subject|name|summary|result):?$", re.IGNORECASE)
 _IDLIKE = re.compile(r"^[0-9a-f-]{16,}$|^https?://\S+$", re.IGNORECASE)
 
 
@@ -86,10 +87,11 @@ def _clean(line: str) -> str:
 
 
 def first_line(text: str) -> str:
-    """The first line that says something, not a greeting or the name of a file the text came
-    from; only its first sentence when the line is long."""
+    """The first line that says something, not a greeting, the name of a file the text came from,
+    or a field's label in a result that was handed on; its first sentence when it is long."""
     lines = [c for ln in text.splitlines() if (c := _clean(ln)) and any(map(str.isalnum, c))]
-    says = (c for c in lines if not _GREETING.match(c) and not _FILE_NAME.match(c))
+    empty = (_GREETING, _FILE_NAME, _LABEL)
+    says = (c for c in lines if not any(p.match(c) for p in empty))
     line = next(says, lines[0] if lines else "")
     if len(line) > TITLE_MAX and (m := _SENTENCE.match(line)) and len(m[1]) <= TITLE_MAX:
         line = m[1].rstrip(".")

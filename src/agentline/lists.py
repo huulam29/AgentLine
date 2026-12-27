@@ -605,7 +605,7 @@ def together(app: Any, list_id: str) -> dict[str, Any]:
         v = results[r.idx]
         text = plainvalue.to_text(v["result"] if list(v) == ["result"] else v, 1)
         parts.append(f"## {name}\n\n{text.strip()}")
-    text = "\n\n".join(parts)
+    text = "\n\n".join([f"# {b.title}", *parts])
     if len(text) > MAX_CHARS:
         raise ValidationError(
             f"These results are too long together (over {MAX_CHARS:,} characters)."

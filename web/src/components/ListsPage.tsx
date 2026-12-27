@@ -148,7 +148,8 @@ function OneList({ id }: { id: string }) {
         <div>
           <h1>{l.title}</h1>
           <span className="muted small">
-            {pipelineTitle(l.flow)} · started {ago(l.created_at)} · {formatCost(l.cost_usd)} so far
+            {pipelineTitle(l.flow)} · started {ago(l.created_at)} · {formatCost(l.cost_usd)}
+            {ended < open && " so far"}
           </span>
         </div>
         <Status s={s.s} pill>
