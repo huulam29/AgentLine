@@ -579,8 +579,8 @@ Everything stays on your Mac:
   `~/Library/Application Support/agentline`. **Settings > General** shows where it is.
 - Keys are stored in a file only your user account can read. They never go into the pipeline
   files or into reports.
-- Run history is kept in a SQLite database in the data folder. (Postgres is experimental and
-  untested against a real server; SQLite is the supported store for 1.0.)
+- Run history is kept in a SQLite database in the data folder. (Postgres is experimental:
+  it is tested automatically but nobody runs it daily. SQLite is the supported store.)
 
 ### Delete a run for good
 

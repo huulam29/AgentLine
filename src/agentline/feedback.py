@@ -37,7 +37,7 @@ def pending_path() -> Path:
 
 def read_pending() -> dict[str, dict[str, Any]]:
     try:
-        data = json.loads(pending_path().read_text())
+        data = json.loads(pending_path().read_text(encoding="utf-8"))
         runs = data.get("runs") if isinstance(data, dict) else None
         return dict(runs) if isinstance(runs, dict) else {}
     except (OSError, ValueError):

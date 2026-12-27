@@ -59,7 +59,7 @@ class ShellRun:
 
         async def do() -> dict[str, Any]:
             with tempfile.NamedTemporaryFile(
-                "w", prefix="agentline-inputs-", suffix=".json", delete=False
+                "w", prefix="agentline-inputs-", suffix=".json", delete=False, encoding="utf-8"
             ) as f:
                 json.dump(call.inputs, f, default=str)
             try:

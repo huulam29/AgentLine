@@ -63,7 +63,8 @@ Phase notes: `docs/phase-125.md` to `docs/phase-142.md`; before that `docs/phase
   PDF, 59 Swift tests pass, the signature is valid. Nobody has opened it, so the macOS question about
   reading a folder, and its notifications, are unseen.
 - Data made with the released 1.0.0 was upgraded and its waiting run finished here (`docs/phase-101.md`).
-- Not run on Windows, on a network drive, or on Postgres.
+- CI runs the ledger's tests and the crash tests on a real Postgres; the studio itself has not run on one.
+- Not run on a network drive.
 - New dependency: `pypdf` (pure Python, in the `server` extra).
 - Decisions made for you are in ARCHITECTURE.md §12, rows 95-108.
 - The security review of the new code was mine, not an independent one (`docs/phase-93.md`). To read

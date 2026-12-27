@@ -46,7 +46,7 @@ def write(home: str | Path, address: str) -> None:
         "address": address,
     }
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(data))
+    tmp.write_text(json.dumps(data), encoding="utf-8")
     os.replace(tmp, path)
 
 
@@ -64,7 +64,7 @@ def check_previous(home: str | Path, store: Any) -> dict[str, Any] | None:
         return None
     path = marker_path(home)
     try:
-        raw = path.read_text()
+        raw = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return None
     try:

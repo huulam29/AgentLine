@@ -192,7 +192,7 @@ def create_app_router(files: Any, state: Any, token: str | None) -> APIRouter:
         if not p.is_dir():
             raise HTTPException(400, f"not a folder: {p}")
         cfg = config_path(files.config).resolve()
-        text = cfg.read_text() if cfg.exists() else ""
+        text = cfg.read_text(encoding="utf-8") if cfg.exists() else ""
         try:
             new = tomlwrite.set_top_level(text, "pipelines_dir", str(p))
         except Exception as e:

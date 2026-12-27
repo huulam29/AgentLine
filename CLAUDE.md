@@ -102,7 +102,7 @@ hit an unresolved decision. Tell the user if the lane changed and why. Never mov
 - Phases 6–7 (CLI/audit/logs/redaction, visual editor + runs API): done, merged.
   `docs/phase-6.md`, `docs/phase-7.md`.
 - Phase 8 (Postgres ledger, Kafka source, codex/aider runners, schedules, templates): merged.
-  Postgres is untested against a real server (contract tests skip without `AGENTLINE_PG_DSN`).
+  CI runs the ledger contract and crash tests on a real Postgres; locally they skip without `AGENTLINE_PG_DSN`.
 - Phase 9 (end-to-end acceptance): `python -m demo.e2e.run --tickets 10 --expect-clean` is clean
   under SIGKILL chaos. `docs/phase-9.md`.
 - Phase 10: real-run kit (`scripts/real_run.sh`, `examples/real-run/`) dry-runs clean with
