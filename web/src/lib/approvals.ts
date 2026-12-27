@@ -34,6 +34,14 @@ export function ago(ts: number | null | undefined, now = Date.now()): string {
   return new Date(ts * 1000).toLocaleDateString();
 }
 
+/** "waiting since yesterday", "waiting for 2 h": for how long something waits. */
+export function waitingFor(ts: number | null | undefined, now = Date.now()): string {
+  const s = ago(ts, now);
+  if (!s) return "waiting";
+  if (s === "just now") return "asked just now";
+  return s.endsWith(" ago") ? `waiting for ${s.slice(0, -4)}` : `waiting since ${s}`;
+}
+
 /** "by ann: too long" / "by ann": who decided and why, after the decision's word. */
 export function decisionDetail(d: { by: string; comment: string }): string {
   return `by ${d.by}${d.comment ? `: ${d.comment}` : ""}`;

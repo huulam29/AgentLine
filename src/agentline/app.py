@@ -236,10 +236,13 @@ class App:
         payload: Any,
         dedupe_key: str | None = None,
         budget_usd: float | None = None,
+        reuse: Any = None,
     ) -> Submitted:
         self.graph(flow)
         with self.ledger.tx() as tx:
-            run_id, created = self.scheduler.submit(tx, flow, payload, dedupe_key, budget_usd)
+            run_id, created = self.scheduler.submit(
+                tx, flow, payload, dedupe_key, budget_usd, reuse
+            )
         return Submitted(run_id, created)
 
     async def deliver_event(self, correlation_key: str, payload: Any) -> list[str]:

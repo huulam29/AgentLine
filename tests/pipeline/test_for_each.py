@@ -53,7 +53,7 @@ def make(
     async def agent(req: RunRequest) -> RunResult:
         seen["live"] += 1
         seen["peak"] = max(seen["peak"], seen["live"])
-        await asyncio.sleep(0.02)
+        await asyncio.sleep(0.1)  # long enough for the next one to start on a slow computer
         seen["live"] -= 1
         seen["prompts"].append(req.prompt)
         idx = int(req.prompt.split("(")[1].rstrip(")"))

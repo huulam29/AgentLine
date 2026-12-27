@@ -33,7 +33,7 @@ CATALOG: dict[str, dict[str, Any]] = {
         "params": [
             _p("content", "What to save", "long", required=True, takes="result", help="Usually everything an earlier step made."),
             _p("name", "File name", required=True, placeholder="Weekly update.md",
-               help="The ending picks the kind: .md or .txt for text, .csv for a table, .json, .html."),
+               help="The ending picks the kind: .md or .txt for text, .xlsx (Excel) or .csv for a table, .json, .html."),
             _p("folder", "Folder", plain=True, placeholder="~/Documents/Updates",
                help="Empty: Agentline's own files folder."),
             _p("if_exists", "If the file is already there", "choice",
@@ -49,6 +49,10 @@ CATALOG: dict[str, dict[str, Any]] = {
             _p("to", "To", required=True, placeholder="you@example.com", help="Commas between several addresses."),
             _p("subject", "Subject", required=True),
             _p("text", "Message", "long", required=True, takes="result"),
+            _p("attach", "Attach as a file", "long",
+               help="Put in a step's result to send it along as a file. Leave it empty to send only the message."),
+            _p("file_name", "The file's name", placeholder="Receipts.xlsx",
+               help="The ending picks the kind: .xlsx (Excel) or .csv for a table, .txt or .md for text."),
         ],
     },
     "chat.send": {

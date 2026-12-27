@@ -57,7 +57,7 @@ export function BackgroundAI() {
     <section className="background-ai" aria-labelledby="background-ai-title">
       <h3 id="background-ai-title">Background AI</h3>
       <p className="help">
-        Failure triage (finding why a run failed), run reviews, probes and safety checks after a failed action call your Chat's model on their own, and that costs money. They run one at a
+        Agentline can use your Chat's model by itself: to find out why a run failed, to review runs, and to check whether a failed action is safe to repeat. That costs money. These jobs run one at a
         time and stop for the day at this budget; a job that can't run is skipped and says why where its result would
         appear.
       </p>
@@ -90,15 +90,15 @@ export function BackgroundAI() {
           Save budget
         </button>
         <button type="button" disabled={busy} aria-pressed={b.triage} onClick={() => void save({ triage: !b.triage })}>
-          {b.triage ? "Turn automatic triage off" : "Turn automatic triage on"}
+          {b.triage ? "Stop looking into every failure" : "Look into every failure"}
         </button>
         <button type="button" disabled={busy} aria-pressed={b.reviews} onClick={() => void save({ reviews: !b.reviews })}>
-          {b.reviews ? "Turn automatic reviews off" : "Turn automatic reviews on"}
+          {b.reviews ? "Stop reviewing runs by itself" : "Review runs by itself"}
         </button>
       </div>
       <p className="small muted">
-        Automatic triage {b.triage ? "is on" : "is off"}. Automatic reviews {b.reviews ? "are on" : "are off"}: a run is
-        still reviewed when you ask from the run view, or after a thumbs-down or a comment.
+        Failures are {b.triage ? "looked into by themselves" : "looked into only when you ask"}. Runs are {b.reviews ? "reviewed by themselves when they went badly" : "reviewed only when you ask"}, and after you rate
+        a result Not good or comment on it.
       </p>
       {msg && <p className="issue small">{msg}</p>}
       <div className="row">

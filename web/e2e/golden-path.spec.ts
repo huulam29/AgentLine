@@ -120,6 +120,28 @@ test("asking for changes on an approval starts a run that knows the last result"
   expect(old.run.status).toBe("rejected");
 });
 
+test("run again starts with the same answers, and a photo's text goes into the box", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await startRun(page);
+  await expect(page.getByRole("group", { name: "Approval for approve" }).first()).toBeVisible();
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  const text = dialog.getByRole("textbox", { name: "Text to summarize" });
+  await expect(text).toHaveValue(TEXT);
+
+  await text.fill("");
+  const photo = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 40;
+    c.getContext("2d")!.fillRect(5, 5, 20, 20);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await dialog.locator("input[type=file]").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: Buffer.from(photo, "base64") });
+  await expect(dialog).toContainText("Read by haiku-openrouter");
+  await expect(text).toHaveValue("Maple Bakery\nTOTAL | 12.40");
+});
+
 test("correcting the draft before approving makes my version the result", async ({ page }) => {
   await page.goto(`${url()}/#token=${token()}`);
   await startRun(page);
@@ -204,4 +226,129 @@ test("a pipeline changed in another tab: save mine, or open the newer one", asyn
   await other.getByRole("button", { name: "Drop mine" }).click();
   await expect(other.getByText("changed somewhere else")).toBeHidden();
   expect(await saved()).toContain("# mine");
+});
+
+test("correct a draft, teach the step, ask for a change and go back a version", async ({ page }) => {
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("link", { name: "Today" })).toBeVisible();
+  await startRun(page);
+  const approval = page.getByRole("group", { name: "Approval for approve" }).first();
+  await approval.getByRole("button", { name: "Edit", exact: true }).click();
+  await approval.getByRole("textbox", { name: "Title" }).fill("Budget: what we decided");
+  await approval.getByRole("button", { name: "Approve with my edits" }).click();
+  const result = page.getByRole("region", { name: "Result" });
+  await expect(result).toContainText("Budget: what we decided");
+
+  await page.getByRole("button", { name: "Teach this step" }).click();
+  await expect(page.getByRole("textbox", { name: /from now on/ })).toHaveValue("Write 'percent', never the sign.");
+  await page.getByRole("button", { name: "Add to the instructions" }).click();
+  await expect(page.getByText(/^Added/)).toBeVisible();
+
+  const first = page.url();
+  await page.getByRole("button", { name: "Ask for changes" }).click();
+  await page.getByLabel("What should change?").fill("Make it shorter");
+  await page.getByRole("button", { name: "Make the changes" }).click();
+  await page.waitForURL((u) => u.href !== first);
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(result).toContainText("Travel costs are cut.");
+  const versions = page.getByRole("navigation", { name: "Versions of this result" });
+  await expect(versions).toContainText("Version 1, with this change: Make it shorter");
+  await versions.getByRole("link", { name: "Version 1" }).click();
+  await expect(page).toHaveURL(first);
+  await expect(result).toContainText("Budget: what we decided");
+});
+
+test("several files at once: one run per file", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("agentline:setup-skipped", "1"));
+  await page.goto(`${url()}/#token=${token()}`);
+  await page.goto(`${url()}/#/lists/new`);
+  await page.getByRole("combobox", { name: "Pipeline" }).selectOption("summarize-and-approve");
+  await page.locator('.list-new input[type="file"]').setInputFiles([
+    { name: "march.rtf", mimeType: "application/rtf", buffer: Buffer.from("{\\rtf1\\ansi March notes: travel costs go down.}") },
+    { name: "april.txt", mimeType: "text/plain", buffer: Buffer.from("April notes: hiring stays on plan.") },
+    { name: "empty.txt", mimeType: "text/plain", buffer: Buffer.from("") },
+  ]);
+  const files = page.getByRole("list", { name: "Your files" });
+  await expect(files.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("alert").filter({ hasText: "empty.txt" })).toBeVisible();
+  // the text answers the pipeline's question without any matching by hand
+  await expect(page.getByRole("combobox", { name: "Text to summarize" })).toHaveValue("1");
+  await expect(page.getByRole("cell", { name: "March notes: travel costs go down." })).toBeVisible();
+  await page.getByRole("button", { name: "Start 2 runs" }).click();
+  await expect(page).toHaveURL(/#\/lists\/l[0-9a-f]{8}/);
+  await expect(page.getByRole("heading", { name: "2 files" })).toBeVisible();
+  await expect(page.getByText("0 of 2 done, 2 need you")).toBeVisible();
+
+  // one answer from the list: what is approved goes on together
+  await page.getByRole("link", { name: "Go through the 2 that wait for you" }).click();
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("navigation", { name: "This run's list" }).getByRole("link", { name: "2 files" }).click();
+  await page.getByRole("button", { name: "Use the results in another pipeline" }).click();
+  const next = page.getByRole("dialog", { name: "Start a run" });
+  await next.getByRole("combobox").selectOption("summarize-and-approve");
+  await expect(next).toContainText('1 result of "2 files" is in "Text to summarize".');
+  await expect(next.getByRole("textbox", { name: "Text to summarize" })).toHaveValue(/^# 2 files\n\n## march\.rtf\n\n/);
+  await next.getByRole("button", { name: "Cancel" }).click();
+
+  // once it is done, the same rows again
+  await page.getByRole("link", { name: "Read and decide the one that waits" }).click();
+  await page.getByRole("group", { name: "Approval for approve" }).first().getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("navigation", { name: "This run's list" }).getByRole("link", { name: "2 files" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const zip = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: /A Word file for each/ }).click();
+  expect((await zip).suggestedFilename()).toBe("2 files.zip");
+  await page.getByTitle("Opens Run a list with the same rows and answers").click();
+  await expect(page.getByText("The rows of 2 files")).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Text to summarize" })).toHaveValue("1");
+  await expect(page.getByRole("button", { name: "Start 2 runs" })).toBeEnabled();
+
+  // the old rows can be put aside
+  await page.getByRole("button", { name: "Use something else" }).click();
+  await expect(page.getByText("The rows of 2 files")).toBeHidden();
+
+  // the same from Start a run: the files are already read
+  await page.goto(`${url()}/#/runs/new`);
+  const dialog = page.getByRole("dialog", { name: "Start a run" });
+  await dialog.getByRole("combobox").selectOption("summarize-and-approve");
+  await dialog.locator("input[type=file]").setInputFiles([
+    { name: "one.txt", mimeType: "text/plain", buffer: Buffer.from("First letter.") },
+    { name: "two.txt", mimeType: "text/plain", buffer: Buffer.from("Second letter.") },
+  ]);
+  await dialog.getByRole("button", { name: "Run it once for each file" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("list", { name: "Your files" }).getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Start 2 runs" })).toBeEnabled();
+});
+
+test("on a phone every page fits its width, and the Chat has room", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${url()}/#token=${token()}`);
+  await expect(page.getByRole("button", { name: "Chat" })).toBeVisible();
+  const settings = ["models", "agents", "mcp", "skills", "chat", "people", "general"].map((t) => `settings?tab=${t}`);
+  const pages = ["today", "pipelines", "runs", "approvals", "scheduled", "lists", "problems", "insights", "costs", "lessons", "logs", ...settings];
+  const going = new Set<unknown>(); // by request: one that began earlier must not count as another's end
+  let last = 0;
+  const ended = (r: unknown) => (going.delete(r), (last = Date.now()));
+  page.on("request", (r) => (going.add(r), (last = Date.now()))).on("requestfinished", ended).on("requestfailed", ended);
+  const settled = () => going.size === 0 && Date.now() - last > 150;
+  for (const p of pages) {
+    await page.goto(`${url()}/#/${p}`);
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    await expect.poll(settled, { intervals: [50] }).toBe(true); // what comes late can be the wide part
+    // nothing scrolls sideways but what is meant to: tabs, wide tables, the log
+    const wide = await page.evaluate(() =>
+      [document.documentElement, ...document.querySelectorAll(".app *")]
+        .filter((e) => e.scrollWidth > e.clientWidth + 1 && !/hidden|clip|visible/.test(getComputedStyle(e).overflowX) && !e.closest(".tabs, table, pre, .logs"))
+        .map((e) => `${e.tagName}.${e.className} ${e.scrollWidth}`),
+    );
+    expect(wide, p).toEqual([]);
+  }
+  await page.goto(`${url()}/#/today`);
+  await page.getByRole("button", { name: "Chat" }).click();
+  const chat = page.getByRole("complementary", { name: "Chat" });
+  await expect(chat.getByPlaceholder(/^Ask, or describe/)).toBeInViewport();
+  expect((await chat.boundingBox())!.height).toBeGreaterThan(700);
+  await page.getByRole("button", { name: "Chat", exact: true }).first().click();
+  await expect(chat).toBeHidden();
 });

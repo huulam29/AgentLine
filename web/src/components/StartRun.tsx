@@ -5,6 +5,7 @@ import { runsChanged } from "../lib/live";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api";
 import { startBody } from "../lib/start";
+import { START_WITH, seeded, takeSeed } from "../lib/startWith";
 import {
   emptyLabels,
   hasExample,
@@ -18,6 +19,9 @@ import {
   type FormField,
   type FormValues,
 } from "../lib/startForm";
+import type { FileText } from "../lib/files";
+import { handFiles } from "../lib/lists";
+import { usualLine } from "../lib/usual";
 import type { StartInfo, StartInput } from "../types";
 import { LongText } from "./FileText";
 import { Icon } from "./Icon";
@@ -56,9 +60,14 @@ export function StartRunHost({ onStarted }: { onStarted: (runId: string) => void
       setOpen(true);
       window.location.replace("#/runs");
     };
+    const here = () => setOpen(true);
     on();
     window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+    window.addEventListener(START_WITH, here);
+    return () => {
+      window.removeEventListener("hashchange", on);
+      window.removeEventListener(START_WITH, here);
+    };
   }, []);
   if (!open) return null;
   return (
@@ -110,6 +119,8 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
+  const [seed, setSeed] = useState(takeSeed); // answers or a result this window opens with
+  const [said, setSaid] = useState<{ note: string; ok: boolean } | null>(null);
   const [pipelines, setPipelines] = useState<string[]>([]);
   const [pipeline, setPipeline] = useState("");
   const [info, setInfo] = useState<StartInfo | null>(null);
@@ -128,8 +139,11 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
       .status()
       .then((s) => {
         setPipelines(s.pipelines);
-        const wanted = take(START_PIPELINE_KEY);
-        setPipeline((p) => p || (s.pipelines.includes(wanted) ? wanted : "") || s.pipelines[0] || "");
+        const remembered = take(START_PIPELINE_KEY);
+        const wanted = seed ? (seed.pipeline ?? "") : remembered;
+        const known = s.pipelines.includes(wanted);
+        if (seed?.pipeline && !known) setError(`"${pipelineTitle(seed.pipeline)}" isn't there any more. Pick another pipeline.`);
+        setPipeline((p) => p || (known ? wanted : "") || (seed ? "" : s.pipelines[0]) || "");
       })
       .catch((e) => setError(String((e as Error).message)));
   }, []);
@@ -151,6 +165,14 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
       setFormKey((k) => k + 1);
       setAsJson(false);
       setText("");
+      setSaid(null);
+      if (seed && (!seed.pipeline || seed.pipeline === pipeline)) {
+        const s = seeded(i, seed);
+        setValues(s.values);
+        setBase(s.base);
+        setText(s.message);
+        setSaid(s);
+      }
     };
     api
       .startInfo(pipeline)
@@ -159,7 +181,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
     return () => {
       live = false;
     };
-  }, [pipeline]);
+  }, [pipeline, seed]);
   const input: StartInput = info?.input ?? "json";
   const described = !!info?.form?.length; // a form in plain words: nobody needs its JSON
   const setup = needsSetup(info?.setup) ? info?.setup : undefined; // what a start would refuse
@@ -235,6 +257,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         <label className="field">
           <span className="field-name">Pipeline</span>
           <select value={pipeline} onChange={(e) => setPipeline(e.target.value)}>
+            {!pipeline && <option value="">Choose a pipeline</option>}
             {[...pipelines].sort((a, b) => pipelineTitle(a).localeCompare(pipelineTitle(b))).map((p) => (
               <option key={p} value={p}>
                 {pipelineTitle(p)}
@@ -255,6 +278,14 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
               return i.setup ?? null;
             }}
           />
+        )}
+        {info && !setup && said && (
+          <div className={`start-example ${said.ok ? "on" : ""}`}>
+            <span role="status">{said.note}</span>
+            <button type="button" className="link" onClick={() => setSeed(null)}>
+              Start empty
+            </button>
+          </div>
         )}
         {info && !setup && input === "chat" && (
           <label className="field">
@@ -278,7 +309,7 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         )}
         {info && !setup && input !== "chat" && (
           <div className="start-fields">
-            {hasExample(fields) && !asJson && (
+            {hasExample(fields) && !asJson && !said && (
               <div className={`start-example ${before ? "on" : ""}`}>
                 <span>{before ? "This is an example. Press Start to see what you get." : "Not sure what to write?"}</span>
                 <button type="button" className="link" onClick={example}>
@@ -316,6 +347,10 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
                   setMissing(still);
                 }}
                 onKeyDown={submitOnCmdEnter}
+                onEach={(field, files) => {
+                  handFiles({ pipeline, field, files, values });
+                  window.location.hash = `/lists/new?pipeline=${encodeURIComponent(pipeline)}`;
+                }}
               />
             )}
             {empty.length > 0 && <span className="help">Still empty: {empty.join(", ")}</span>}
@@ -324,6 +359,11 @@ export function StartRunDialog({ onClose, onStarted }: { onClose: () => void; on
         {error && (
           <p className="issue" role="alert" id="start-error">
             {error}
+          </p>
+        )}
+        {info?.usual && !setup && (
+          <p className="help start-usual" title={`Going by its last ${info.usual.runs} finished runs, without the time they waited for someone`}>
+            {usualLine(info.usual)}
           </p>
         )}
         <div className="modal-foot row">
@@ -360,12 +400,14 @@ export function StartForm({
   onChange,
   onKeyDown,
   missing = [],
+  onEach,
 }: {
   fields: FormField[];
   values: FormValues;
   onChange: (values: FormValues) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   missing?: string[];
+  onEach?: (field: string, files: FileText[]) => void;
 }) {
   return (
     <>
@@ -377,6 +419,7 @@ export function StartForm({
           invalid={missing.includes(f.key)}
           onChange={(v) => onChange({ ...values, [f.key]: v })}
           onKeyDown={onKeyDown}
+          onEach={onEach && ((files) => onEach(f.key, files))}
         />
       ))}
     </>
@@ -394,12 +437,14 @@ export function FieldInput({
   onChange,
   onKeyDown,
   invalid,
+  onEach,
 }: {
   field: FormField;
   value: string | boolean | undefined;
   onChange: (v: string | boolean) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   invalid?: boolean;
+  onEach?: (files: FileText[]) => void;
 }) {
   const id = useId();
   const help = field.help ?? KIND_HELP[field.kind];
@@ -445,7 +490,7 @@ export function FieldInput({
           onChange={(e) => onChange(e.target.value)}
         />
       ) : field.kind === "long" ? (
-        <LongText id={id} value={v} onChange={onChange} onKeyDown={onKeyDown} describedBy={helpId} invalid={invalid} />
+        <LongText id={id} value={v} onChange={onChange} onKeyDown={onKeyDown} describedBy={helpId} invalid={invalid} onEach={onEach} />
       ) : (
         <textarea
           {...shared}

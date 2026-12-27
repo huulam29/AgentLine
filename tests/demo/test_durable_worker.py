@@ -22,7 +22,7 @@ def run_worker(tmp_path: Path, fakes_url: str, **env: str) -> int:
         "LEDGER_DB": str(tmp_path / "ledger.db"),
         "FAKES_URL": fakes_url,
         "CONCURRENCY": "1",
-        "LEASE_TTL": "0.3",
+        "LEASE_TTL": "1.0",  # shorter runs out by itself on a busy machine
         "EXIT_WHEN_DONE": "1",
         **env,
     }

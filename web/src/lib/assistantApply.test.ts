@@ -9,6 +9,7 @@ import {
   instructionSkills,
   instructionsState,
   needsOwnClick,
+  filesFor,
   type ApplyDeps,
   type AssistantAction,
   type ChatMessage,
@@ -36,6 +37,8 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     putSecret: rec("putSecret", {}),
     deleteSecret: rec("deleteSecret", {}),
     setupChoice: rec("setupChoice", {}),
+    putAboutYou: rec("putAboutYou", {}),
+    teachStep: rec("teachStep", { added: true }),
     putChatInstructions: rec("putChatInstructions", {}),
     fetchSkills: rec("fetchSkills", {}),
     installSkills: rec("installSkills", { result: { installed: ["docker-build"] } }),
@@ -53,6 +56,7 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     reveal: rec("reveal", {}),
     exportReports: rec("exportReports", {}),
     backup: rec("backup", { filename: "agentline-backup-1.zip" }),
+    setDailyBackup: rec("setDailyBackup", { folder: "/b" }),
     restoreBackup: rec("restoreBackup", { result: "Restoring: the engine is restarting" }),
     startInfo: rec("startInfo", { setup: { status: "ready", issues: [] } }),
     incidentSeen: rec("incidentSeen", {}),
@@ -86,7 +90,11 @@ function fakeDeps(): { deps: ApplyDeps; calls: string[] } {
     startRun: rec("startRun", { run_id: "r42" }),
     startList: rec("startList", { id: "l1" }),
     listDo: rec("listDo", {}),
+    handOnList: rec("handOnList", {}),
+    openListAgain: rec("openListAgain", {}),
     openNewList: rec("openNewList", undefined) as unknown as (p: string) => void,
+    openWithFiles: rec("openWithFiles", undefined) as unknown as ApplyDeps["openWithFiles"],
+    chatFiles: () => [{ name: "a.pdf", text: "Dear", words: 1 }],
     sendRunMessage: rec("sendRunMessage", { id: 1 }),
     retryRun: rec("retryRun", { retried: 2 }),
     askChanges: rec("askChanges", { run_id: "r44" }),
@@ -140,6 +148,9 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "delete_key", name: "K" }, "deleteSecret K"],
   [{ type: "chat_uses", harness: "codex", model: "gpt" }, "setupChoice codex gpt"],
   [{ type: "chat_instructions", text: "- Be brief." }, "putChatInstructions - Be brief.", { result: "Used from the next message on" }],
+  [{ type: "teach_step", pipeline: "p", node: "w", rule: "Be brief." }, "teachStep p w Be brief.", { changed: "pipelines", result: "Added to the step's instructions" }],
+  [{ type: "auto_backup", on: true, folder: "/b" }, "setDailyBackup true /b", { result: "Backs up every day into /b" }],
+  [{ type: "about_you", text: "I bake." }, "putAboutYou I bake.", { result: "AI steps use it from now on" }],
   [{ type: "fetch_skills" }, "fetchSkills"],
   [{ type: "skill", name: "ours", body: "b" }, "putSkill ours  b"],
   [{ type: "delete_skill", name: "ours" }, "deleteSkill ours"],
@@ -169,8 +180,12 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
     'startList {"pipeline":"dev","rows":[["text","n"],["a",""],["b","2"]],"header":true,"mapping":{"text":0,"n":1},"shared":{"tone":"Formal"}} June',
     { result: "Started", list: "l1" },
   ],
+  [{ type: "run_list", pipeline: "dev", files: true }, 'openNewList dev [{"name":"a.pdf","text":"Dear","words":1}]', {}],
+  [{ type: "start_run", pipeline: "dev", files: true, payload: { tone: "Formal" } }, 'openWithFiles dev [{"name":"a.pdf","text":"Dear","words":1}] {"tone":"Formal"}', {}],
   [{ type: "run_list", pipeline: "dev" }, "openNewList dev", { result: "Opened Run a list" }],
   [{ type: "list", list: "l1", op: "retry" }, "listDo l1 retry", { list: "l1" }],
+  [{ type: "list", list: "l1", op: "again" }, "openListAgain l1", { list: "l1" }],
+  [{ type: "list", list: "l1", op: "use" }, "handOnList l1", { list: "l1" }],
   [{ type: "run_message", run: "r1", text: "retry qa" }, "sendRunMessage r1 retry qa", { run: "r1", result: "Sent" }],
   [{ type: "retry", run: "r1", node: "plan" }, "retryRun r1 plan", { result: "Retried 2 steps" }],
   [{ type: "ask_changes", run: "r1", feedback: "shorter" }, "askChanges r1 shorter", { run: "r44", result: "A new run is making the changes" }],
@@ -189,7 +204,7 @@ const CASES: [Record<string, unknown>, string, Record<string, unknown>?][] = [
   [{ type: "incident", op: "clear" }, "clearIncidents"],
   [{ type: "budget", monthly_usd: 25 }, "setBudget 25"],
   [{ type: "budget", monthly_usd: null }, "setBudget null"],
-  [{ type: "triage", run: "r1", node: "build" }, "triageRun r1 build", { run: "r1", result: "AI instruction: No steps.", triage: { id: "t1" } }],
+  [{ type: "triage", run: "r1", node: "build" }, "triageRun r1 build", { run: "r1", result: "The instructions: No steps.", triage: { id: "t1" } }],
   [{ type: "lesson", text: "Give planners a schema." }, "addLesson Give planners a schema.", { changed: "settings", result: "Added to the Chat instructions" }],
   [{ type: "report_issue", triage: "t1" }, "triageGithub t1", { result: "Reported: https://github.test/o/r/issues/1" }],
   [{ type: "github", op: "save", repo: "o/r", auto: true }, 'githubSave {"repo":"o/r","auto":true}', { changed: "settings", result: "Reports go to o/r" }],
@@ -316,7 +331,7 @@ describe("Chat cards", () => {
     expect(actionTitle(act({ type: "setting", section: "mcp", name: "gh", body: { enabled: false } }))).toBe("Turn off MCP server gh");
     expect(actionTitle(act({ type: "gate", run: "r1", node: "deploy", decision: "reject" }))).toBe("Reject deploy in run r1");
     expect(actionTitle(act({ type: "budget", monthly_usd: null }))).toBe("Remove the monthly budget");
-    expect(actionTitle(act({ type: "triage", run: "r1", node: "build" }))).toBe("Triage run r1 at build");
+    expect(actionTitle(act({ type: "triage", run: "r1", node: "build" }))).toBe("Find the cause: run r1 at build");
     expect(actionDetails(act({ type: "lesson", text: "Give planners a schema." }))).toEqual(["- Give planners a schema."]);
     expect(actionTitle(act({ type: "mcp_import", items: [{ id: "codex:sentry" }] }))).toBe("Import MCP server sentry");
     expect(actionDetails(act({ type: "chat_notify", gates: true, done: false }))).toEqual(["gates: on", "done: off"]);
@@ -445,5 +460,21 @@ describe("schedule cards", () => {
     expect(actionTitle(act({ op }))).toBe(title);
     expect((await applyAction(act({ op }), deps)).result).toBe(result);
     expect(calls).toEqual([call]);
+  });
+});
+
+describe("the Chat's files", () => {
+  const user = (name: string) => ({ role: "user" as const, content: "x", files: [{ name, text: "t", words: 1 }] });
+  it("are those of the message before the card", () => {
+    const ms = [user("a"), { role: "assistant" as const, content: "" }, user("b"), { role: "assistant" as const, content: "" }];
+    expect(filesFor(ms, 1)[0].name).toBe("a");
+    expect(filesFor(ms, 3)[0].name).toBe("b");
+  });
+  it("are never handed on in part, or when there are none", async () => {
+    const { deps, calls } = fakeDeps();
+    const run = (chatFiles: ApplyDeps["chatFiles"]) => applyAction({ type: "start_run", pipeline: "p", files: true, issues: [] }, { ...deps, chatFiles });
+    await expect(run(() => [{ name: "long.pdf", text: "t", words: 1, cut: true }])).rejects.toThrow("Only the start of long.pdf");
+    await expect(run(() => [])).rejects.toThrow("no file in this chat");
+    expect(calls).toEqual([]);
   });
 });

@@ -387,7 +387,16 @@ function EditorInner({ name, types, onDeleted }: { name: string; types: NodeType
     }
   };
 
-  if (error && !model) return <div className="error">{error}</div>;
+  if (error && !model)
+    return (
+      <div className="empty-state">
+        <h2>This pipeline can't be opened</h2>
+        <p className="muted">{/^no pipeline /.test(error) ? "There is no pipeline with this name. It may have been renamed or deleted." : error}</p>
+        <a className="button-link" href="#/pipelines">
+          All pipelines
+        </a>
+      </div>
+    );
   if (!model) return <div className="muted pad">Loading…</div>;
 
   const idx = indexIssues(issues);

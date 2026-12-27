@@ -1,0 +1,3 @@
+- [x] T001 runtable.py, route, tests
+- [x] T002 the button and the email entry
+- [x] T003 docs

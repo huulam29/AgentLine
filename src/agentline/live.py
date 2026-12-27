@@ -47,6 +47,12 @@ def _default_registry(cfg: Config) -> Registry:
     return default_registry(cfg)
 
 
+def _stamp(path: Path) -> tuple[int, int]:
+    """Time and size: two saves close together can get the same time (Windows, some drives)."""
+    st = path.stat()
+    return st.st_mtime_ns, st.st_size
+
+
 class LivePipelines:
     def __init__(
         self,
@@ -73,7 +79,7 @@ class LivePipelines:
         self.listeners: list[Callable[[LivePipelines], None]] = []
         self._lock = threading.Lock()
         self._secrets = read_secrets()
-        self._secrets_stamp = self._secrets_mtime()
+        self._secrets_stamp = self._secrets_now()
         self._by_file: dict[Path, Pipeline] = {}
         self._stamp = self._fingerprint()
         if pipelines is None:
@@ -98,26 +104,26 @@ class LivePipelines:
 
     def _fingerprint(self) -> tuple[Any, ...]:
         """Modification times of the config and every pipeline folder's files."""
-        stamps: list[tuple[str, int]] = []
+        stamps: list[tuple[str, tuple[int, int]]] = []
         if self.config_path is not None and self.config_path.exists():
-            stamps.append((str(self.config_path), self.config_path.stat().st_mtime_ns))
+            stamps.append((str(self.config_path), _stamp(self.config_path)))
         for f in self._files():
             folder = f.parent if f.name in ("pipeline.yaml", "pipeline.yml") else None
             paths = [f] if folder is None else [x for x in folder.rglob("*") if x.is_file()]
             for x in paths:
                 with contextlib.suppress(OSError):
-                    stamps.append((str(x), x.stat().st_mtime_ns))
+                    stamps.append((str(x), _stamp(x)))
         return tuple(sorted(stamps))
 
-    def _secrets_mtime(self) -> int | None:
+    def _secrets_now(self) -> tuple[int, int] | None:
         with contextlib.suppress(OSError):
-            return secrets_path().stat().st_mtime_ns
+            return _stamp(secrets_path())
         return None
 
     def check(self, reason: str = "files changed") -> dict[str, Any] | None:
         """Reload when the config or a pipeline file changed since the last load; follow the
         secrets file when it changed."""
-        stamp = self._secrets_mtime()
+        stamp = self._secrets_now()
         if stamp != self._secrets_stamp:
             self._secrets_stamp = stamp
             self._secrets = sync_secrets(self._secrets)

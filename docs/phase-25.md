@@ -110,14 +110,21 @@ The web Chat applies each card through the same API as its GUI page (`lib/assist
 | | start from scratch, edit the questions, rename or copy a step (phase 92) | `pipeline` (writes the file) |
 | Pipelines | delete a pipeline (phase 32) | `delete_pipeline` (its own folder too; history keeps it) |
 | Settings | Chat uses > Images (phase 33) | `chat_vision` (`@auto`, `@claude-code` or a model name) |
-| Runs | start a run | `start_run` (`text` for text / chat start points, phase 52) |
-| Lists | run a pipeline for every row, or open the page to add the rows (phase 89; POST /lists) | `run_list` (`rows`, `shared`; without rows it opens Run a list) |
+| Runs | start a run | `start_run` (`text` for text / chat start points, phase 52; `files` opens it with the files attached in the Chat, phase 140) |
+| Lists | run a pipeline for every row, or open the page to add the rows (phase 89; POST /lists) | `run_list` (`rows`, `shared`; without rows it opens Run a list; `files`: one run per attached file, phase 140) |
 | | pause, go on, stop, try the failed again (phase 89) | `list` op pause / resume / stop / retry |
+| | use all its results in another pipeline (phase 139; opens Start a run) | `list` op use |
+| | save a list as Excel or its results as Word files (phase 142) | none: a file on the person's computer |
+| | run a finished list again (phase 141; opens Run a list) | `list` op again |
 | | save a list as a spreadsheet (phase 89) | none: a download from the list's page |
-| | add a file to a text field, fill in the example (phase 83) | none: the file is on the person's computer and its text goes into a form they check; the Chat gives the values in `start_run` itself |
+| | add a file to a text field, fill in the example (phase 83) | `start_run` with `files`, for a file attached in the Chat |
 | | save a result as Word, Markdown, text or CSV (phase 83) | none: a download of what is on screen, like Copy |
 | | message a run's gatekeeper (Run view > Conversation, phase 52) | `run_message` |
 | | retry a run / a node | `retry` |
+| | Teach this step (under a result you edited; phase 131) | `teach_step` |
+| | Back up every day (Settings > General > Backup; phase 136) | `auto_backup` |
+| | About you and your work (Settings > General, Ask for changes; phase 127) | `about_you` |
+| | run again, or use a result in another pipeline (Run view; phase 125) | `start_run` with a `payload` |
 | | ask for changes on a finished or waiting run (Run view, Approvals; phase 98) | `ask_changes` |
 | | try a rejected run again with feedback (Run view, phase 72) | `try_again` (`feedback` optional) |
 | | delete ended runs for good (Runs list, run page, phase 100) | `run_delete` (`runs`) |

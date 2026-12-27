@@ -1,0 +1,3 @@
+- [x] T001 fill the form from a run or a result, with tests
+- [x] T002 buttons and menu entry
+- [x] T003 docs

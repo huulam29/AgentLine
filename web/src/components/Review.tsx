@@ -523,8 +523,8 @@ export function LessonsPage() {
         </button>
       </div>
       <p className="small muted">
-        What run reviews learned about each pipeline (its <span className="mono">lessons.md</span>), and whether the edits applied from reviews helped. Later
-        reviews and the Chat read the lessons; they never change a prompt by themselves.
+        After a run that went badly, a review looks for the reason and may write down a lesson for next time. Here are the lessons of each pipeline, and
+        whether the changes that you applied helped. A lesson never changes your instructions by itself.
       </p>
       {error && <p className="issue">{error}</p>}
       {libs && all.length > 0 && (
@@ -544,8 +544,8 @@ export function LessonsPage() {
       )}
       {libs && all.length === 0 && (
         <p className="muted">
-          Nothing learned yet. Runs that go the hard way (review loops, rejections, retries, cost spikes) are reviewed automatically; a review proposes
-          lessons and edits as cards on the run. A run's Review button reviews any run.
+          Nothing learned yet. To have a run looked at, open it and choose Review, or rate its result Not good. Reviews can also start by themselves after a run that was rejected or
+          went badly: turn that on under Background AI in <a href="#/settings?tab=general">Settings, General</a>. They use your AI model, which costs money.
         </p>
       )}
       {all.map((lib) => (

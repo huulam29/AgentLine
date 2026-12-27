@@ -32,7 +32,11 @@ FAILS = """\
 version: 1
 name: fails
 nodes:
-  a: { type: action, uses: shell.run, with: { cmd: "echo {{payload.x}}; exit 3" }, max_attempts: 1 }
+  a:
+    type: action
+    uses: shell.run
+    with: { cmd: "echo {{payload.x}} & exit 3" }
+    max_attempts: 1
 edges: []
 """
 CHAT = """\
@@ -109,12 +113,16 @@ def test_what_cant_run_is_a_sentence(c: tuple[TestClient, App, Path]) -> None:
     assert client.get("/api/lists").json()["lists"] == []
 
 
-def test_start_works_through_the_rows(c: tuple[TestClient, App, Path]) -> None:
+def test_start_works_through_the_rows(
+    c: tuple[TestClient, App, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
     client, app, _ = c
     body = {**BODY, "title": "June", "at_once": 2, "request_key": "k1"}
     first = post(client, "", body)
     assert post(client, "", body) == {"id": first["id"], "created": False}
     runner = lists.ListRunner(app)
+    r = client.get(f"/api/lists/{first['id']}/together")
+    assert r.status_code == 422 and "No row" in r.json()["detail"]
     assert runner.step() == 2 and runner.step() == 0  # two at a time
     work(app)  # both now wait for an approval, which takes no place
     assert runner.step() == 1
@@ -135,6 +143,15 @@ def test_start_works_through_the_rows(c: tuple[TestClient, App, Path]) -> None:
     assert table[0][:3] == ["Their message", "Tone", "Status"] and "Stdout tail" in table[0]
     assert table[1][2] == "Done" and "Formal" in table[1][table[0].index("Stdout tail")]
     assert table[2][2] == "Waiting for you"
+    got = client.get(f"/api/lists/{first['id']}/together").json()  # only what is finished
+    assert (got["title"], got["results"], got["rows"]) == ("June", 1, 3)
+    assert got["text"].startswith("# June\n\n## It broke\n\n### ") and "Formal" in got["text"]
+    one = client.get(f"/api/lists/{first['id']}/results").json()
+    assert (one["title"], [r["name"] for r in one["results"]]) == ("June", ["It broke"])
+    assert "Formal" in one["results"][0]["value"]["stdout_tail"]
+    monkeypatch.setattr(lists, "MAX_CHARS", 10)
+    r2 = client.get(f"/api/lists/{first['id']}/together")
+    assert r2.status_code == 422 and "too long together" in r2.json()["detail"]
 
 
 def test_a_new_loop_goes_on_and_no_row_has_two_runs(c: tuple[TestClient, App, Path]) -> None:
@@ -177,6 +194,32 @@ def test_pause_resume_stop(c: tuple[TestClient, App, Path]) -> None:
     post(client, f"/{list_id}/resume", code=422)
     post(client, f"/{list_id}/nonsense", code=404)
     post(client, "/l_none/pause", code=404)
+
+
+def test_run_a_list_again(c: tuple[TestClient, App, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    client, app, _ = c
+    # columns with other names, matched by hand, a row left out, one answer for all of them
+    rows = [["What", "Who"], ["Friendly", "It broke"], ["", "Thanks"], ["loud", "Hi"]]
+    body = {
+        "pipeline": "replies", "title": "June", "rows": rows, "header": True, "leave_out": True,
+        "mapping": {"message": 1, "tone": 0},
+    }  # fmt: skip
+    list_id = post(client, "", body)["id"]
+    got = client.get(f"/api/lists/{list_id}/again").json()
+    assert got == {
+        "pipeline": "replies", "title": "June", "rows": rows, "shared": {},
+        "mapping": {"message": 1, "tone": 0},
+    }  # fmt: skip
+    one = {"pipeline": "replies", "rows": [["A"], ["B"]], "shared": {"tone": "Formal"}}
+    list_id = post(client, "", one)["id"]
+    got = client.get(f"/api/lists/{list_id}/again").json()
+    assert (got["mapping"], got["shared"]) == ({"message": 0}, {"tone": "Formal"})
+    assert got["rows"] == [["Column 1"], ["A"], ["B"]]
+    seen = post(client, "/check", {**got, "header": True})  # what the page does with it
+    assert seen["ready"] == 2 and not seen["stopped_by"]
+    monkeypatch.setattr(app, "flow_names", list)  # the pipeline was deleted
+    r = client.get(f"/api/lists/{list_id}/again")
+    assert r.status_code == 422 and "no pipeline" in r.json()["detail"]
 
 
 def test_failures_in_a_row_pause_it_and_retry_goes_on(c: tuple[TestClient, App, Path]) -> None:

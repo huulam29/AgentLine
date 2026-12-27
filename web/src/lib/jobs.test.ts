@@ -5,7 +5,7 @@ import { actionTitle } from "./assistant";
 
 describe("background AI", () => {
   it("names jobs and their statuses", () => {
-    expect(jobLabel({ kind: "triage" })).toBe("Failure triage");
+    expect(jobLabel({ kind: "triage" })).toBe("Finding the cause of a failure");
     expect(jobLabel({ kind: "other" })).toBe("other");
     expect(jobStatus({ status: "queued" })).toEqual({ s: "pending", word: "Waiting" });
     expect(jobStatus({ status: "skipped" }).word).toBe("Skipped");
@@ -20,8 +20,8 @@ describe("background AI", () => {
     expect(budgetLine({ daily_budget_usd: 1, spent_today_usd: 0.25 })).toContain("$0.25 of $1.00");
   });
   it("shows a queued triage as queued", () => {
-    expect(triageStatus({ status: "running", verdict: null, queued: true }).word).toBe("Triage queued");
-    expect(triageStatus({ status: "running", verdict: null }).word).toBe("Triaging");
+    expect(triageStatus({ status: "running", verdict: null, queued: true }).word).toBe("Waiting to look into it");
+    expect(triageStatus({ status: "running", verdict: null }).word).toBe("Looking for the cause");
   });
   it("titles the Chat actions", () => {
     expect(actionTitle({ type: "background", daily_budget_usd: 2, issues: [] })).toContain("$2 a day");

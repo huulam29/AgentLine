@@ -2,6 +2,8 @@
 // how many entries it takes elsewhere: one, whatever its size. The rows are read, matched and
 // checked by the server (agentline/lists.py). Pure functions.
 import type { Approval } from "../api";
+import type { FileText } from "./files";
+import type { FormValues } from "./startForm";
 import type { FormQuestion, ListRef, PreflightStatus } from "../types";
 import { formatCost } from "./runs";
 
@@ -94,6 +96,76 @@ export const HOWS: { value: How; label: string }[] = [
   { value: "table", label: "A table" },
 ];
 
+// -- one run per file ---------------------------------------------------------------------------
+export const MAX_FILES = 200; // tables.MAX_ROWS
+const MAX_CELL = 50_000; // tables.MAX_CELL
+const MAX_CHARS = 2_000_000; // tables.MAX_CHARS
+
+/** One file that holds the rows itself; anything else (a letter, a photo, several files) is a row
+ * per file. */
+export const holdsRows = (files: { name: string }[]) => files.length === 1 && /\.(xlsx|ods|csv|tsv|txt|md)$/i.test(files[0].name);
+
+/** Why a file's text can't be one more row, or null. */
+export function fileRefusal(name: string, text: string, before: { text: string }[]): string | null {
+  if (!text.trim()) return `${name}: there is no text in this file.`;
+  if (text.length > MAX_CELL) return `${name}: this is too long for a list (over ${MAX_CELL.toLocaleString("en-US")} characters). Use it in Start a run instead.`;
+  if (before.reduce((n, f) => n + f.text.length, text.length) > MAX_CHARS) return `${name}: these files are too long together. Start a second list with the rest.`;
+  return null;
+}
+
+/** The files as rows. The server gives the column Text to the pipeline's main question. */
+export function rowsOfFiles(files: { name: string; text: string }[]): RowsRead {
+  return { rows: [["File", "Text"], ...files.map((f) => [f.name, f.text])], header: true, how: "table", notes: [] };
+}
+
+/** GET /api/lists/{id}/again: a list as it was started. */
+export interface ListAgain {
+  pipeline: string;
+  title: string;
+  /** the column names first */
+  rows: string[][];
+  mapping: Record<string, number>;
+  shared: Record<string, unknown>;
+}
+
+/** Files dropped on a box of Start a run, or an earlier list, on their way to Run a list. In
+ * memory only, like a Seed (lib/startWith.ts). */
+export interface HandedFiles {
+  pipeline: string;
+  /** the question the files answer; left out: the pipeline's main one */
+  field?: string;
+  files: FileText[];
+  values?: FormValues;
+  /** "Run again" of a list */
+  again?: ListAgain;
+}
+let handed: HandedFiles | null = null;
+let times = 0;
+const waiting = new Set<() => void>();
+
+export function handFiles(h: HandedFiles): void {
+  handed = h;
+  times++;
+  waiting.forEach((tell) => tell());
+}
+
+/** How often something was handed over: Run a list starts afresh each time, also when it is
+ * already open (the Chat is next to every page). */
+export const handedTimes = (): number => times;
+export function onHanded(tell: () => void): () => void {
+  waiting.add(tell);
+  return () => void waiting.delete(tell);
+}
+
+/** What was handed over for this pipeline, once. */
+export function takeFiles(pipeline: string | undefined): HandedFiles | null {
+  if (handed?.pipeline !== pipeline) return null; // the page is still on its way to that one
+  const h = handed ?? null;
+  handed = null;
+  return h;
+}
+
+export const filesWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;
 export const rowsWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
 const runsWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "run" : "runs"}`;
 

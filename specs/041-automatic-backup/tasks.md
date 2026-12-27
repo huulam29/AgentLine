@@ -1,0 +1,4 @@
+- [x] T001 autobackup.py, loop, tests
+- [x] T002 API and Chat
+- [x] T003 web
+- [x] T004 docs

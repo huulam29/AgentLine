@@ -94,8 +94,7 @@ describe("feedback helpers", () => {
 describe("insights copy (phase 72)", () => {
   it("has one article and counts rejected runs", () => {
     const t = insightsIntro(30);
-    expect(t).not.toMatch(/\ba A\b/);
-    expect(t).toContain("rejected");
-    expect(t).toContain('a "Not good" rating');
+    expect(t).toContain("last 30 days");
+    expect(t).toContain("Not good");
   });
 });

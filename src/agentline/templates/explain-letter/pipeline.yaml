@@ -1,0 +1,75 @@
+# Says in plain words what an official letter means, what to do and by when.
+# Needs only an AI provider. A photo of the letter works: its text goes into the box first.
+version: 1
+name: explain-letter
+description: Explains an official letter, contract or form in plain words
+trigger: { type: manual }
+start:
+  fields:
+    letter:
+      label: The letter
+      help: Paste the text, or add a file or a photo of it. Leave out account and ID numbers.
+      kind: long
+      required: true
+      example: |-
+        Westbrook Borough Council, Parking Services
+        3 March
+
+        Residents' permit renewal
+
+        Our records show that your permit for zone C ends on 31 March. To renew, complete the
+        application online no later than 24 March and upload proof of address dated within the
+        last three months. The fee is 85.00 for the first vehicle and 140.00 for a second one.
+
+        Applications received after 24 March may take up to 15 working days. A vehicle parked
+        without a valid permit may receive a penalty charge notice of 70.00, reduced to 35.00
+        if paid within 14 days.
+
+        If you no longer need a permit, no action is required.
+    about:
+      label: What do you want to know?
+      help: Leave it empty to have the whole letter explained.
+      example: Do I have to do anything if I sold my second car?
+    language:
+      label: Answer in which language?
+      help: Empty means the language of the letter.
+      example: English
+budget_usd: 0.3
+
+nodes:
+  explain:
+    type: agent
+    description: Reads the letter and says what it means for you
+    prompt: prompts/explain.md
+    out: explained
+    with: { max_tokens: 5000 }
+    output_schema:
+      type: object
+      required: [title, in_short, answer, what_to_do, costs, if_you_do_nothing, not_clear]
+      properties:
+        title: { type: string }
+        in_short: { type: string }
+        answer: { type: string }
+        what_to_do:
+          type: array
+          items:
+            type: object
+            required: [step, by_when, the_letter_says]
+            properties:
+              step: { type: string }
+              by_when: { type: string }
+              the_letter_says: { type: string }
+        costs: { type: array, items: { type: string } }
+        if_you_do_nothing: { type: string }
+        not_clear: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You compare the dates and amounts with the letter
+    in: [explained]
+    prompt: |
+      **Do the dates and amounts match the letter?** Compare them before you rely on them. This explains the letter; it isn't legal advice.
+
+edges:
+  - explain -> approve

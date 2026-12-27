@@ -57,6 +57,8 @@ def test_csv_file() -> None:
         ("a.pdf", b"%PDF-1.4"),
         ("a.csv", b",,,\n,,,"),
     ],
+    # without names the 10 MB of data is the test's name, which hangs pytest on Windows
+    ids=["empty", "open-quote", "long-cell", "binary", "too-big", "not-xlsx", "pdf", "no-values"],
 )
 def test_files_that_cant_be_read_say_so(name: str, data: bytes) -> None:
     with pytest.raises(FileProblem) as e:
@@ -84,6 +86,7 @@ def test_match() -> None:
     assert tables.match(QS, ["Customer message"]) == {"message": 0}
     assert tables.match(QS, ["Column 1"]) == {"message": 0}
     assert tables.match(QS, ["Column 1", "Column 2"]) == {}
+    assert tables.match(QS, ["File", "Text"])["message"] == 1  # a list made from files
 
 
 @pytest.mark.parametrize(

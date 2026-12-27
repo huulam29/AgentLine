@@ -89,6 +89,7 @@ def _config(home: Path, port: int) -> Path:
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("demo\n", encoding="utf-8")
     choice = {"assistant": {"harness": "builtin", "model": "demo-swift"}, "dismissed": True}
+    choice["vision"] = "demo-swift"
     (home / "setup.json").write_text(json.dumps(choice), encoding="utf-8")
     return toml
 

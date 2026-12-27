@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from agentline import App, SqliteLedger
 from agentline.api.server import create_server
-from agentline.assistant import parse_reply
+from agentline.assistant import MAX_MESSAGE, build_prompt, history, message_text, parse_reply
 from agentline.builtins import default_registry
 from agentline.config import Config
 from agentline.registry import RunRequest, RunResult
@@ -54,6 +54,24 @@ def setup(tmp_path: Path) -> tuple[TestClient, list[RunRequest], list[Any], Path
     app = App(SqliteLedger(tmp_path / "l.db"))
     server = create_server(app, [], pipelines_dir=pipelines, registry=reg, config=cfg)
     return TestClient(server), seen, replies, pipelines
+
+
+def test_a_message_that_is_too_long_says_so() -> None:
+    assert message_text({"content": "x" * MAX_MESSAGE}) == "x" * MAX_MESSAGE
+    long = {"role": "user", "content": "x" * (MAX_MESSAGE + 1500)}
+    assert message_text(long).endswith("[Cut here: 1,500 more characters are missing. Say so.]")
+    assert "1,500 more characters" in build_prompt("", [long])
+
+
+def test_a_long_conversation_shortens_its_oldest_messages() -> None:
+    messages = [{"role": "user", "content": str(i) * 50_000} for i in range(6)]
+    messages.append({"role": "user", "content": "And now?"})
+    texts = [t for _, t in history(messages)]
+    assert texts[-1] == "And now?" and texts[4] == "4" * 50_000 and texts[5] == "5" * 50_000
+    assert texts[0].startswith("0" * 1000 + "\n[Cut here: 49,000 more")
+    assert sum(map(len, texts)) < 155_000
+    short = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]
+    assert history(short) == [(short[0], "hi"), (short[1], "hello")]
 
 
 def test_parse_reply_accepts_dicts_text_and_fences() -> None:

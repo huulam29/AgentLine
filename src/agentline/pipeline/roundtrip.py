@@ -957,6 +957,7 @@ def apply_model(text: str, model: dict[str, Any]) -> tuple[str, list[str]]:
     if after == before:
         return text, warnings
     out = _collapse_blank_runs(rebase(text, before, after), text)
+    out = _space_new_nodes(out, text)
     lost = _comments(load_document(text)) - _comments(load_document(out))
     lines = text.splitlines()
     for comment in lost:
@@ -965,6 +966,36 @@ def apply_model(text: str, model: dict[str, Any]) -> tuple[str, list[str]]:
             f"comment {comment!r}" + (f" (line {where})" if where else "") + " could not be kept"
         )
     return out, warnings
+
+
+def _node_lines(text: str) -> dict[str, int]:
+    """The line of each node's name, from 0; none for nodes written on one line together."""
+    nodes = load_document(text).get("nodes")
+    if not isinstance(nodes, CommentedMap) or nodes.fa.flow_style():
+        return {}
+    return {str(k): nodes.lc.key(k)[0] for k in nodes}
+
+
+def _space_new_nodes(out: str, orig: str) -> str:
+    """A blank line before each new node, in a file that has one between all its nodes."""
+    was, now = _node_lines(orig), _node_lines(out)
+    lines = orig.splitlines()
+
+    def spaced(at: int) -> bool:
+        while at > 0 and lines[at - 1].lstrip().startswith("#"):
+            at -= 1  # the comment above a node belongs to it
+        return at > 0 and not lines[at - 1].strip()
+
+    if len(was) < 2 or not all(spaced(at) for at in sorted(was.values())[1:]):
+        return out
+    new = out.splitlines(keepends=True)
+    first = min(now.values(), default=0)
+    for at in sorted((at for n, at in now.items() if n not in was and at != first), reverse=True):
+        if new[at - 1].strip():
+            new.insert(at, "\n")
+    text = "".join(new)
+    # after a text block that keeps its last lines (`|+`), an empty line is part of the text
+    return text if plain(load_document(text)) == plain(load_document(out)) else out
 
 
 def _blank_runs(text: str) -> int:

@@ -1499,6 +1499,11 @@ tr.clickable:hover td {
 .vision-select {
   flex-basis: 100%;
   flex-wrap: wrap;
+  min-width: 0; /* a model's name must not make a phone's page wider */
+}
+.vision-select select {
+  max-width: 100%;
+  min-width: 0;
 }
 .chat-harness-bar strong {
   font-family: var(--font-mono);
@@ -1891,6 +1896,17 @@ button.chat-history-section {
   line-height: var(--size-badge-line);
   background: var(--surface-raised);
 }
+.msg-files {
+  list-style: none;
+  margin: var(--space-1-5) 0 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.pending-files {
+  margin: 0;
+  padding: var(--space-1-5) var(--space-3) 0;
+}
 .assistant-input {
   display: flex;
   gap: var(--space-1-5);
@@ -2058,6 +2074,17 @@ button.chat-history-section {
 }
 .problem-detail {
   overflow: auto;
+}
+.problem-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--size-form-wide);
+}
+.problem-page h3,
+.problem-page .problem-summary,
+.problem-page .problem-technical {
+  margin: 0;
 }
 .problem-summary {
   font-size: var(--fs-md);
@@ -2285,6 +2312,22 @@ button.chat-history-section {
     border-right: none;
     border-bottom: 1px solid var(--border-hairline);
   }
+  /* the Chat needs the whole page: it covers what is below the top bar, and Chat closes it */
+  .side-assistant {
+    position: fixed;
+    inset: var(--size-topbar) 0 0;
+    z-index: 10;
+    border-bottom: none;
+  }
+  /* a long row of tabs scrolls by itself instead of making the page wider */
+  .tabs {
+    margin-left: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .tabs button {
+    flex: none;
+  }
   .list {
     max-height: 30vh;
   }
@@ -2334,6 +2377,14 @@ button.chat-history-section {
   .page-body,
   .costs-body {
     padding: var(--space-3);
+  }
+  .insights-table {
+    display: block;
+    overflow-x: auto;
+    flex: none;
+  }
+  .background-ai .row {
+    flex-wrap: wrap;
   }
 }
 
@@ -2625,6 +2676,20 @@ button.ri-main:active:not(:disabled) {
     padding-left: var(--space-2);
   }
 }
+/* Settings > General: what every AI step should know about you */
+.about-you {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 70ch;
+}
+.about-you :is(h3, p) {
+  margin: 0;
+}
+.ask-keep {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
 /* the Chat instructions editor, under the "Chat uses" bar */
 .chat-instructions {
   flex-basis: 100%;
@@ -2823,6 +2888,9 @@ button.ri-main:active:not(:disabled) {
 .github-setup h4,
 .github-setup p {
   margin: 0;
+}
+.github-setup .check {
+  white-space: normal; /* a whole sentence: it must wrap on a phone */
 }
 .github-setup h4 {
   margin-top: var(--space-2);
@@ -3863,8 +3931,16 @@ fieldset.group > .result-list + button {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: min(var(--size-toast), calc(100% - var(--space-8)));
+  width: min(var(--size-toast), calc(100% - var(--space-12)));
   pointer-events: none;
+}
+/* a window's buttons are at its bottom: don't lie on them */
+body:has(.modal-backdrop) .toasts {
+  top: var(--space-4);
+  bottom: auto;
+}
+body:has(.modal-backdrop) .toast:not(:last-child, .toast-error) {
+  display: none;
 }
 .toast {
   pointer-events: auto;
@@ -3896,6 +3972,14 @@ fieldset.group > .result-list + button {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+@media (max-width: 640px) {
+  .approval-head {
+    flex-wrap: wrap;
+  }
+  .approval-head h3 {
+    flex: 1 0 calc(100% - var(--space-12));
+  }
 }
 .approval-head h3 {
   margin: 0;

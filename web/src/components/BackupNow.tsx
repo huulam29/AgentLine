@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { ApiError, api } from "../api";
 import { saveBlob } from "../lib/download";
+import { BackupDaily } from "./BackupDaily";
 import { RestoreBackup } from "./RestoreBackup";
 
 /** Back up now: what the button and the Chat's `backup` action both do. */
@@ -50,6 +51,7 @@ export function BackupNow() {
         </p>
       )}
       {err && <p className="issue small">{err}</p>}
+      <BackupDaily />
     </section>
   );
 }

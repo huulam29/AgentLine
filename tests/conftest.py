@@ -90,3 +90,11 @@ def claude_signed_in(monkeypatch: pytest.MonkeyPatch) -> None:
         "claude_login",
         lambda cfg=None, fresh=False: {"cli": fake, "logged_in": True, "method": "claude.ai"},
     )
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """pytest puts a test's name into the environment, where Windows takes 32,767 characters: a
+    test named after 10 MB of data hung there without a word. Give such cases `ids=`."""
+    long = [i.nodeid[:100] for i in items if len(i.nodeid) > 10_000]
+    if long:
+        raise pytest.UsageError(f"these tests need ids=, their names are too long: {long}")

@@ -1,0 +1,71 @@
+# Makes one overview of several texts and says which text each point comes from.
+# Needs only an AI provider. On a list's page, "Use the results in another pipeline" fills it in.
+version: 1
+name: combine-texts
+title: One overview from many texts
+description: Makes one overview of several texts, with the source of every point
+trigger: { type: manual }
+start:
+  fields:
+    texts:
+      label: The texts
+      help: Add several files, or paste the texts with a heading above each one.
+      kind: long
+      required: true
+      example: |-
+        ## Visit to the Harbour shop
+
+        Sales are up since the new window. Two customers asked for opening on Sunday. The card
+        reader failed twice on Saturday, and people left without buying.
+
+        ## Visit to the Mill Road shop
+
+        A quiet month. The card reader works fine. Sam asks for a second person on Fridays,
+        because the queue reaches the door at noon.
+
+        ## Visit to the Station shop
+
+        Sales are down 10% since the building works began in May. The card reader stopped once.
+        Sunday opening was tried in April and brought in almost nobody.
+    question:
+      label: What do you want to know from them?
+      help: Leave it empty for a general overview.
+      example: What should we fix first?
+budget_usd: 0.5
+
+nodes:
+  combine:
+    type: agent
+    description: Reads all texts and writes one overview
+    prompt: prompts/combine.md
+    out: overview
+    with: { max_tokens: 6000 }
+    output_schema:
+      type: object
+      required: [title, in_short, answer, main_points, where_they_differ, only_in_one, not_covered]
+      properties:
+        title: { type: string }
+        in_short: { type: string }
+        answer: { type: string }
+        main_points:
+          type: array
+          items:
+            type: object
+            required: [point, from]
+            properties:
+              point: { type: string }
+              from: { type: string }
+        where_they_differ: { type: array, items: { type: string } }
+        only_in_one: { type: array, items: { type: string } }
+        not_covered: { type: array, items: { type: string } }
+    timeout: 5m
+
+  approve:
+    type: gate
+    description: You check a few points against the texts they come from
+    in: [overview]
+    prompt: |
+      **Is the overview right?** Pick two or three points and look them up in the texts they name.
+
+edges:
+  - combine -> approve

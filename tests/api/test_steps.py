@@ -65,8 +65,8 @@ class World:
         (self.root / "p" / "prompts").mkdir(parents=True)
         self.yaml = self.root / "p" / "pipeline.yaml"
         self.prompt = self.root / "p" / "prompts" / "summarize.md"
-        self.yaml.write_text(SPEC)
-        self.prompt.write_text(PROMPT)
+        self.yaml.write_text(SPEC, newline="\n")
+        self.prompt.write_text(PROMPT, newline="\n")
         spec = SPEC.replace("  code: { type: agent", "  code: { type: agent")
         pipe = build_pipeline(parse_spec(_without_code(spec), path=self.yaml), reg, cfg)
         self.app.register_pipeline(pipe)

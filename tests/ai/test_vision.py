@@ -59,12 +59,39 @@ def send(c: TestClient, att: str, agent: str = "aider") -> Any:
     return c.post("/api/assistant/chat", json={"agent": agent, "messages": [msg]})
 
 
+def claude(monkeypatch: pytest.MonkeyPatch, signed_in: bool) -> None:
+    """Claude Code is installed, signed in or not, whatever this computer has."""
+    from agentline import readiness
+
+    monkeypatch.setattr("shutil.which", lambda _b: "/opt/fake/bin/claude")
+    monkeypatch.setattr(
+        readiness,
+        "claude_login",
+        lambda cfg=None, fresh=False: {"cli": "x", "logged_in": signed_in},
+    )
+
+
+def test_auto_never_picks_a_claude_code_nobody_signed_in_to(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cfg = Config()
+    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    claude(monkeypatch, signed_in=False)
+    assert vision.effective(cfg) == "@claude-code"  # nothing else: it says how to sign in
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    assert vision.effective(cfg) == "haiku-openrouter"
+    claude(monkeypatch, signed_in=True)
+    assert vision.effective(cfg) == "@claude-code"
+
+
 def test_auto_picks_claude_code_then_an_anthropic_model(monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = Config()
-    monkeypatch.setattr("shutil.which", lambda _b: "/usr/local/bin/claude")
+    claude(monkeypatch, signed_in=True)
     assert vision.effective(cfg) == "@claude-code"
     monkeypatch.setattr("shutil.which", lambda _b: None)
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
     assert vision.effective(cfg) is None
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
     picked = vision.effective(cfg)
@@ -123,7 +150,7 @@ def test_claude_code_reads_the_image_from_its_own_folder(
     chat: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     c, calls, att = chat
-    monkeypatch.setattr("shutil.which", lambda _b: "/usr/local/bin/claude")
+    claude(monkeypatch, signed_in=True)
     assert send(c, att).status_code == 200
     vis = calls[0]
     assert send(c, att).json()["transcripts"][0]["by"] == "Claude Code"

@@ -104,7 +104,8 @@ function StepHead({ step: s }: { step: RunStep }) {
   const kind = s.type === "?" ? "" : s.type === "agent" ? "AI step" : nodeKindWord(s.type);
   const facts = [
     kind,
-    s.took !== null && (s.type === "gate" ? `decided after ${formatDuration(s.took)}` : formatDuration(s.took)),
+    s.keptFrom && "kept from the earlier run",
+    !s.keptFrom && s.took !== null && (s.type === "gate" ? `decided after ${formatDuration(s.took)}` : formatDuration(s.took)),
     s.cost > 0 && formatCost(s.cost),
     s.rounds > 1 && `ran ${s.rounds} times`,
     s.tasks && `${s.tasks.done} of ${s.tasks.total} parts done${s.tasks.failed ? `, ${s.tasks.failed} failed` : ""}`,
@@ -202,6 +203,11 @@ function StepDetail({
       {msg && (
         <p className="small muted" role="status">
           {msg}
+        </p>
+      )}
+      {step.keptFrom && (
+        <p className="small muted">
+          This step didn't run again: it kept its result from <a href={`#/runs/${step.keptFrom}`}>the run you asked to change</a>.
         </p>
       )}
       <StepOutput detail={detail} execution={x} />

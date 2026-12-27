@@ -125,9 +125,10 @@ class BatchOps:
         params += [batch_id, idx, *([expect_state] if expect_state is not None else [])]
         return bool(self._iq(f"UPDATE batch_rows SET {names} WHERE {where}", params).rowcount == 1)
 
-    def list_batch_rows(self, batch_id: str) -> list[BatchRow]:
+    def list_batch_rows(self, batch_id: str, *, payloads: bool = False) -> list[BatchRow]:
+        more = ", b.payload_json" if payloads else ""
         rows = self._iq(
-            f"SELECT {_WITH_RUN}{_FROM} WHERE b.batch_id = ? ORDER BY b.idx", (batch_id,)
+            f"SELECT {_WITH_RUN}{more}{_FROM} WHERE b.batch_id = ? ORDER BY b.idx", (batch_id,)
         ).fetchall()
         return [_row(r) for r in rows]
 

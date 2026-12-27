@@ -124,18 +124,18 @@ export function TriagePanel({
     if (!canTriage(status) && !failed) return null;
     const intro = triageIntro(failed, auto);
     return (
-      <section className="triage" aria-label="Triage">
+      <section className="triage" aria-label="Why it failed">
         <div className="triage-head">
-          <h4>Triage</h4>
+          <h4>{failed ? "Why it failed" : "What went wrong"}</h4>
         </div>
         <p className="small muted">{intro.text}</p>
         <div className="row triage-buttons">
-          <button type="button" disabled={busy} onClick={() => void again()} title="Ask the Chat's AI whose fault this is and what to change">
-            {busy ? "Triaging…" : intro.button}
+          <button type="button" disabled={busy} onClick={() => void again()} title="Ask the Chat's AI what caused this and what to change">
+            {busy ? "Looking…" : intro.button}
           </button>
           {intro.offerTurnOn && (
             <a className="small" href={settingsHref("general")}>
-              Turn on automatic triage
+              Do this for every failure
             </a>
           )}
         </div>
@@ -159,9 +159,9 @@ export function TriagePanel({
     }
   };
   return (
-    <section className="triage" aria-label="Triage">
+    <section className="triage" aria-label="Why it failed">
       <div className="triage-head">
-        <h4>Triage</h4>
+        <h4>{failed ? "Why it failed" : "What went wrong"}</h4>
         <Status s={st.s} pill>
           {st.word}
         </Status>
@@ -193,7 +193,7 @@ export function TriagePanel({
               assistantInbox.push(triageReply(rec));
               panels.set("assistant", false);
             }}
-            title="Show this triage in the Chat, where you can ask about it"
+            title="Show this in the Chat, where you can ask about it"
           >
             Open in Chat
           </button>
@@ -219,7 +219,7 @@ export function TriagePanel({
           </a>
         )}
         <button type="button" className="link" disabled={busy || rec.status === "running"} onClick={() => void again()}>
-          {busy ? "Triaging…" : "Triage again"}
+          {busy ? "Looking…" : "Look again"}
         </button>
       </div>
       {error && <p className="issue small">{error}</p>}

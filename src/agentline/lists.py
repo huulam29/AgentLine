@@ -23,13 +23,14 @@ from datetime import UTC, datetime
 from statistics import mean
 from typing import Any
 
-from agentline import costs, preflight, runtitles, tables
+from agentline import costs, plainvalue, preflight, runtitles, tables
 from agentline.errors import ValidationError
 from agentline.ids import new_id
 from agentline.ledger.base import Batch, BatchRow, Execution, LedgerTx, Run
 from agentline.pipeline.start import form, input_kind, payload_fields
 from agentline.states import TERMINAL_RUN
 from agentline.tables import MAX_ROWS
+from agentline.textfiles import MAX_CHARS
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ MAX_PROBLEMS = 50  # shown
 WORKING = ("pending", "running", "failed")  # "failed" tries again by itself
 NEEDS_YOU = ("waiting", "needs-review")
 _CELL = 160  # of a cell on the list's page
+_NAME = 80  # a first cell this short names its row's result
 
 
 @dataclass
@@ -568,10 +570,14 @@ def _cell(v: Any) -> str:
     return json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else str(v)
 
 
-def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
-    """(title, CSV): the rows as given, what became of each, and every field of its result."""
+def column_words(name: str) -> str:
+    text = name.replace("_", " ").replace("-", " ").strip()
+    return text[:1].upper() + text[1:]
+
+
+def _results(app: Any, list_id: str) -> tuple[Batch, list[BatchRow], dict[int, dict[str, Any]]]:
+    """The list, its rows, and what each row's run made so far (redacted), by row."""
     results: dict[int, dict[str, Any]] = {}
-    fields: dict[str, None] = {}
     with app.ledger.read() as tx:
         b = _get(tx, list_id)
         rows = tx.list_batch_rows(list_id)
@@ -580,13 +586,87 @@ def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
                 continue
             for x in runtitles.result_steps(app, run, tx.list_executions(run.id))[:1]:
                 with contextlib.suppress(Exception):  # e.g. an artifact file someone deleted
-                    v = app.redactor.redact_value(runtitles._result(app, tx, x.result_ref or ""))
+                    v = runtitles.shown_result(app, tx, run, x)
                     results[r.idx] = v if isinstance(v, dict) else {"result": v}
-                    fields |= dict.fromkeys(results[r.idx])
+    return b, rows, results
 
-    def words(name: str) -> str:
-        text = name.replace("_", " ").replace("-", " ").strip()
-        return text[:1].upper() + text[1:]
+
+def _finished(rows: list[BatchRow], results: dict[int, dict[str, Any]]) -> list[tuple[str, Any]]:
+    """(name, result) of each row that is done: a short first cell names it, else its run does."""
+    out = []
+    for r in rows:
+        if r.run_status == "done" and (v := results.get(r.idx)) is not None:
+            given = " ".join((r.cells[0] if r.cells else "").split())
+            name = given if 0 < len(given) <= _NAME else (r.run_title or f"Row {r.idx}")
+            out.append((name, v["result"] if list(v) == ["result"] else v))
+    if not out:
+        raise ValidationError("No row of this list has finished with a result yet.")
+    return out
+
+
+def finished(app: Any, list_id: str) -> dict[str, Any]:
+    """The finished rows' results one by one, for a document of each: {title, results: [{name,
+    value}]}."""
+    b, rows, results = _results(app, list_id)
+    done = _finished(rows, results)
+    return {"title": b.title, "results": [{"name": n, "value": v} for n, v in done]}
+
+
+def together(app: Any, list_id: str) -> dict[str, Any]:
+    """The finished rows' results as one text, for another pipeline to go on with:
+    {title, text, results, rows}. A text that is too long is refused, never cut."""
+    b, rows, results = _results(app, list_id)
+    done = _finished(rows, results)
+    parts = [f"## {name}\n\n{plainvalue.to_text(v, 1).strip()}" for name, v in done]
+    text = "\n\n".join([f"# {b.title}", *parts])
+    if len(text) > MAX_CHARS:
+        raise ValidationError(
+            f"These results are too long together (over {MAX_CHARS:,} characters)."
+            " Save them as an Excel file instead."
+        )
+    going = sum(r.state != "left-out" for r in rows)
+    return {"title": b.title, "text": text, "results": len(done), "rows": going}
+
+
+def again(app: Any, list_id: str) -> dict[str, Any]:
+    """The list as it was started, to fill in Run a list with: {pipeline, title, rows (the column
+    names first), mapping, shared}. Which column answered which question isn't stored: it is the
+    one whose cells give the answers the rows have."""
+    with app.ledger.read() as tx:
+        b = _get(tx, list_id)
+        stored = tx.list_batch_rows(list_id, payloads=True)
+        rows = [r for r in stored if any(r.cells)]  # not the deleted ones
+    if not rows:
+        raise ValidationError("The rows of this list were deleted.")
+    questions = questions_of(app, b.flow)
+    named = tables.match(questions, b.columns)
+    mapping: dict[str, int] = {}
+    for q in questions:
+        name = q["name"]
+        had = [r for r in rows if name in r.payload]
+        order = [named[name]] if name in named else []
+        for i in [*order, *range(len(b.columns))]:
+            if had and i not in mapping.values() and all(_gave(q, r, i) for r in had):
+                mapping[name] = i
+                break
+    return {
+        "pipeline": b.flow,
+        "title": b.title,
+        "rows": [b.columns, *(r.cells for r in rows)],
+        "mapping": mapping,
+        "shared": {k: v for k, v in b.shared.items() if k in {q["name"] for q in questions}},
+    }
+
+
+def _gave(q: dict[str, Any], r: BatchRow, column: int) -> bool:
+    cell = r.cells[column] if column < len(r.cells) else ""
+    return bool(tables.convert(q, cell)[0] == r.payload[q["name"]])
+
+
+def spreadsheet(app: Any, list_id: str) -> tuple[str, list[list[str]]]:
+    """(title, table): the rows as given, what became of each, and every field of its result."""
+    b, rows, results = _results(app, list_id)
+    fields = {f: None for v in results.values() for f in v}
 
     def status(r: BatchRow) -> str:
         if r.state == "queued":
@@ -595,10 +675,10 @@ def spreadsheet(app: Any, list_id: str) -> tuple[str, str]:
             return f"Left out: {r.note}" if r.note else "Left out"
         return STATUS_WORDS.get(r.run_status or "", r.run_status or "")
 
-    head = [*b.columns, "Status", *(words(f) for f in fields)]
+    head = [*b.columns, "Status", *map(column_words, fields)]
     body = [
         [*r.cells, *[""] * (len(b.columns) - len(r.cells)), status(r),
          *(_cell(results.get(r.idx, {}).get(f)) for f in fields)]
         for r in rows
     ]  # fmt: skip
-    return b.title, tables.csv_text([head, *body])
+    return b.title, [head, *body]

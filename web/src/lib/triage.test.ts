@@ -54,13 +54,13 @@ const INFRA = rec({
 
 describe("triage", () => {
   it("shows the verdict as a status tone and a word", () => {
-    expect(triageStatus(rec())).toEqual({ s: "needs-review", word: "AI instruction" });
-    expect(triageStatus(INFRA)).toEqual({ s: "dead", word: "agentline issue" });
-    expect(triageStatus(rec({ verdict: "external" }))).toEqual({ s: "waiting", word: "External" });
-    expect(triageStatus(rec({ status: "running", verdict: null }))).toEqual({ s: "running", word: "Triaging" });
-    expect(triageStatus(rec({ status: "skipped", verdict: null })).word).toBe("Triage skipped");
+    expect(triageStatus(rec())).toEqual({ s: "needs-review", word: "The instructions" });
+    expect(triageStatus(INFRA)).toEqual({ s: "dead", word: "Agentline itself" });
+    expect(triageStatus(rec({ verdict: "external" }))).toEqual({ s: "waiting", word: "Something outside" });
+    expect(triageStatus(rec({ status: "running", verdict: null }))).toEqual({ s: "running", word: "Looking for the cause" });
+    expect(triageStatus(rec({ status: "skipped", verdict: null })).word).toBe("Not looked into");
     expect(triageStatus(rec({ status: "failed", verdict: null })).s).toBe("failed");
-    expect(verdictHelp("external")).toMatch(/outside agentline/);
+    expect(verdictHelp("external")).toMatch(/outside Agentline/);
     expect(verdictHelp(null)).toBe("");
   });
 
@@ -74,14 +74,14 @@ describe("triage", () => {
 
   it("becomes a Chat card with its proposals", () => {
     const r = triageReply(rec());
-    expect(r.message).toMatch(/^\*\*Triage of run r1 at build: AI instruction\.\*\* The plan had no steps\./);
+    expect(r.message).toMatch(/^\*\*Cause of the failure of run r1 at build: The instructions\.\*\* The plan had no steps\./);
     expect(r.message).toContain("The prompt never asks for steps.");
     expect(r.actions).toHaveLength(1);
     expect(r.cost_usd).toBe(0.02);
     expect(triageReply({ ...INFRA, github: { url: "https://github.test/o/r/issues/1" } }).message).toContain("Reported on GitHub: https://github.test/o/r/issues/1");
     expect(triageReply(INFRA).message).toContain("on the run's issue in Problems");
     expect(triageReply(rec({ status: "skipped", verdict: null, error: "budget used up", reasoning: "", actions: [] })).message).toBe(
-      "**Triage of run r1 at build: Triage skipped.** budget used up",
+      "**Cause of the failure of run r1 at build: Not looked into.** budget used up",
     );
   });
 
@@ -128,13 +128,13 @@ describe("triage", () => {
 describe("triage intro follows the real setting (phase 72)", () => {
   it("never says automatic when automatic triage is off", () => {
     const off = triageIntro(true, false);
-    expect(off.text).toMatch(/Automatic triage is off/);
-    expect(off.text).not.toMatch(/triaged automatically/);
-    expect(off.button).toBe("Triage this failure");
+    expect(off.text).toMatch(/can find out why/);
+    expect(off.text).not.toMatch(/by itself/);
+    expect(off.button).toBe("Find the cause");
     expect(off.offerTurnOn).toBe(true);
-    expect(triageIntro(true, true).text).toMatch(/triaged automatically/);
+    expect(triageIntro(true, true).text).toMatch(/by itself/);
     expect(triageIntro(true, true).offerTurnOn).toBe(false);
-    expect(triageIntro(true, null).text).not.toMatch(/automatically/);
+    expect(triageIntro(true, null).text).not.toMatch(/by itself/);
   });
   it("reads the switch, the budget and the environment", () => {
     const b = { triage: true, daily_budget_usd: 1, env_off: { triage: false, reviews: false, advisor: false } };

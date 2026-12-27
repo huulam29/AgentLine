@@ -106,5 +106,7 @@ describe("run view polling (phase 72)", () => {
     expect(pollDelay("waiting")).toBe(2000);
     expect(pollDelay("rejected")).toBe(10000);
     expect(pollDelay("done")).toBe(10000);
+    expect(pollDelay("done", Date.now() / 1000 - 1)).toBe(2000);
+    expect(pollDelay("done", Date.now() / 1000 - 60)).toBe(10000);
   });
 });

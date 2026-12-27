@@ -90,7 +90,7 @@ class PeopleStore:
         if sig == self._sig:
             return
         try:
-            data = json.loads(self.path.read_text())
+            data = json.loads(self.path.read_text(encoding="utf-8"))
             people = [
                 Person(
                     name=str(p["name"]),

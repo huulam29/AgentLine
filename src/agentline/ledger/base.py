@@ -330,6 +330,10 @@ class LedgerTx(Protocol):
         """The names of the pipelines that have runs, sorted."""
         ...
 
+    def run_titles(self, run_ids: Sequence[str]) -> dict[str, str]:
+        """What these runs are called, those that have a title by now."""
+        ...
+
     def run_row(self, run_id: str) -> RunRow | None: ...
     def latest_run_rows(self) -> list[RunRow]:
         """The newest run of each pipeline."""
@@ -532,8 +536,8 @@ class LedgerTx(Protocol):
     def update_batch_row(
         self, batch_id: str, idx: int, *, expect_state: str | None = None, **fields: Any
     ) -> bool: ...
-    def list_batch_rows(self, batch_id: str) -> list[BatchRow]:
-        """In order, with their runs' fields and without payloads."""
+    def list_batch_rows(self, batch_id: str, *, payloads: bool = False) -> list[BatchRow]:
+        """In order, with their runs' fields; `payloads`: also what each row answered."""
         ...
 
     def batch_counts(

@@ -198,6 +198,8 @@ def test_search_runs_filters_pages_and_numbers(ledger: Ledger) -> None:
         row = tx.run_row("r5")
         assert row is not None and row.number == 3 and row.indexed
         assert tx.run_row("nope") is None
+        assert tx.run_titles(["r4", "r5", "nope"]) == {"r4": "Travel", "r5": "t5"}
+        assert tx.run_titles([]) == {}
         assert tx.run_flows() == ["a", "b"]
         assert [(r.id, r.number) for r in tx.latest_run_rows()] == [("r4", 3), ("r5", 3)]
 

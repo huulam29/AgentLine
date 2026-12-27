@@ -37,6 +37,8 @@ export interface RunStep {
   word: string;
   /** seconds from its start to its end; null while it works or before */
   took: number | null;
+  /** the run whose result it kept instead of working (Ask for changes, spec 035) */
+  keptFrom: string | null;
   /** when it started, while it works or waits (epoch seconds) */
   since: number | null;
   cost: number;
@@ -72,6 +74,7 @@ export function runSteps(detail: RunDetail): RunStep[] {
       type: s.type,
       status,
       word: !x && detail.run.terminal ? "Not reached" : statusWord(status, s.type),
+      keptFrom: typeof x?.detail?.kept_from === "string" ? x.detail.kept_from : null,
       took: started && x?.finished_at ? Math.max(0, x.finished_at - started) : null,
       since: started && !x?.finished_at && (status === "running" || status === "waiting") ? started : null,
       cost: run ? run.all.reduce((sum, e) => sum + (e.cost_usd || 0), 0) : 0,
@@ -90,6 +93,8 @@ export interface Progress {
   since: number | null;
   /** nothing works: the run waits for something outside */
   waiting: boolean;
+  /** the one step that works, by id */
+  step?: string;
 }
 
 /** Where a run that hasn't ended is. `why`: what went wrong in the last try, when it's plain. */
@@ -109,6 +114,7 @@ export function progress(steps: RunStep[], why?: string | null): Progress {
     line: [now.length === 1 ? now[0].line : "", tasks ? `${tasks.done} of ${tasks.total} parts done.` : ""].filter(Boolean).join(" "),
     since: since.length ? Math.min(...since) : null,
     waiting: !working.length && waiting.length > 0,
+    ...(working.length === 1 && now[0].rounds <= 1 ? { step: now[0].id } : {}),
   };
 }
 
@@ -194,12 +200,6 @@ export function runProblem(detail: RunDetail): Problem | null {
     todo,
     technical: [x?.error, x && Object.keys(x.detail).length ? JSON.stringify(x.detail, null, 2) : ""].filter(Boolean).join("\n\n"),
   };
-}
-
-/** The input was given again with feedback (Try again): there is an earlier try to compare with. */
-export function isSecondTry(detail: RunDetail): boolean {
-  const p = detail.run.payload as { feedback?: unknown } | null;
-  return !!p && typeof p === "object" && typeof p.feedback === "string" && p.feedback.trim() !== "";
 }
 
 /** "1 min 05 s": a time that ticks, so its width stays put. */

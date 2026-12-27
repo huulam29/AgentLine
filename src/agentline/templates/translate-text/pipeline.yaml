@@ -1,0 +1,71 @@
+# Translates a text for the people who will read it, and says which choices to check.
+# Needs only an AI provider.
+version: 1
+name: translate-text
+description: Translates a text so that it reads naturally, and says what to check
+trigger: { type: manual }
+start:
+  fields:
+    text:
+      label: The text to translate
+      help: Paste it, or add a file or a photo.
+      kind: long
+      required: true
+      example: |-
+        Hi everyone,
+
+        Our autumn bake sale is on Saturday, October 10, from 9 to 12 in the school yard. We
+        still need people for the coffee stand between 10 and 11, and a few more cakes. Nut-free
+        ones please, as two children have allergies.
+
+        Just drop your cake off by 8:45. If it rains cats and dogs, we move into the gym.
+
+        See you there!
+        Dana
+    language:
+      label: Into which language?
+      required: true
+      example: Spanish (Spain)
+    readers:
+      label: Who will read it?
+      help: So the tone fits, such as polite or informal.
+      example: Parents at our school, informal
+    keep:
+      label: Words to leave as they are
+      help: Names, products or terms, separated by commas.
+      example: Dana
+budget_usd: 0.5
+
+nodes:
+  translate:
+    type: agent
+    description: Translates the text and notes the choices it made
+    prompt: prompts/translate.md
+    out: result
+    with: { max_tokens: 12000 }
+    output_schema:
+      type: object
+      required: [title, translation, choices]
+      properties:
+        title: { type: string }
+        translation: { type: string }
+        choices:
+          type: array
+          items:
+            type: object
+            required: [original, translated, why]
+            properties:
+              original: { type: string }
+              translated: { type: string }
+              why: { type: string }
+    timeout: 10m
+
+  approve:
+    type: gate
+    description: You, or someone who speaks the language, read the translation
+    in: [result]
+    prompt: |
+      **Is this translation right?** For something important, ask someone who speaks the language to read it. Choose **Edit** to correct it here.
+
+edges:
+  - translate -> approve

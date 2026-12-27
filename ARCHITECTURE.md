@@ -628,6 +628,10 @@ expects, and nothing else from the host env leaks. The `llm` runner calls OpenAI
 | 106 | A person can correct what an AI step wrote before approving: a new artifact becomes that step's output in the approval's own transaction (fenced by the hash it was made from), with an `edited` lineage link; the step's own version is kept. Outputs of actions and `for_each` steps can't be edited | same | Phase 99 |
 | 107 | A run can be deleted for good, once it has ended. Its row stays as a stub (ledger migration 5, `deleted_at`) so numbers, costs, dedupe keys and the audit log hold; free text in its audit rows goes. No recycle bin: archiving is for putting aside | same | Phase 100 |
 | 108 | Problems with one title and one plain summary are one row, and a status goes to all of them. Not grouped by raw error (paths and times differ). A later failure opens a new row, also after "Won't fix" | same | Phase 108 |
+| 109 | One text about the person, for all pipelines, goes into every AI step's instructions after its own text and before what was asked to change. A file in the data folder, not a pipeline field | overnight session the user asked for (2026-12-24), for review | Phase 127 |
+| 110 | A picture becomes text in the box, read by the Chat's Images model and checked by the person; steps never get the picture, and it isn't stored | same | Phase 128 |
+| 111 | A run made by Ask for changes completes the earlier steps with their old results in the transaction that creates it, through the ordinary completion. Only AI steps, routers and `web.read` without a workspace or `for_each`, only when the pipeline's files are unchanged, and never past an approval | same | Phase 129 |
+| 112 | A rule learned from a person's correction goes into the step's instructions only after a person has read it: results can hold text from anywhere, and a rule counts for every later run | same | Phase 131 |
 
 ## 13. Open questions
 

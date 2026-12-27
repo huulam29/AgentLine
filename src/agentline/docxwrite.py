@@ -4,7 +4,7 @@ Blocks (from the web's Markdown reader, `web/src/lib/exports.ts`):
   {"t": "h", "level": 1-3, "runs": [run]}     {"t": "p", "runs": [run], "quote"?: true}
   {"t": "li", "ordered": bool, "depth": 0-3, "list": n, "start"?: 1, "runs": [run]}
   {"t": "table", "rows": [[[run], ...], ...]}  (the first row is the header)
-  {"t": "code", "text": "..."}
+  {"t": "code", "text": "..."}                (what follows {"t": "page"} starts a new page)
 run: {"text": "...", "bold"?: true, "italic"?: true, "code"?: true}
 
 Numbered lists get one numbering instance per `list`, so each starts at its own number.
@@ -172,6 +172,8 @@ def write_docx(blocks: list[dict[str, Any]]) -> bytes:
             body.append(_p(_runs(b.get("runs")), f"<w:numPr>{ppr}</w:numPr>"))
         elif t == "table":
             body.append(_table(b.get("rows")))
+        elif t == "page":
+            body.append(_p('<w:r><w:br w:type="page"/></w:r>'))
         elif t == "code":
             body.append(_p(_runs([{"text": b.get("text"), "code": True}])))
         elif t == "p":
@@ -197,4 +199,16 @@ def write_docx(blocks: list[dict[str, Any]]) -> bytes:
     return buf.getvalue()
 
 
-__all__ = ["write_docx"]
+def write_zip(documents: list[tuple[str, list[dict[str, Any]]]]) -> bytes:
+    """A zip with a Word file per document: "01 Name.docx", so that they sort as given."""
+    digits = max(2, len(str(len(documents))))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for i, (name, blocks) in enumerate(documents, 1):
+            clean = " ".join(re.sub(r"[^\w.,()&+-]+", " ", name).split())
+            clean = re.sub(r"\.(docx?|pdf|txt|md|rtf|odt)$", "", clean, flags=re.I)[:60].strip(". ")
+            z.writestr(f"{i:0{digits}d} {clean or 'Document'}.docx", write_docx(blocks))
+    return buf.getvalue()
+
+
+__all__ = ["write_docx", "write_zip"]

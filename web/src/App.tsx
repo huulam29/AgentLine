@@ -19,7 +19,7 @@ import { SetupDialog } from "./components/SetupDialog";
 import { StartRunHost } from "./components/StartRun";
 import { SETTINGS_CHANGED_EVENT } from "./lib/ai";
 import { assistantInbox } from "./lib/assistant";
-import { isTogglePanelsShortcut, keyLike, type PanelName } from "./lib/ui";
+import { NARROW_MAX_WIDTH, isTogglePanelsShortcut, keyLike, type PanelName } from "./lib/ui";
 import type { NodeTypes, PipelineSummary } from "./types";
 import { AppReports } from "./components/AppReports";
 import { LessonsPage } from "./components/Review";
@@ -482,7 +482,15 @@ function Studio() {
         )}
         {/* the Chat is global: the same conversation on every page, opened from the top bar */}
         {chatOpen && (
-          <aside id="chat-panel" className="side side-assistant panel-right" aria-label="Chat">
+          <aside
+            id="chat-panel"
+            className="side side-assistant panel-right"
+            aria-label="Chat"
+            // on a phone the Chat covers the page, so a link in it also closes it
+            onClick={(e) => {
+              if (window.innerWidth <= NARROW_MAX_WIDTH && (e.target as Element).closest?.('a[href^="#"]')) panels.set("assistant", true);
+            }}
+          >
             <Assistant
               types={types}
               onSettingsChanged={() => setTypesVersion((v) => v + 1)}

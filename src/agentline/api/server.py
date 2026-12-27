@@ -35,6 +35,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from agentline.api.aboutyou import create_about_router
 from agentline.api.app import create_app_router, create_auth_router
 from agentline.api.assistant import create_assistant_router, create_attachments_router
 from agentline.api.bundles import create_bundles_router
@@ -63,6 +64,7 @@ from agentline.api.settings import create_settings_router
 from agentline.api.setup import create_setup_router
 from agentline.api.skills import create_skills_router
 from agentline.api.steps import create_steps_router
+from agentline.api.teach import create_teach_router
 from agentline.api.templates import create_templates_router
 from agentline.api.triage import create_triage_router
 from agentline.api.webhooks import create_app
@@ -248,6 +250,8 @@ def create_server(
     server.include_router(create_setup_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_bundles_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_chat_router(), prefix="/api", dependencies=auth)
+    server.include_router(create_about_router(), prefix="/api", dependencies=auth)
+    server.include_router(create_teach_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_costs_router(app), prefix="/api", dependencies=auth)
     server.include_router(create_dryrun_router(files), prefix="/api", dependencies=auth)
     server.include_router(create_history_router(files), prefix="/api", dependencies=auth)
@@ -277,7 +281,7 @@ def create_server(
     server.include_router(create_deleted_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_makepipeline_router(app, files), prefix="/api", dependencies=auth)
     server.include_router(create_templates_router(files), prefix="/api", dependencies=auth)
-    server.include_router(create_files_router(), prefix="/api", dependencies=auth)
+    server.include_router(create_files_router(app, files, runner), prefix="/api", dependencies=auth)
     server.include_router(create_lists_router(app), prefix="/api", dependencies=auth)
 
     async def internal_error(request: Request, exc: Exception) -> JSONResponse:

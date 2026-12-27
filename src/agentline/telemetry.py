@@ -92,7 +92,7 @@ def save(path: Path, changes: dict[str, Any]) -> dict[str, Any]:
     from agentline.config import Config
     from agentline.tomlwrite import set_plain_table, write_file
 
-    text = path.read_text() if path.exists() else ""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
     current = config(Config.from_dict(tomllib.loads(text), path) if text.strip() else None)
     for k in DEFAULTS:
         if k in changes and changes[k] is not None:
@@ -141,7 +141,7 @@ def state_path() -> Path:
 
 def read_state() -> dict[str, Any]:
     try:
-        data = json.loads(state_path().read_text())
+        data = json.loads(state_path().read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}

@@ -13,6 +13,7 @@ import { identityLabel, type Identity } from "../lib/people";
 import { CopyPath } from "./CopyPath";
 import { FolderPicker } from "./FolderPicker";
 import { restartEngine } from "../lib/engine";
+import { AboutYou } from "./AboutYou";
 import { NotificationsSetting } from "./NotificationsSetting";
 import { NewRow, RowItem, Rows, SettingsPage } from "./SettingsRows";
 import type { HarnessPreset } from "../types";
@@ -784,6 +785,7 @@ export function GeneralSection({ children }: { children?: ReactNode }) {
   const poll = (status?.jira_poll ?? {}) as { enabled?: boolean; every_s?: number; last_poll_at?: number; last_error?: string; pipelines?: string[] };
   return (
     <div className="settings-form panel wide general">
+      <AboutYou />
       <h3>Setup</h3>
       <p className="help">
         Change which AI agentline uses.{" "}

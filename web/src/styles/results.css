@@ -27,7 +27,12 @@
   min-width: var(--size-input-sm);
   overflow-wrap: break-word;
 }
+.table-box td.figure {
+  white-space: nowrap;
+  min-width: 0;
+}
 .table-box th {
+  min-width: 0;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-secondary);
@@ -81,15 +86,21 @@
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-float);
 }
-.result .row .save-list button {
+.save-list.left {
+  right: auto;
+  left: 0;
+}
+.save-menu .save-list[role] button {
+  display: flex;
+  white-space: nowrap;
   justify-content: space-between;
   gap: var(--space-3);
   text-align: left;
   border-color: transparent;
   background: none;
 }
-.result .row .save-list button:hover,
-.result .row .save-list button:focus-visible {
+.save-menu .save-list[role] button:hover,
+.save-menu .save-list[role] button:focus-visible {
   background: var(--surface-panel);
 }
 /* on a phone: one block per row, each value under its column's name */
@@ -144,4 +155,14 @@
 }
 .deliveries .icon {
   color: var(--status-done);
+}
+/* a person's edit under a result, and teaching the step from it */
+.edited-by {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.edited-by p {
+  margin: 0;
 }

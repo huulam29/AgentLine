@@ -218,3 +218,21 @@ def test_a_key_changed_in_the_secrets_file_reaches_the_engine(
     bump(path)
     live.check()
     assert os.environ["FAKE_KEY"] == "from-the-shell"
+
+
+def test_two_saves_at_the_same_moment_are_both_seen(
+    world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import os
+
+    from agentline.secrets import secrets_path
+
+    _, live, _, _, _ = world
+    monkeypatch.delenv("FAKE_KEY", raising=False)
+    path = secrets_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for text, want in (("FAKE_KEY=one\n", "one"), ("FAKE_KEY=three\n", "three"), ("", None)):
+        path.write_text(text)
+        os.utime(path, (1_800_000_000, 1_800_000_000))
+        live.check()
+        assert os.environ.get("FAKE_KEY") == want

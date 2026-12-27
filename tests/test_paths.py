@@ -58,6 +58,7 @@ def test_default_and_tilde(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_existing_locations_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every module still finds its files where older versions put them."""
     from agentline import (
+        aboutyou,
         artifacts,
         chat_instructions,
         conversations,
@@ -87,6 +88,7 @@ def test_existing_locations_unchanged(tmp_path: Path, monkeypatch: pytest.Monkey
     expected = [
         (artifacts.default_root(), h / "artifacts"),
         (chat_instructions.path(), h / "chat-instructions.md"),
+        (aboutyou.path(), h / "about-you.md"),
         (conversations.conversations_dir(), h / "assistant" / "conversations"),
         (attachments_dir(), h / "assistant" / "attachments"),
         (vision.cache_dir(), h / "assistant" / "transcripts"),

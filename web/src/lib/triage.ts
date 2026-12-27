@@ -51,15 +51,15 @@ export interface GithubStatus {
 }
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
-  "ai-instruction": "AI instruction",
-  infrastructure: "agentline issue",
-  external: "External",
+  "ai-instruction": "The instructions",
+  infrastructure: "Agentline itself",
+  external: "Something outside",
 };
 
 const VERDICT_HELP: Record<Verdict, string> = {
-  "ai-instruction": "The pipeline's instructions led the agent wrong: fix the pipeline, and teach the Chat the lesson.",
-  infrastructure: "agentline itself misbehaved: reported as an issue.",
-  external: "Something outside agentline (a service, a key, a missing tool).",
+  "ai-instruction": "The pipeline's instructions led the AI wrong. Change them, and teach the Chat the lesson.",
+  infrastructure: "A mistake in Agentline, not in your pipeline.",
+  external: "Something outside Agentline: a service, a key or a missing program.",
 };
 
 export function verdictHelp(v: Verdict | null): string {
@@ -68,13 +68,13 @@ export function verdictHelp(v: Verdict | null): string {
 
 /** The `<Status>` to show: a status for its tone (icon + color) and the word to print. */
 export function triageStatus(r: Pick<TriageRecord, "status" | "verdict"> & { queued?: boolean }): { s: string; word: string } {
-  if (r.status === "running" && r.queued) return { s: "pending", word: "Triage queued" };
-  if (r.status === "running") return { s: "running", word: "Triaging" };
-  if (r.status === "failed") return { s: "failed", word: "Triage failed" };
-  if (r.status === "skipped") return { s: "skipped", word: "Triage skipped" };
+  if (r.status === "running" && r.queued) return { s: "pending", word: "Waiting to look into it" };
+  if (r.status === "running") return { s: "running", word: "Looking for the cause" };
+  if (r.status === "failed") return { s: "failed", word: "Couldn't find the cause" };
+  if (r.status === "skipped") return { s: "skipped", word: "Not looked into" };
   if (r.verdict === "infrastructure") return { s: "dead", word: VERDICT_LABEL.infrastructure };
   if (r.verdict === "external") return { s: "waiting", word: VERDICT_LABEL.external };
-  return { s: "needs-review", word: r.verdict ? VERDICT_LABEL[r.verdict] : "Triage" };
+  return { s: "needs-review", word: r.verdict ? VERDICT_LABEL[r.verdict] : "Cause" };
 }
 
 /** The newest triage of a node (or of the whole run when `node` is null/undefined). */
@@ -87,8 +87,8 @@ export function latestTriage(records: TriageRecord[], node?: string | null): Tri
 export function triageReply(r: TriageRecord): ChatReply {
   const where = r.node ? ` at ${r.node}` : "";
   const head = r.verdict
-    ? `**Triage of run ${r.run}${where}: ${VERDICT_LABEL[r.verdict]}.** ${r.summary}`
-    : `**Triage of run ${r.run}${where}: ${triageStatus(r).word}.** ${r.error ?? ""}`;
+    ? `**Cause of the failure of run ${r.run}${where}: ${VERDICT_LABEL[r.verdict]}.** ${r.summary}`
+    : `**Cause of the failure of run ${r.run}${where}: ${triageStatus(r).word}.** ${r.error ?? ""}`;
   const parts = [head.trim()];
   if (r.reasoning) parts.push(r.reasoning);
   if (r.github?.url) parts.push(`Reported on GitHub: ${r.github.url}`);
@@ -151,24 +151,21 @@ export function autoTriageOn(b: Pick<BackgroundSettings, "triage" | "daily_budge
 export function triageIntro(failed: boolean, auto: boolean | null): { text: string; button: string; offerTurnOn: boolean } {
   if (!failed) {
     return {
-      text: "Does the result look wrong? Triage finds out whose fault it is and proposes a fix.",
-      button: "Triage",
+      text: "Does the result look wrong? The AI can look for the reason and suggest a fix.",
+      button: "Find the cause",
       offerTurnOn: false,
     };
   }
   if (auto === true) {
     return {
-      text: "Failures are triaged automatically, so a verdict appears here soon. Triage costs a little, counted against this run's budget.",
-      button: "Triage now",
+      text: "The AI looks into failures by itself, so the cause appears here soon. It costs a little, counted as this run's cost.",
+      button: "Look now",
       offerTurnOn: false,
     };
   }
   return {
-    text:
-      auto === false
-        ? "Automatic triage is off, so nothing has looked at this failure yet. Triage it now: one AI call, counted against this run's budget."
-        : "Triage finds out why this failed and proposes a fix: one AI call, counted against this run's budget.",
-    button: "Triage this failure",
+    text: "The AI can find out why this failed and suggest a fix. That is one AI call, counted as this run's cost.",
+    button: "Find the cause",
     offerTurnOn: auto === false,
   };
 }

@@ -1,0 +1,6 @@
+- [x] T001 which steps are safe (FR-001 to FR-004), tests
+- [x] T002 scheduler, one transaction, tests (FR-005, FR-006)
+- [x] T003 API, Chat `fresh`
+- [x] T004 usual time and cost (FR-009)
+- [x] T005 web
+- [x] T006 docs, decision log

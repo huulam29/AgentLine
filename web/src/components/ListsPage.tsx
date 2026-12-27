@@ -1,16 +1,20 @@
 // Lists (spec 021): #/lists shows them all, #/lists/new starts one, #/lists/<id> is one list: how
 // far it is, a row per run, and the way from one answer that waits for approval to the next.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { ago } from "../lib/approvals";
 import { saveBlob } from "../lib/download";
+import { docxBlocks, onePageEach } from "../lib/exports";
 import { onRunsChanged, runsChanged, toast } from "../lib/live";
-import { SHOW_ROWS, countsText, filterRows, listStatus, nextWaiting, type ListPage, type ListRow, type ListSummary } from "../lib/lists";
+import { SHOW_ROWS, countsText, filterRows, handedTimes, listStatus, nextWaiting, onHanded, type ListPage, type ListRow, type ListSummary } from "../lib/lists";
+import { valueToText } from "../lib/result";
 import { formatCost, formatTime } from "../lib/runs";
 import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
 import { Icon, Status } from "./Icon";
+import { Menu } from "./Menu";
 import { RunAList } from "./RunAList";
+import { handOnList, openListAgain } from "./RunNext";
 import "../styles/lists.css";
 
 const POLL_MS = 4000;
@@ -50,10 +54,11 @@ export function useLists(): ListSummary[] {
 }
 
 export function ListsPage({ id, pipeline }: { id?: string; pipeline?: string }) {
+  const handed = useSyncExternalStore(onHanded, handedTimes);
   return (
     <div className="page">
       <div className="page-body home lists">
-        {id === "new" ? <RunAList pipeline={pipeline} /> : id ? <OneList key={id} id={id} /> : <AllLists />}
+        {id === "new" ? <RunAList key={`${handed} ${pipeline ?? ""}`} pipeline={pipeline} /> : id ? <OneList key={id} id={id} /> : <AllLists />}
       </div>
     </div>
   );
@@ -118,6 +123,7 @@ function OneList({ id }: { id: string }) {
   const [show, setShow] = useState("");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [saving, setSaving] = useState(false);
   if (!l) return error ? <p className="issue">{error}</p> : <p className="muted">Loading…</p>;
   const act = async (what: "pause" | "resume" | "stop" | "retry", done: string) => {
     setBusy(true);
@@ -130,6 +136,22 @@ function OneList({ id }: { id: string }) {
     } finally {
       setBusy(false);
       setAsking(false);
+    }
+  };
+  const save = async (kind: "xlsx" | "docx" | "zip") => {
+    setSaving(true);
+    try {
+      let blob: Blob;
+      if (kind === "xlsx") blob = await api.listExcel(id);
+      else {
+        const docs = (await api.listResults(id)).results.map((r) => ({ name: r.name, text: valueToText(r.value) }));
+        blob = kind === "docx" ? await api.docx(onePageEach(docs)) : await api.docxZip(docs.map((d) => ({ name: d.name, blocks: docxBlocks(d.text) })));
+      }
+      await saveBlob(blob, `${l.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "list"}.${kind}`);
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setSaving(false);
     }
   };
   const c = l.counts;
@@ -147,7 +169,8 @@ function OneList({ id }: { id: string }) {
         <div>
           <h1>{l.title}</h1>
           <span className="muted small">
-            {pipelineTitle(l.flow)} · started {ago(l.created_at)} · {formatCost(l.cost_usd)} so far
+            {pipelineTitle(l.flow)} · started {ago(l.created_at)} · {formatCost(l.cost_usd)}
+            {ended < open && " so far"}
           </span>
         </div>
         <Status s={s.s} pill>
@@ -204,18 +227,39 @@ function OneList({ id }: { id: string }) {
             </button>
           </span>
         )}
-        <button
-          type="button"
-          disabled={!ended && !c.needs_you}
-          onClick={() => {
-            api
-              .listCsv(id)
-              .then((b) => saveBlob(b, `${l.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "list"}.csv`))
-              .catch((e: Error) => toast(e.message, "error"));
-          }}
-        >
-          <Icon name="download" /> Save as a spreadsheet
-        </button>
+        <Menu
+          icon="download"
+          label={saving ? "Saving…" : "Save"}
+          name="Save the list as"
+          disabled={saving || (!ended && !c.needs_you)}
+          items={() => [
+            { label: "Excel file, all rows", note: ".xlsx", run: () => void save("xlsx") },
+            ...(c.done > 0
+              ? [
+                  { label: "Word document, a page each", note: ".docx", title: "The finished results, each on its own page: to print or read", run: () => void save("docx") },
+                  { label: "A Word file for each", note: ".zip", title: "The finished results, each in a file of its own: to send", run: () => void save("zip") },
+                ]
+              : []),
+          ]}
+        />
+        {(l.state === "done" || l.state === "stopped") && (
+          <button
+            type="button"
+            title="Opens Run a list with the same rows and answers"
+            onClick={() => void openListAgain(id).catch((e: Error) => toast(e.message, "error"))}
+          >
+            <Icon name="again" /> Run again
+          </button>
+        )}
+        {c.done > 0 && (
+          <button
+            type="button"
+            title="Opens Start a run with all finished results filled in, for one answer from all of them"
+            onClick={() => void handOnList(id).catch((e: Error) => toast(e.message, "error"))}
+          >
+            <Icon name="send" /> Use the results in another pipeline
+          </button>
+        )}
       </div>
       <div className="list-filter">
         <label>

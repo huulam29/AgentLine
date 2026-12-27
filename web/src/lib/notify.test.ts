@@ -62,7 +62,7 @@ describe("NotificationPlanner (the Mac app's rules)", () => {
     const p = new NotificationPlanner();
     const first = p.events([approval("x1")], []);
     expect(first).toHaveLength(1);
-    expect(first[0].title).toBe("Approval needed: ticket-to-eod PROJ-1");
+    expect(first[0].title).toBe("Approval needed: Ticket to EOD PROJ-1");
     expect(first[0].body).toBe("Ship it?");
     expect(first[0]).toMatchObject({ run: "r1", node: "gate", execution: "x1", route: "/runs/r1" });
     expect(p.events([approval("x1")], [])).toEqual([]);
@@ -71,8 +71,8 @@ describe("NotificationPlanner (the Mac app's rules)", () => {
     expect(p.events([approval("x2")], null)).toEqual([]);
   });
 
-  it("a gate with no prompt says which gate waits", () => {
-    expect(new NotificationPlanner().events([{ ...approval("x"), prompt: "" }], [])[0].body).toBe("Gate gate is waiting.");
+  it("a gate with no prompt says which pipeline waits", () => {
+    expect(new NotificationPlanner().events([{ ...approval("x"), prompt: "" }], [])[0].body).toBe("Ticket to EOD waits for your decision.");
   });
 
   it("takes the first runs poll as a baseline, then announces transitions once", () => {
@@ -81,13 +81,21 @@ describe("NotificationPlanner (the Mac app's rules)", () => {
     expect(p.events([], [run("a", "done"), run("b", "running")])).toEqual([]);
     const e = p.events([], [run("a", "done"), run("b", "needs-review")]);
     expect(keys(e)).toEqual(["run:b:needs-review"]);
-    expect(e[0].title).toBe("Run needs review: p");
+    expect(e[0].title).toBe("Needs you: P");
     expect(p.events([], [run("b", "running")])).toEqual([]);
     expect(keys(p.events([], [run("b", "dead")]))).toEqual(["run:b:dead"]);
     expect(keys(p.events([], [run("c", "done")]))).toEqual(["run:c:done"]);
     p.events([], [run("b", "running")]);
     expect(p.events([], [run("b", "dead")])).toEqual([]);
     expect(p.events([], [run("d", "waiting")])).toEqual([]);
+  });
+
+  it("uses the run's name and plain text", () => {
+    const p = new NotificationPlanner();
+    const [a] = p.events([{ ...approval("x"), title: "Travel budget", prompt: "**Is it right?**\n\nPick two points." }], []);
+    expect(a).toMatchObject({ title: "Approval needed: Travel budget", body: "Is it right? Pick two points." });
+    const [r] = p.events([], [{ ...run("n", "done"), title: "Travel budget" }]);
+    expect(r).toMatchObject({ title: "Finished: Travel budget", body: "P" });
   });
 
   it("a failed run's error is the body, cut to 200 characters", () => {

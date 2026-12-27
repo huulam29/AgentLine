@@ -15,6 +15,7 @@ from agentline.errors import BudgetExceeded, NeedsReview, StaleLease
 from agentline.ledger.base import ArtifactLink, Effect, Execution
 from agentline.results import Route, Wait
 from agentline.states import ExecStatus
+from agentline.writes import written
 
 if TYPE_CHECKING:
     from agentline.app import App
@@ -179,7 +180,7 @@ class StepContext:
                 assert run is not None and ex is not None
                 return total, ex.cost_usd, run.budget_usd
 
-        total, node_total, budget = await asyncio.to_thread(_do)
+        total, node_total, budget = await written(_do)
         if budget is not None and total > budget + 1e-9:
             raise BudgetExceeded(total, budget, "run")
         if self.node_budget_usd is not None and node_total > self.node_budget_usd + 1e-9:
@@ -258,7 +259,7 @@ class StepContext:
                 found = await check()
                 if found is not None:
                     self.log.info("effect %s found by check after a crash", name)
-                    await asyncio.to_thread(self._write_effect, ident, "committed", key, found)
+                    await written(self._write_effect, ident, "committed", key, found)
                     return found
             elif key is None and existing.status == "failed":
                 error = str((existing.result or {}).get("error") or "")
@@ -274,9 +275,9 @@ class StepContext:
         except Exception as e:  # a clean failure, not a crash: record what it said
             failure = {"error": f"{type(e).__name__}: {e}"[:2000]}
             with contextlib.suppress(StaleLease):
-                await asyncio.to_thread(self._write_effect, ident, "failed", key, failure)
+                await written(self._write_effect, ident, "failed", key, failure)
             raise
-        await asyncio.to_thread(self._write_effect, ident, "committed", key, result)
+        await written(self._write_effect, ident, "committed", key, result)
         return result
 
     async def _on_unknown(
