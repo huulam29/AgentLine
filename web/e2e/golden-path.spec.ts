@@ -310,9 +310,15 @@ test("on a phone every page fits its width, and the Chat has room", async ({ pag
   await expect(page.getByRole("button", { name: "Chat" })).toBeVisible();
   const settings = ["models", "agents", "mcp", "skills", "chat", "people", "general"].map((t) => `settings?tab=${t}`);
   const pages = ["today", "pipelines", "runs", "approvals", "scheduled", "lists", "problems", "insights", "costs", "lessons", "logs", ...settings];
+  let going = 0;
+  let last = 0;
+  const count = (n: number) => () => ((going += n), (last = Date.now()));
+  page.on("request", count(1)).on("requestfinished", count(-1)).on("requestfailed", count(-1));
+  const settled = () => going <= 0 && Date.now() - last > 150;
   for (const p of pages) {
     await page.goto(`${url()}/#/${p}`);
     await expect(page.getByText("Loading…")).toHaveCount(0);
+    await expect.poll(settled, { intervals: [50] }).toBe(true); // what comes late can be the wide part
     // nothing scrolls sideways but what is meant to: tabs, wide tables, the log
     const wide = await page.evaluate(() =>
       [document.documentElement, ...document.querySelectorAll(".app *")]

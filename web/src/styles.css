@@ -1499,6 +1499,11 @@ tr.clickable:hover td {
 .vision-select {
   flex-basis: 100%;
   flex-wrap: wrap;
+  min-width: 0; /* a model's name must not make a phone's page wider */
+}
+.vision-select select {
+  max-width: 100%;
+  min-width: 0;
 }
 .chat-harness-bar strong {
   font-family: var(--font-mono);
