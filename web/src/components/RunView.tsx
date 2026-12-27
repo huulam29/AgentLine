@@ -73,7 +73,7 @@ export function RunView({ id, ai }: { id: string; ai?: AiSummary | null }) {
           telling.current = false;
         }
         stamp.current = now;
-        timer = setTimeout(tick, pollDelay(d.run.status)); // slowly once ended: it can change elsewhere
+        timer = setTimeout(tick, pollDelay(d.run.status, d.run.updated_at)); // slowly once ended: it can change elsewhere
       } catch (e) {
         if (live) setError(e instanceof ApiError && e.status === 404 ? "This run isn't here. It may have been deleted." : (e as Error).message);
         timer = setTimeout(tick, 2000);

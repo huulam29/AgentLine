@@ -254,10 +254,24 @@ def test_add_a_node_and_an_edge() -> None:
         "+    uses: jira.comment",
         "+    in: [test_report]",
         "+    with: {body: ok}",
+        "+",
         "+  - test -> notify",
     ]
-    assert "    out: test_report\n  notify:\n" in out and "{body: ok}\n\nedges:" in out
+    assert "    out: test_report\n\n  notify:\n" in out and "{body: ok}\n\nedges:" in out
     parse_spec(out, base_dir=BASE)  # still a valid pipeline
+
+
+def test_a_new_node_is_spaced_like_the_others() -> None:
+    def add(m: dict[str, Any]) -> None:
+        for name in ("notify", "tell"):
+            m["nodes"].append({"id": name, "type": "action", "fields": {"uses": "jira.comment"}})
+
+    out, _, _ = edit(SOURCE, add)
+    assert "\n\n  notify:\n    type: action\n" in out and "\n\n  tell:\n" in out
+    assert "\n\n\n" not in out
+    tight = SOURCE.replace("\n\n  ", "\n  ")  # a file without blank lines gets none
+    out, _, _ = edit(tight, add)
+    assert "\n\n  notify" not in out and "\n\n  tell" not in out
 
 
 def test_remove_a_node_and_its_edges() -> None:

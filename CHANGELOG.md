@@ -147,6 +147,8 @@ All notable changes to agentline are listed here. The format follows
 
 ### Fixed
 
+- A step added in the editor gets a blank line before it in the YAML, in files that have one between steps.
+- A finished run's page shows its automatic name within a few seconds.
 - **Long messages to the Chat** were cut after 20,000 characters without a word. The limit is 60,000 now, and the Chat is
   told when something is missing.
 - On a phone, the **Chat** fills the page (it was too small to see), and **Settings > General** and **Insights** fit its
