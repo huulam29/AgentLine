@@ -140,13 +140,29 @@ export interface HandedFiles {
   again?: ListAgain;
 }
 let handed: HandedFiles | null = null;
-export const handFiles = (h: HandedFiles): void => void (handed = h);
+let times = 0;
+const waiting = new Set<() => void>();
+
+export function handFiles(h: HandedFiles): void {
+  handed = h;
+  times++;
+  waiting.forEach((tell) => tell());
+}
+
+/** How often something was handed over: Run a list starts afresh each time, also when it is
+ * already open (the Chat is next to every page). */
+export const handedTimes = (): number => times;
+export function onHanded(tell: () => void): () => void {
+  waiting.add(tell);
+  return () => void waiting.delete(tell);
+}
 
 /** What was handed over for this pipeline, once. */
 export function takeFiles(pipeline: string | undefined): HandedFiles | null {
-  const h = handed;
+  if (handed?.pipeline !== pipeline) return null; // the page is still on its way to that one
+  const h = handed ?? null;
   handed = null;
-  return h && h.pipeline === pipeline ? h : null;
+  return h;
 }
 
 export const filesWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;

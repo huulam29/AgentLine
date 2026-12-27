@@ -1,11 +1,11 @@
 // Lists (spec 021): #/lists shows them all, #/lists/new starts one, #/lists/<id> is one list: how
 // far it is, a row per run, and the way from one answer that waits for approval to the next.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { ago } from "../lib/approvals";
 import { saveBlob } from "../lib/download";
 import { onRunsChanged, runsChanged, toast } from "../lib/live";
-import { SHOW_ROWS, countsText, filterRows, listStatus, nextWaiting, type ListPage, type ListRow, type ListSummary } from "../lib/lists";
+import { SHOW_ROWS, countsText, filterRows, handedTimes, listStatus, nextWaiting, onHanded, type ListPage, type ListRow, type ListSummary } from "../lib/lists";
 import { formatCost, formatTime } from "../lib/runs";
 import { pipelineTitle } from "../lib/titles";
 import type { ListRef } from "../types";
@@ -51,10 +51,11 @@ export function useLists(): ListSummary[] {
 }
 
 export function ListsPage({ id, pipeline }: { id?: string; pipeline?: string }) {
+  const handed = useSyncExternalStore(onHanded, handedTimes);
   return (
     <div className="page">
       <div className="page-body home lists">
-        {id === "new" ? <RunAList pipeline={pipeline} /> : id ? <OneList key={id} id={id} /> : <AllLists />}
+        {id === "new" ? <RunAList key={`${handed} ${pipeline ?? ""}`} pipeline={pipeline} /> : id ? <OneList key={id} id={id} /> : <AllLists />}
       </div>
     </div>
   );

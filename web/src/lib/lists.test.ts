@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Approval } from "../api";
-import { countsText, estimateText, fileRefusal, grouped, holdsRows, listOfRun, listStatus, nextWaiting, handFiles, rowsOfFiles, shownLists, startWords, takeFiles, withColumn, type ListCounts, type ListSummary } from "./lists";
+import { countsText, estimateText, fileRefusal, grouped, holdsRows, listOfRun, listStatus, nextWaiting, handFiles, handedTimes, onHanded, rowsOfFiles, shownLists, startWords, takeFiles, withColumn, type ListCounts, type ListSummary } from "./lists";
 
 const none: ListCounts = { total: 30, done: 0, working: 0, needs_you: 0, failed: 0, rejected: 0, cancelled: 0, queued: 0, left_out: 0 };
 const summary = (o: Partial<ListSummary>): ListSummary => ({
@@ -63,6 +63,16 @@ describe("files from Start a run", () => {
     expect(takeFiles("p")).toBeNull();
     handFiles(h);
     expect(takeFiles("other")).toBeNull();
+    expect(takeFiles("p")).toBe(h);
+  });
+  it("tell a page that is already open", () => {
+    const seen: number[] = [];
+    const off = onHanded(() => seen.push(handedTimes()));
+    handFiles(h);
+    off();
+    handFiles(h);
+    expect(seen).toEqual([handedTimes() - 1]);
+    takeFiles("p");
   });
 });
 
