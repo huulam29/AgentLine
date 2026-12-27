@@ -2889,6 +2889,9 @@ button.ri-main:active:not(:disabled) {
 .github-setup p {
   margin: 0;
 }
+.github-setup .check {
+  white-space: normal; /* a whole sentence: it must wrap on a phone */
+}
 .github-setup h4 {
   margin-top: var(--space-2);
 }

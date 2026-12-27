@@ -327,11 +327,11 @@ test("on a phone every page fits its width, and the Chat has room", async ({ pag
   await expect(page.getByRole("button", { name: "Chat" })).toBeVisible();
   const settings = ["models", "agents", "mcp", "skills", "chat", "people", "general"].map((t) => `settings?tab=${t}`);
   const pages = ["today", "pipelines", "runs", "approvals", "scheduled", "lists", "problems", "insights", "costs", "lessons", "logs", ...settings];
-  let going = 0;
+  const going = new Set<unknown>(); // by request: one that began earlier must not count as another's end
   let last = 0;
-  const count = (n: number) => () => ((going += n), (last = Date.now()));
-  page.on("request", count(1)).on("requestfinished", count(-1)).on("requestfailed", count(-1));
-  const settled = () => going <= 0 && Date.now() - last > 150;
+  const ended = (r: unknown) => (going.delete(r), (last = Date.now()));
+  page.on("request", (r) => (going.add(r), (last = Date.now()))).on("requestfinished", ended).on("requestfailed", ended);
+  const settled = () => going.size === 0 && Date.now() - last > 150;
   for (const p of pages) {
     await page.goto(`${url()}/#/${p}`);
     await expect(page.getByText("Loading…")).toHaveCount(0);
