@@ -55,7 +55,7 @@ def split_schema(url: str) -> tuple[str, str | None]:
 
 
 POSTGRES_WARNING = (
-    "Postgres is experimental and untested against a real server; SQLite is the supported"
+    "Postgres is experimental: it is tested, but not in daily use; SQLite is the supported"
     " store for 1.0."
 )
 _warned: list[bool] = []

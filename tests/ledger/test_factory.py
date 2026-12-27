@@ -64,7 +64,7 @@ def test_postgres_warns_once_that_it_is_experimental(
         ledger_from_url("postgresql://h/db2")
     warned = [r.getMessage() for r in caplog.records if "experimental" in r.getMessage()]
     assert warned == [
-        "Postgres is experimental and untested against a real server; SQLite is the supported"
+        "Postgres is experimental: it is tested, but not in daily use; SQLite is the supported"
         " store for 1.0."
     ]
 
